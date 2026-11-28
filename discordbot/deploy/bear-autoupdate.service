@@ -1,0 +1,19 @@
+# The nightly update check (discordbot/autoupdate.py), started by bear-autoupdate.timer. setup.sh installs it.
+# It runs as bear and only leaves the /update note when discord-bear has new commits and no folder is
+# running; bear-update.path then runs the full setup.sh as root.   output: journalctl -u bear-autoupdate
+[Unit]
+Description=BEAR nightly update check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bear
+Group=bear
+WorkingDirectory=/opt/bear
+Environment=HOME=/var/lib/bear
+Environment=BEAR_STORAGE=/var/lib/bear/runs
+ExecStart=/usr/bin/python3 /opt/bear/discordbot/autoupdate.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true

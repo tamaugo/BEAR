@@ -76,4 +76,5 @@ uploaded after `/run` started are called out on the finished card. All of this i
 | `docs/history/` | Earlier plans, research, validation and the old front end ↔ back end contract |
 
 Settings live in `/opt/bear/.env` on the server; the full list is at the top of `discordbot/bot.py`.
-The owner updates the server with `bash /opt/bear/discordbot/deploy/setup.sh`.
+The server updates itself at 3am when `discord-bear` has new commits and no folder is running
+(`discordbot/autoupdate.py`); `/update` or `bash /opt/bear/discordbot/deploy/setup.sh` updates it straight away.

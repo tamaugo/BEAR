@@ -2,7 +2,7 @@
 """Offline checks for the Discord bot's own rules (no Discord, no network, no cost): finding the
 folder, picking the photos BEAR gets, the BEAR-D errors, photo and spreadsheet names, the upload wait,
 which error code a failed run gets, renaming (every photo, SKU names, splitting the zips), and
-the shadow test's log, note and report, and the up/down monitor's URLs and notes, and the update log, and bear-send.
+the shadow test's log, note and report, and the up/down monitor's URLs and notes, and the update log, and bear-send, and the nightly update.
 
 usage: python3 tests/test_discord_offline.py
 """
@@ -616,6 +616,39 @@ check("openrouter: unreachable", up.openrouter(fake_get({"key": TimeoutError()})
 rows = up.health(store, store, check_openrouter=lambda: ok, check_ebay=lambda: {"ok": False, "text": "eBay sign-in failed: x"}, limit=3)
 check("health rows", [(r[0], r[1]) for r in rows], [("OpenRouter", True), ("eBay", False), ("eBay calls today", False), ("Disk", True)])
 check("health: dev mode checks no keys", [r[1] for r in up.health(store, store, dev=True)][:2], [None, None])
+
+# The nightly update (autoupdate.py): updates only with new commits and no folder running
+import autoupdate as au  # noqa: E402
+import tempfile, time  # noqa: E402
+A, B = "a" * 40, "b" * 40
+check("nightly: nothing new", au.decide(True, True, A, A, 0, False)[0], False)
+check("nightly: new commits, quiet", au.decide(True, True, A, B, 0, False), (True, f"new commits on discord-bear ({A[:12]} -> {B[:12]}): updating"))
+check("nightly: a folder running waits", au.decide(True, True, A, B, 1, False), (False, "1 folder running: trying again tomorrow night"))
+check("nightly: an update already waiting", au.decide(True, True, A, B, 0, True)[0], False)
+check("nightly: off", au.decide(False, True, "", "", 0, False)[0], False)
+check("nightly: no watcher installed", au.decide(True, False, A, B, 0, False)[0], False)
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d)
+    check("nightly: no running folder", au.busy(d / "running"), 0)
+    (d / "running").mkdir()
+    (d / "running" / "1.json").write_text("{}")
+    old = d / "running" / "2.json"
+    old.write_text("{}")
+    os.utime(old, (time.time() - 13 * 3600,) * 2)   # left over from a crash: not a folder working
+    check("nightly: counts working folders, not leftovers", au.busy(d / "running"), 1)
+    req = d / "update-request"
+    check("nightly: no note waiting", au.waiting(req), False)
+    req.write_text("x")
+    check("nightly: note waiting", au.waiting(req), True)
+    check("nightly: old note never picked up", au.waiting(req, now=time.time() + 46 * 60), False)
+deploy = ROOT / "discordbot" / "deploy"
+setup = (deploy / "setup.sh").read_text()
+check("nightly: setup.sh installs and starts the timer", all(x in setup for x in (
+    "bear-autoupdate.service", "bear-autoupdate.timer", "enable -q --now bear-autoupdate.timer")), True)
+check("nightly: timer at 3am", "OnCalendar=*-*-* 03:00:00" in (deploy / "bear-autoupdate.timer").read_text(), True)
+svc = (deploy / "bear-autoupdate.service").read_text()
+check("nightly: check runs as bear, not root", ("User=bear" in svc, "autoupdate.py" in svc), (True, True))
+check("nightly: leaves the same note /update leaves", au.STORAGE.name == "runs" and "update-request" in (deploy / "bear-update.path").read_text(), True)
 
 # AGENTS.md (read by every assistant) points pull requests at the live branch, not the old main
 agents = (ROOT / "AGENTS.md").read_text()
