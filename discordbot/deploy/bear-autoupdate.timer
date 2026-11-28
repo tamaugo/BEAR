@@ -1,0 +1,12 @@
+# Starts the nightly update check (bear-autoupdate.service) at 3am. If the VM was off at 3am it runs
+# once soon after it starts. setup.sh installs and turns it on.   next run: systemctl list-timers bear-autoupdate
+[Unit]
+Description=BEAR nightly update check at 3am
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
