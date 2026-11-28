@@ -3,6 +3,8 @@
 #   first time:  wget -qO setup.sh https://raw.githubusercontent.com/tamaugo/BEAR/discord-bear/discordbot/deploy/setup.sh && bash setup.sh
 #   update:      bash /opt/bear/discordbot/deploy/setup.sh      (restarts the bot: check /status first)
 #                or type /update in Discord: the bot leaves a note, systemd (bear-update.path) runs this script as root
+#                or wait: every night at 3am bear-autoupdate.timer leaves the same note if discord-bear has new
+#                commits and no folder is running (discordbot/autoupdate.py; BEAR_AUTO_UPDATE=off in .env stops it)
 # Installs: git + Python, a "bear" user, the code in /opt/bear (branch discord-bear), a Python venv,
 # /opt/bear/.env from discordbot/deploy/env.example, the bear-send command, the bear-bot systemd service, then runs the offline tests.
 # The error channel hears about it (discordbot/heartbeat.py): the outside monitor says "down" just before
@@ -87,9 +89,12 @@ step "Service"
 install -m 644 "$DIR/discordbot/deploy/bear-bot.service" /etc/systemd/system/bear-bot.service
 install -m 644 "$DIR/discordbot/deploy/bear-update.service" /etc/systemd/system/bear-update.service
 install -m 644 "$DIR/discordbot/deploy/bear-update.path" /etc/systemd/system/bear-update.path
+install -m 644 "$DIR/discordbot/deploy/bear-autoupdate.service" /etc/systemd/system/bear-autoupdate.service
+install -m 644 "$DIR/discordbot/deploy/bear-autoupdate.timer" /etc/systemd/system/bear-autoupdate.timer
 systemctl daemon-reload
 systemctl enable -q bear-bot
 systemctl enable -q --now bear-update.path   # /update in Discord runs this script (no-op if it is already watching)
+systemctl enable -q --now bear-autoupdate.timer   # the nightly update check at 3am
 if grep -q '=PASTE_HERE' "$DIR/.env"; then
   systemctl stop bear-bot 2>/dev/null || true
   echo
