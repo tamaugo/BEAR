@@ -99,12 +99,17 @@ def no_match_fail(s1):
     return FAIL_NF if clear else FAIL1
 
 
+NO_NUMBER_LEFT = (FAIL1, FAIL_NF)   # rows stage 4 may price; eBay down / a model down stay as they are
+
+
 def process(name, s1, vehicle, make, photo_path=None):
-    """Stages 2-3 on one photo's read; then, only if they could not find a number and stage 1 read no
-    real number at all, stage 4 prices the part by what it is (unless BEAR_NO_NUMBER=off). A not-sure stage 4
-    keeps the FAILED row, so nothing BEAR prices today can change."""
+    """Stages 2-3 on one photo's read. Every line is right or it is not there (owner, 28 Nov 2026): when
+    no number survives the checks (none read, none on eBay, or all rejected), the part is treated exactly
+    like a part with no number and stage 4 prices it by what it is (unless BEAR_NO_NUMBER=off). A stage 4
+    that finds nothing keeps the FAILED row, with the look-alike hints under it."""
     line, tr = process_number(name, s1, vehicle, make, photo_path)
-    if line.endswith(FAIL1) and s1 and s4.enabled() and not s4.has_real_number(s1):
+    if line.endswith(NO_NUMBER_LEFT) and s1 and s4.enabled():
+        tr["to_stage4"] = True
         try:
             priced, tr["no_number"] = s4.price(name, s1, vehicle, photo_path)
         except Exception as e:   # eBay or Jev failing here keeps today's row; a spend stop still stops
@@ -121,6 +126,9 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     tr = {"s1": s1}
     if not s1 or not s1.get("candidates"):
         return f"{name} | {FAIL1}", tr
+    brands = s2.brand_readings(s1)
+    if brands:
+        tr["brand_dropped"] = brands
     verified = s2.verify(s1, make)
     tr["verified"] = [{"text": v["text"], "n": len(v["listings"]), "make": v["make_hits"],
                        "err": v.get("error")} for v in verified]
@@ -158,7 +166,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     if info.get("method") == "jev" and (info.get("confidence") or 0) < 0.5:
         prim = [v for v in live if v["cand"].get("role") == "primary" and not v["cand"].get("rescue")]
         if not (len(prim) == 1 and prim[0] is chosen):
-            weak = True  # low confidence: must pass the component gate
+            weak = True  # low confidence: see if the photo search knows a better number
     if weak and photo_path:
         st, tok = image_hints.corroborate(photo_path, chosen["text"], raw_reads)
         tr["image_corroboration"] = (st, tok)
@@ -171,35 +179,50 @@ def process_number(name, s1, vehicle, make, photo_path=None):
                 chosen = alt
                 info = {"method": "image-corroborated", "probs": {"R1": 1.0}}
                 tr["choose"] = {"text": tok, **info}
-    if weak:
-        ranked = sorted(live, key=lambda v: -(info.get("probs") or {}).get(f"R{live.index(v)+1}", 1 if v is chosen else 0))
-        tr["gate"] = {"tried": []}
-        passed = None
-        for v in ranked[:3]:
-            ok = s2b.visual_gate(str(photo_path), v)
-            tr["gate"]["tried"].append((v["text"], ok))
-            if ok:
-                passed = v
-                break
-        if not passed:
-            return f"{name} | {no_match_fail(s1)}", tr
-        chosen = passed
-        tr["choose"]["text"] = chosen["text"]
+    # Every number BEAR might use passes every check (owner, 28 Nov 2026), whichever way it was chosen:
+    # the part-type check (Jev, text), the photo check (gemini-3.5-flash with the photo) and Jev's
+    # listing check, whose "no" is final. The first of the top 3 numbers to pass all three is used.
+    ranked = sorted(live, key=lambda v: -(info.get("probs") or {}).get(f"R{live.index(v)+1}", 1 if v is chosen else 0))
+    tr["gate"], tr["type_check"], tr["veto_all"] = {"tried": []}, [], []
+    for v in ranked[:3]:
+        got = check_number(s1, v, vehicle, photo_path, tr)
+        if got:
+            break
+    else:
+        return f"{name} | {no_match_fail(s1)}", tr
+    chosen, item, pinfo = got
+    tr["choose"]["text"] = chosen["text"]
     out_number = chosen["cand"].get("read_as") if chosen["cand"].get("rescue") == "suffix-family" else chosen["text"]
-    scored = s3.listing_match(s1, chosen["listings"], vehicle)
-    tr["scored"] = [((it.get("legacyItemId") or it.get("itemId")), round(p, 2), it.get("title"),
-                     it["price"]["value"], it.get("condition")) for it, p in scored]
-    item, pinfo = s3.pick_listing(scored, chosen["text"], vehicle)
-    tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
-    tr["pick"] = pinfo
-    if not item:
-        return f"{name} | {FAIL_NF}", tr
     s = c.summarize(item)
     title = (s["title"] or "").replace("|", " ")
     # Operator-rule sell price (x.99, floor 19.99) computed here so Agent 3's own
     # round-up rule is a no-op on it (x.99 stays x.99).
     price = f"{pinfo['sell_price']:.2f}"
     return f"{name} | {out_number} | {title} | {s['category']} | {price} | {s['url']}", tr
+
+
+def check_number(s1, v, vehicle, photo_path, tr):
+    """One number through the checks, cheapest first. (number, listing, pick info) when it passes all
+    of them, else None. What each check said goes in the trace."""
+    ok, info = s3.type_check(s1, v["listings"], vehicle)
+    tr["type_check"].append({"text": v["text"], **info})
+    if not ok:
+        return None
+    if photo_path:
+        ok = s2b.visual_gate(str(photo_path), v)
+        tr["gate"]["tried"].append((v["text"], ok))
+        if not ok:
+            return None
+    scored = s3.listing_match(s1, v["listings"], vehicle)
+    tr["scored"] = [((it.get("legacyItemId") or it.get("itemId")), round(p, 2), it.get("title"),
+                     it["price"]["value"], it.get("condition")) for it, p in scored]
+    item, pinfo = s3.pick_listing(scored, v["text"], vehicle)
+    tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
+    tr["pick"] = pinfo
+    if not item:
+        tr["veto_all"].append(v["text"])
+        return None
+    return v, item, pinfo
 
 
 def progress(label, total):

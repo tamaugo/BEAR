@@ -1,9 +1,9 @@
 """Stage 4 - price a part that has NO part number (owner, 2026-11-17).
 
-Runs only for a photo the number stages could not price (FAILED "Could Not Produce Clear Part
-Number") on which stage 1 read no real part number at all (a door handle, a towing eye, a badge).
-Every part BEAR prices today goes through stages 1-3 exactly as before, so this can only turn a
-FAILED row into a priced one, never change a priced row.
+Runs for a photo the number stages could not price: stage 1 read no real part number at all (a door
+handle, a towing eye, a badge), or every number it read was rejected (not on eBay, or it failed the
+checks in stages 2-3: a maker's name, Jev's "no", the photo check, the part-type check). Owner,
+28 Nov 2026: a part whose own number can't be found is treated exactly like a part with no number.
 
 How it prices, using what BEAR already has (pilot 2026-11-17, experiments/nonum/, 17 photos):
   1. what the part is: stage 1's own part_description (already paid for; right on about 29 of 33
@@ -16,16 +16,20 @@ How it prices, using what BEAR already has (pilot 2026-11-17, experiments/nonum/
      bigger assembly). Side and car are NOT judged: the owner's rule is that a door handle is a door
      handle when the car is the same.
   5. at least MIN_KEPT listings left: BEAR's own price rule (used first, most common x.99 price,
-     floor 19.99) and the listing it came from is the link in the sheet. Fewer: not sure, the row
-     stays FAILED with the eBay look-alike hints under it, as before.
-Cost: about 0.03p a part (one Jev call with the photo, one Jev best-title call), eBay calls free.
+     floor 19.99) and the listing it came from is the link in the sheet.
+  6. fewer (owner's "checked ladder", 28 Nov 2026): eBay's search by photo, keeping only listings whose
+     title names this car and that Jev, looking at the photo, says are the same kind of part. Whatever
+     the two searches kept together is priced, even 1 or 2 listings. Nothing kept at all: the row stays
+     FAILED with the eBay look-alike hints under it, as before.
+Cost: about 0.03p a part (one Jev call with the photo, one Jev best-title call), plus one more Jev call
+with the photo when the search by photo is needed. eBay calls are free.
 
 On unless BEAR_NO_NUMBER=off (.env).
 """
 import base64, io, json, os, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import common as c, stage3_listing as s3, jev_client as j
+import common as c, stage3_listing as s3, jev_client as j, image_hints
 
 MIN_KEPT = 3        # listings Jev must keep before BEAR prices: fewer is "not sure"
 KEEP_FROM = 0.5     # Jev's yes-probability for a listing to count as this kind of part
@@ -42,17 +46,6 @@ STOP_WORDS = re.compile(r"^(MK\d*|\d{4}|\d\.\d|\d{2,4}CC|SALOON|SEDAN|HATCHBACK|
 def enabled():
     """On unless BEAR_NO_NUMBER=off (owner, 2026-11-28: switched on for the server)."""
     return (os.environ.get("BEAR_NO_NUMBER") or "on").strip().lower() not in ("0", "off", "no", "false")
-
-
-def has_real_number(s1):
-    """Did stage 1 read anything that could be a part number? A part number has 6+ letters/digits
-    with at least 2 digits; yard markers (NF), single characters and short codes do not count."""
-    for x in (s1 or {}).get("candidates") or []:
-        for t in [x.get("text")] + list(x.get("alt_readings") or []):
-            n = c.norm(t or "")
-            if len(n) >= 6 and sum(ch.isdigit() for ch in n) >= 2:
-                return True
-    return False
 
 
 def side_marker(s1):
@@ -133,17 +126,101 @@ def names_part(title, words):
     return False
 
 
-def search(car, desc):  # car: car_words(vehicle)
-    """eBay UK listings for car + part whose titles name the part, trying shorter part words until a
-    search finds at least MIN_KEPT."""
-    tried = []
+ROMAN = {"I": "1", "II": "2", "III": "3", "IV": "4", "V": "5", "VI": "6", "VII": "7", "VIII": "8"}
+MARK = re.compile(r"\bMK\s?([1-9]|VIII|VII|VI|IV|V|III|II|I)\b")
+YEARS = re.compile(r"(?<![\w.])((?:19|20)?\d{2})\s?(?:-|to)\s?((?:19|20)?\d{2})(?![\w.])")
+
+
+def marks(text):
+    """The car generations a text names: "FORD FOCUS MK3" -> {"3"}, "Mk II / MK3" -> {"2", "3"}."""
+    return {ROMAN.get(m, m) for m in MARK.findall((text or "").upper())}
+
+
+def car_year(vehicle):
+    m = re.search(r"\b(19[5-9]\d|20[0-4]\d)\b", vehicle or "")
+    return int(m.group(1)) if m else None
+
+
+def _year(y):
+    y = int(y)
+    return y if y > 100 else (2000 + y if y <= 50 else 1900 + y)
+
+
+DIESEL = re.compile(r"\b(DIESEL|TDCI|TDI|CRDI|HDI|DCI|CDTI|D4D|SKYACTIV-D|BLUEHDI|DID)\b")
+PETROL = re.compile(r"\b(PETROL|ECOBOOST|VTEC|TSI|TFSI|GDI|SKYACTIV-G|VVT-?I)\b")
+SIZE = re.compile(r"(?<![\d.])([0-6]\.\d)(?![\d.])")
+
+
+def fits_car(title, vehicle):
+    """False when the title is for another version of the channel's car: another generation (a Focus MK2
+    part for a MK3), a year range the car's year is outside ("03-07" for a 2012 car), the other fuel (a
+    diesel throttle body for a petrol car) or only other engine sizes (2.2 for a 2.5). Owner: a different
+    model is a wrong line. A title that says none of these counts as fitting. Free.
+    Live test 28 Nov (Focus MK3 Q263, Mazda 6 MK2 Q244): Focus MK2, Mazda 6 MK3 and 2.2 diesel listings
+    were priced before this."""
+    t, v = (title or "").upper(), (vehicle or "").upper()
+    want, got = marks(v), marks(t)
+    if want and got and not (want & got):
+        return False
+    for mine, other in ((DIESEL, PETROL), (PETROL, DIESEL)):
+        if mine.search(v) and other.search(t) and not mine.search(t):
+            return False
+    sizes = {s for s in SIZE.findall(t) if 0.6 <= float(s) <= 6.9}
+    car_size = SIZE.search(v)
+    if car_size and sizes and car_size.group(1) not in sizes:
+        return False
+    year = car_year(vehicle)
+    if year:
+        ranges = [(_year(a), _year(b)) for a, b in YEARS.findall((title or "").upper())]
+        ranges = [(a, b) for a, b in ranges if 1950 <= a <= b <= 2049]
+        if ranges and not any(a <= year <= b for a, b in ranges):
+            return False
+    return True
+
+
+def search(car, desc, vehicle=""):  # car: car_words(vehicle)
+    """eBay UK listings for car + part whose titles name the part and the car (eBay's search also finds
+    other models: a Mazda MX-5 bin for a Mazda 6) and fit its version (fits_car), trying
+    shorter part words until a search finds at least MIN_KEPT. When none does, the biggest find (it may
+    be 1 or 2 listings)."""
+    tried, best = [], []
     for words in part_queries(desc, car):
         q = f"{car} {words}"
         tried.append(q)
-        items = [it for it in c.ebay_search_raw(q, limit=SEARCH_LIMIT) if names_part(it.get("title"), words)]
+        items = [it for it in c.ebay_search_raw(q, limit=SEARCH_LIMIT) if names_part(it.get("title"), words)
+                 and names_car(it.get("title"), car) and fits_car(it.get("title"), vehicle)]
         if len(items) >= MIN_KEPT:
             return items, tried
-    return [], tried
+        if len(items) > len(best):
+            best = items
+    return best, tried
+
+
+def names_car(title, car):
+    """Does the listing title name the channel's car? car is car_words(): "MAZDA CX-5" needs CX5 (any
+    spelling) in the title; a short model ("MAZDA 6", "FORD KA") needs the make right before it."""
+    t = c.norm(title or "")
+    make, model = car.rsplit(" ", 1)
+    m = c.norm(model)
+    return (c.norm(make) + m) in t if len(m) < 3 else m in t
+
+
+def _id(it):
+    return it.get("legacyItemId") or it.get("itemId")
+
+
+def photo_search(photo_path, car, desc, skip, vehicle=""):
+    """Step 6: eBay's search by photo, only listings naming this car (and its generation) that Jev (with
+    the photo) says are the same kind of part. skip: listing ids already judged. Returns (kept, trace)."""
+    found = image_hints.search_by_image(photo_path)
+    for_car = [it for it in found if names_car(it.get("title"), car) and fits_car(it.get("title"), vehicle)
+               and _id(it) not in skip]
+    tr = {"found": len(found), "for_this_car": len(for_car)}
+    if not for_car:
+        return [], tr
+    kept = [(it, p) for it, p in same_kind(photo_path, desc, for_car) if p >= KEEP_FROM]
+    tr["kept"] = len(kept)
+    return kept, tr
 
 
 def _photo_b64(photo_path):
@@ -182,18 +259,22 @@ def price(name, s1, vehicle, photo_path=None):
     if not car or not desc:
         tr["not_sure"] = "car or part unknown"
         return None, tr
-    items, tried = search(car, desc)
+    items, tried = search(car, desc, vehicle)
     tr["searches"] = tried
-    if not items:
-        tr["not_sure"] = "eBay has too few listings"
-        return None, tr
-    scored = same_kind(photo_path, desc, items)
+    scored = same_kind(photo_path, desc, items) if items else []
     kept = [(it, p) for it, p in scored if p >= KEEP_FROM]
     tr["kept"] = len(kept)
     tr["of"] = len(scored)
+    tr["ladder"] = "text"
     if len(kept) < MIN_KEPT:
-        tr["not_sure"] = f"only {len(kept)} listings are this kind of part"
-        return None, tr
+        extra = []
+        if photo_path:
+            extra, tr["photo_search"] = photo_search(photo_path, car, desc, {_id(it) for it in items}, vehicle)
+        kept += extra
+        tr["ladder"] = "photo" if extra else "few"
+        if not kept:
+            tr["not_sure"] = "no listing for this car is this kind of part"
+            return None, tr
     item, pinfo = s3.pick_listing(kept, "", vehicle)
     tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
     tr["pick"] = pinfo

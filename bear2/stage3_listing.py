@@ -86,6 +86,42 @@ def listing_match(s1, listings, vehicle, cap=60):
     return [(it, j.get_value(r, f"L{i+1}")) for i, it in enumerate(listings)]
 
 
+TYPE_PASS = 0.5   # type_check: Jev's yes-probability needed on one_part
+TYPE_TITLES = 30  # listing titles Jev sees
+
+
+def type_check(s1, listings, vehicle):
+    """Part-type check (owner, 28 Nov 2026): do this number's listings sell ONE kind of part? A factory code
+    printed on many parts (Mazda's K4238: throttle bodies, pressure sensors, pedals) fails. One Jev call,
+    text only (about 0.01p). Returns (ok, info).
+    same_as_photo (is it the part the photo read describes?) is asked too but only goes in the trace: in
+    a live test (28 Nov, Focus Mk3 folder Q263) the photo read misnamed 3 parts whose numbers were right
+    (a mirror trim called a wing trim, a door lock called a window regulator), and this question threw
+    the right numbers out. The photo check, which looks at the photo itself, decides that instead."""
+    titles = [(it.get("title") or "")[:110] for it in listings[:TYPE_TITLES]]
+    state = {"car": vehicle,
+             "photo_read_says_the_part_is": s1.get("part_description"),
+             "photo_read_says_it_looks_like": s1.get("visual_features"),
+             "listings_with_this_number": {f"L{i+1}": t for i, t in enumerate(titles)}}
+    qs = {"same_as_photo": {"type": "noul", "instructions": (
+        "A vision model read a number off ONE used car part and described the part; the number was searched on "
+        "eBay UK. Is the kind of component most of these listings sell the same kind of component the photo read "
+        "describes? The description can be rough or use another name for the same part (a fuel rail pressure "
+        "sensor is a fuel pressure sensor; a bumper bracket is a bumper support guide). Answer false only when "
+        "it is clearly a different component (an ECU is not a throttle body; an engine mount is not a timing "
+        "belt cover). Which car, side or position does not matter.")}}
+    if len(titles) > 1:
+        qs["one_part"] = {"type": "noul", "instructions": (
+            "Do most of these listings sell one and the same kind of component (whatever the car), so the number "
+            "identifies one part? Answer false when they are a mix of unrelated components, as with a factory or "
+            "batch code printed on many different parts (throttle bodies, pedals, sensors and trims all carrying "
+            "the same code). Listings of the same part for different cars or sides count as the same.")}
+    r = c.jev(state, qs, tag="type_check")
+    info = {k: round(float(j.get_value(r, k)), 2) for k in qs}
+    info["ok"] = info.get("one_part", 1.0) >= TYPE_PASS
+    return info["ok"], info
+
+
 import math
 
 EXCLUDE_BELOW = 0.2   # Jev listing-match is a VETO for clear mismatches (pairs/sets/other
@@ -156,10 +192,15 @@ def best_title(bucket, all_titles, part_number, vehicle):
 
 
 def pick_listing(scored, part_number="", vehicle=""):
-    """scored: [(item, p)]. Returns (item, info). Price and URL always from the same listing."""
+    """scored: [(item, p)]. Returns (item, info). Price and URL always from the same listing.
+    Jev's "no" is final (owner, 28 Nov 2026): when no listing passes, there is no pick and info says
+    veto_all. It used to keep the best reject, which priced an ECU as a throttle body (Mazda run 196)."""
     if not scored:
         return None, {}
-    matched = [(it, p) for it, p in scored if p >= EXCLUDE_BELOW] or [max(scored, key=lambda x: x[1])]
+    matched = [(it, p) for it, p in scored if p >= EXCLUDE_BELOW]
+    if not matched:
+        return None, {"veto_all": True, "best": round(max(p for _, p in scored), 2),
+                      "market_titles": [it.get("title") or "" for it, _ in scored]}
     used = [(it, p) for it, p in matched if is_used(it)]
     pool = used or matched
     consensus = consensus_price([float(it["price"]["value"]) for it, _ in pool])

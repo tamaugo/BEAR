@@ -19,7 +19,7 @@ explain things in plain English, and keep pull request descriptions plain.
 ## How to work
 
 - **Accuracy comes first.** The owner will pay more per part for better accuracy, up to about
-  30p a part (today about 0.13p). Never make BEAR less accurate to make it cheaper.
+  30p a part (today about 0.42p). Never make BEAR less accurate to make it cheaper.
 - **Diagnose and propose before fixing** anything the owner didn't ask for: explain the cause,
   give options with a recommendation, and wait for the owner to choose.
 - **No version bumps.** Don't change `VERSION` or `CHANGELOG.md`; the owner does that once a
@@ -53,7 +53,7 @@ explain things in plain English, and keep pull request descriptions plain.
 **Tests** (free, no network, need `discord.py` and Pillow): run each of
 `tests/test_names_offline.py`, `test_discord_offline.py`, `test_discord_look_offline.py`,
 `test_discord_flow_offline.py`, `test_partid_offline.py`, `test_agent3_validator.py`,
-`test_no_number_offline.py` with
+`test_no_number_offline.py`, `test_wrong_lines_offline.py` with
 `python3`. All must end with "passed".
 
 **Server updates:** the server updates itself at 3am when `discord-bear` has new commits and no

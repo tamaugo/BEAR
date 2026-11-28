@@ -5,7 +5,10 @@ eBay, Jev and the photo search are faked.
 Owner's rules (2026-11-17): a part with no number is priced from eBay listings of the same kind of part
 for the channel's car; which side or position the listing is for does not matter ("a door handle is a
 door handle"); the side the yard wrote on the part goes first in the name ("Near Side Front Door Handle");
-the listing the price came from is the link; not sure = the FAILED row stays, as before.
+the listing the price came from is the link. Owner, 28 Nov 2026: a part whose numbers were all rejected
+is treated the same way, and when the text search keeps fewer than 3 listings, eBay's search by photo
+(this car, same kind of part) adds to them and even 1 or 2 checked listings are priced; nothing kept at
+all = the FAILED row stays, as before.
 
 usage: python3 tests/test_no_number_offline.py
 """
@@ -43,7 +46,9 @@ LISTINGS = [item(1, "MAZDA 6 GH 2008 FRONT LEFT EXTERIOR DOOR HANDLE", 24.0),
             item(3, "MAZDA 6 MK2 DOOR HANDLE OSF BLACK", 23.9),
             item(4, "MAZDA 6 PAIR OF FRONT DOOR HANDLES", 45.0),        # a pair: Jev says no
             item(5, "MAZDA 6 FRONT DOOR LOCK ACTUATOR", 35.0),          # a different part: Jev says no
-            item(6, "Mazda 6 exterior door handle 2009", 12.0)]
+            item(6, "Mazda 6 exterior door handle 2009", 12.0),
+            item(7, "MAZDA MX5 MK2 EXTERIOR DOOR HANDLE", 15.0),             # another model: dropped, free
+            item(8, "MAZDA 6 MK3 GJ 2014 EXTERIOR DOOR HANDLE", 30.0)]       # another generation: dropped
 
 
 def fake_jev(state, qs, tag="", assets=None):
@@ -70,9 +75,6 @@ fake_search.queries = []
 
 
 def unit_checks():
-    check("marker only is no number", s4.has_real_number({"candidates": [{"text": "NF"}, {"text": "2"}]}), False)
-    check("short code is no number", s4.has_real_number({"candidates": [{"text": "FC 502"}, {"text": "GS1D"}]}), False)
-    check("a part number is a number", s4.has_real_number({"candidates": [{"text": "x", "alt_readings": ["9643695780"]}]}), True)
     check("side NF", s4.side_marker({"candidates": [{"text": "NF"}]}), "NSF")
     check("side OR", s4.side_marker({"candidates": [{"text": "O R"}]}), "OSR")
     check("side NS", s4.side_marker({"candidates": [{"text": "NS"}, {"text": "NF"}]}), "NS")
@@ -94,6 +96,22 @@ def unit_checks():
     check("name, side first", a.no_number_name("Rear Door Handle", "NSF"), "Near Side Front Door Handle")
     check("name, no side", a.no_number_name("Towing Eye", None), "Towing Eye")
     check("name, only position words", a.no_number_name("Front", "OS"), "Off Side Front")
+    check("other generation", s4.fits_car("FORD FOCUS MK2 05-12 ACCELERATOR PEDAL", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), False)
+    check("same generation", s4.fits_car("Ford Focus Mk3 Front Door Lock Latch", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
+    check("both generations", s4.fits_car("Ford Focus Mk2 Mk3 handle", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
+    check("roman generation", s4.fits_car("FORD FOCUS MK III mirror trim", "FORD FOCUS MK3 2012"), True)
+    check("years outside", s4.fits_car("FORD FOCUS 03-07 DOOR PULL HANDLE", "FORD FOCUS MK3 2012"), False)
+    check("years inside", s4.fits_car("MK3 FORD FOCUS 2011-2018 WINDOW SWITCH", "FORD FOCUS MK3 2012"), True)
+    check("other fuel", s4.fits_car("08-12 MAZDA 6 MK2 2.2 DIESEL THROTTLE BODY", V), False)
+    check("other engine size", s4.fits_car("MAZDA 6 MK2 2.0 16V PETROL ENGINE MOUNT", V), False)
+    check("same engine", s4.fits_car("Mazda 6 Mk2 2008 Sedan 2.5 Petrol Engine Mount", V), True)
+    check("says nothing: fits", s4.fits_car("MAZDA 6 GH FRONT LEFT EXTERIOR DOOR HANDLE", V), True)
+    check("part numbers are not years", s4.fits_car("FORD FOCUS 3M51-226A36-AEW handle", "FORD FOCUS MK3 2012"), True)
+    check("car named", s4.names_car("2014 Mazda CX5 Front Bumper Bracket", "MAZDA CX-5"), True)
+    check("car spelt with a space", s4.names_car("MAZDA CX 5 BRACKET", "MAZDA CX-5"), True)
+    check("another car", s4.names_car("Mazda 3 bracket", "MAZDA CX-5"), False)
+    check("short model needs the make", s4.names_car("MAZDA 6 GH HANDLE", "MAZDA 6"), True)
+    check("short model alone is not enough", s4.names_car("FORD FOCUS 6 PIN PLUG", "MAZDA 6"), False)
 
 
 def pipeline_checks():
@@ -102,9 +120,12 @@ def pipeline_checks():
     Image.new("RGB", (64, 64), (40, 40, 40)).save(photo)
     s1 = {"candidates": [{"text": "NF", "role": "unclear", "legibility": "clear", "alt_readings": []}],
           "part_description": "exterior door handle assembly with lock mechanism", "item_count": 1}
-    saved = (c.ebay_search_raw, c.jev, R.image_hints.corroborate, os.environ.get("BEAR_NO_NUMBER"))
+    saved = (c.ebay_search_raw, c.jev, R.image_hints.corroborate, os.environ.get("BEAR_NO_NUMBER"),
+             R.image_hints.search_by_image)
     c.ebay_search_raw, c.jev = fake_search, fake_jev
     R.image_hints.corroborate = lambda *a, **k: ("none", None)
+    by_photo = []   # what eBay's search by photo finds
+    R.image_hints.search_by_image = lambda *a, **k: list(by_photo)
     try:
         # off: exactly the old FAILED row, no stage 4 search
         os.environ["BEAR_NO_NUMBER"] = "off"
@@ -127,20 +148,47 @@ def pipeline_checks():
         check("priced: side from the yard marker", tr["no_number"]["side"], "NSF")
         check("priced: search is car + part", fake_search.queries[-1], "MAZDA 6 exterior door handle")
         check("priced: pair and other part vetoed", tr["no_number"]["kept"], 4)
+        check("priced: other model and generation never reach Jev", tr["no_number"]["of"], 6)
         check("Jev was shown the photo", ("no_number_kind", True) in fake_jev.calls, True)
 
-        # not sure: too few listings of this kind -> FAILED row kept
-        LISTINGS[:] = LISTINGS[3:5] + LISTINGS[:1]
-        line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
-        check("not sure: FAILED kept", line, f"001.jpg | {R.FAIL1}")
-        check("not sure: reason saved", "not_sure" in tr["no_number"], True)
+        check("priced: text search was enough", tr["no_number"]["ladder"], "text")
 
-        # a real number was read but not found: stage 4 never prices it (a number decides the price)
-        before = len(fake_search.queries)
+        # the ladder: the text search keeps only 1 -> the search by photo adds listings naming this car
+        LISTINGS[:] = LISTINGS[3:5] + LISTINGS[:1]
+        by_photo[:] = [item(20, "MAZDA 6 GH OUTER DOOR HANDLE BLACK", 26.0),
+                       item(21, "FORD FOCUS EXTERIOR DOOR HANDLE", 15.0),             # another car: not judged
+                       item(22, "MAZDA 6 FRONT BUMPER", 80.0),                        # this car, other part: Jev no
+                       item(1, "MAZDA 6 GH 2008 FRONT LEFT EXTERIOR DOOR HANDLE", 24.0)]  # already judged
+        fake_jev.calls.clear()
+        line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
+        f = [x.strip() for x in line.split("|")]
+        check("ladder: photo search used", tr["no_number"]["ladder"], "photo")
+        check("ladder: only this car, not already judged", tr["no_number"]["photo_search"]["for_this_car"], 2)
+        check("ladder: Jev kept the handle", tr["no_number"]["photo_search"]["kept"], 1)
+        check("ladder: priced from the 2 checked listings", f[5] in {"https://www.ebay.co.uk/itm/1",
+                                                                    "https://www.ebay.co.uk/itm/20"}, True)
+        check("ladder: Jev saw the photo both times", fake_jev.calls.count(("no_number_kind", True)), 2)
+
+        # the photo search finds nothing for this car: the 1 checked listing is priced
+        by_photo[:] = [item(21, "FORD FOCUS EXTERIOR DOOR HANDLE", 15.0)]
+        line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
+        check("few: priced from 1 checked listing", line.split("|")[-1].strip(), "https://www.ebay.co.uk/itm/1")
+        check("few: ladder says so", tr["no_number"]["ladder"], "few")
+
+        # nothing anywhere is this kind of part: FAILED row kept
+        LISTINGS[:] = LISTINGS[:2]   # the pair and the actuator: Jev says no to both
+        line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
+        check("nothing kept: FAILED kept", line, f"001.jpg | {R.FAIL1}")
+        check("nothing kept: reason saved", "not_sure" in tr["no_number"], True)
+
+        # a real number was read but not found: treated exactly like no number (owner, 28 Nov 2026)
+        LISTINGS[:] = [item(1, "MAZDA 6 GH 2008 FRONT LEFT EXTERIOR DOOR HANDLE", 24.0),
+                       item(2, "Mazda 6 2010 rear right outer door handle", 24.5),
+                       item(3, "MAZDA 6 MK2 DOOR HANDLE OSF BLACK", 23.9)]
         s1n = dict(s1, candidates=[{"text": "GS1D-58-410", "role": "primary", "legibility": "poor", "alt_readings": []}])
         line, tr = R.process("001.jpg", s1n, V, "MAZDA", photo)
-        check("real number: FAILED as before", line.endswith(R.FAIL1) or line.endswith(R.FAIL_NF), True)
-        check("real number: no stage 4", "no_number" in tr, False)
+        check("real number not on eBay: to stage 4", tr.get("to_stage4"), True)
+        check("real number not on eBay: priced, no number", [x.strip() for x in line.split("|")][1], "")
 
         # eBay failing in stage 4 keeps the FAILED row; a spend stop still stops the run
         c.ebay_search_raw = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("eBay 503"))
@@ -154,6 +202,7 @@ def pipeline_checks():
             pass
     finally:
         c.ebay_search_raw, c.jev, R.image_hints.corroborate = saved[:3]
+        R.image_hints.search_by_image = saved[4]
         if saved[3] is None:
             os.environ.pop("BEAR_NO_NUMBER", None)
         else:

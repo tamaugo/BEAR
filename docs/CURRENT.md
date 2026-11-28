@@ -1,4 +1,4 @@
-# BEAR today (2026-11-13)
+# BEAR today (2026-11-28)
 
 What BEAR does now, in one page. Rules for working on it are in [`AGENTS.md`](../AGENTS.md); setting up
 and running the server is in [`discordbot/SETUP.md`](../discordbot/SETUP.md); how every Discord post
@@ -14,26 +14,39 @@ in the channel topic.
 2. `/run` waits until uploads stop, downloads the photos and runs BEAR on them (up to 2 folders at once, the rest queue).
 3. **Read:** Gemini 3.1 Flash Lite reads every possible part number on each photo, re-reading rotated if it finds none.
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
-4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used. Hard reads get
-   look-alike-letter rescues, and weak ones must pass a photo check (Gemini 3.5 Flash) before they count.
-5. **Choose and price:** Jev (OpenRouter's Decisions API) picks the number and vetoes wrong listings; the price is
-   the market consensus rounded up to x.99, never below 19.99.
+4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
+   (FoMoCo, DENSO, BOSCH ...) is never a number. Hard reads get look-alike-letter rescues.
+5. **Choose and price:** Jev (OpenRouter's Decisions API) picks the number. Before it is used, the number must pass
+   three checks: the **part-type check** (Jev: do its listings sell one kind of part, or a mix like a factory
+   code printed on many parts?), the **photo check** (Gemini 3.5 Flash looks at the photo and the listings:
+   is it that kind of part?) and Jev's
+   **listing check** (it vetoes wrong listings, and if it vetoes them all the number is rejected). A number that
+   fails, the next one is tried (up to 3). The price is the market consensus rounded up to x.99, never below 19.99.
 6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call). If it fails, the
    bot retries only the names twice before reporting.
 7. The card in the channel ends green with the spreadsheet, or red with what to do.
 
-A part with **no part number** (a door handle, a towing eye, a badge) is priced by what it is (on since
-28 Nov 2026; `BEAR_NO_NUMBER=off` in `.env` switches it off): stage 1's description of the part, an eBay search for
-the channel's car + that part, Jev (looking at the photo) keeps only listings of that kind of part, and BEAR's
-usual price rule. The side the yard wrote on the part (NF, OR ...) goes first in the name; the line has no number
-and links the listing the price came from. Not sure (fewer than 3 such listings) leaves the FAILED row as before.
-`bear2/stage4_no_number.py`; about 0.03p a part.
+**Every line is right, or it is not there** (owner, 28 Nov 2026): a wrong line is worse than a missing one.
+So a part whose own number can't be found (none read, none on eBay, or every number failed the checks) is
+treated exactly like a part with **no part number** (a door handle, a towing eye, a badge) and priced by what
+it is (`BEAR_NO_NUMBER=off` in `.env` switches this off): stage 1's description of the part, an eBay search for
+the channel's car + that part (listings for another model, generation, year range, fuel or engine size are
+dropped: a Focus Mk2 part for a Mk3, a 2.2 diesel throttle body for a 2.5 petrol), Jev (looking at the photo)
+keeps only listings of that kind of part, and BEAR's usual price rule. Fewer than 3 kept: eBay's search by photo adds listings that name this car and that Jev says
+are the same kind of part, and even 1 or 2 checked listings are priced. The side the yard wrote on the part
+(NF, OR ...) goes first in the name; the line has no number and links the listing the price came from. Nothing
+kept at all leaves the FAILED row. `bear2/stage4_no_number.py`; about 0.03p for each part that gets there.
+`trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
+`veto_all`, `to_stage4`, `no_number`).
 
 Unpriced photos get up to 3 eBay search-by-image suggestions, shaded, to check by eye.
 `#part-id` is separate: a photo posted there gets Jev's top 3 part numbers to pick from (`partid/`). A part
 with no number is marked 🚫 and looked up on eBay by its photo; `/sheet` lists the look-alikes under it.
 
-**Cost:** about 0.13p a part (measured 16 Nov 2026: $0.52 over 318 parts in 25 `/run` folders, 0.164 US cents a part; usually 0.10 to 0.19 US cents, the latest Mazda runs 0.15 to 0.27). #part-id is not counted. Each folder has its own cap, `BEAR_RUN_CAP_USD`. The spend
+**Cost:** about 0.42p a part since the checks above, on folders where most parts have a number (the photo
+check on every number is about 0.28p, the part-type check about 0.01p). Measured in a test on 28 Nov 2026 on
+two folders where most parts had no number (Focus Mk3 Q263, Mazda 6 Mk2 Q244): 0.22p and 0.17p a part. Before them it was
+about 0.13p (measured 16 Nov 2026: $0.52 over 318 parts in 25 `/run` folders, 0.164 US cents a part; usually 0.10 to 0.19 US cents, the latest Mazda runs 0.15 to 0.27). #part-id is not counted. Each folder has its own cap, `BEAR_RUN_CAP_USD`. The spend
 ledger (`spend.jsonl` in each run folder) records cost and token counts per call.
 
 ## When something goes wrong
