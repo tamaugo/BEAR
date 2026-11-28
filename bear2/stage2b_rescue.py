@@ -4,9 +4,9 @@ Triggered only when no directly-read number has a strong eBay presence (>= STRON
 1. Confusable-character variants of each directly-read candidate (<= 2 swaps), e.g.
    0165-18 -> D165-1B (Bosch vacuum pump, IMG_3931), 9643895780 -> 9643695780 (IMG_3935).
 2. Revision-suffix drop for suffixed formats (Ford 3M51-6030-BA -> 3M51-6030 family).
-Any rescued or weak reading must pass a component gate before it can be used: a better
-vision model names the part and decides whether the reading's listings sell that same
-kind of component. A number that merely exists on eBay is not enough (a misread 0165-18
+Every reading must pass a component gate before it can be used (owner, 28 Nov 2026; it used
+to be only rescued or weak ones): a better vision model looks at the photo and decides whether
+the reading's listings sell that same kind of component. A number that merely exists on eBay is not enough (a misread 0165-18
 matched a gold watch before the category filter).
 """
 import itertools, re, sys
@@ -44,10 +44,12 @@ def suffix_base(text):
 
 def rescue_candidates(s1):
     cands = [x for x in (s1.get("candidates") or []) if x.get("role") in ("primary", "unclear")
-             and len(c.norm(x.get("text") or "")) >= 6]
+             and len(c.norm(x.get("text") or "")) >= 6 and not s2.is_brand(x.get("text"))]
     out = []
     for x in cands:
         for t in [x["text"]] + list(x.get("alt_readings") or []):
+            if s2.is_brand(t):
+                continue
             base = suffix_base(t)
             if base:
                 out.append((base, {**x, "rescue": "suffix-family", "read_as": t}))
@@ -75,7 +77,7 @@ def rescue(s1, make, errors=None):
     return found
 
 
-GATE_MODEL = "google/gemini-3.5-flash"   # the component gate for weak/rescued reads (default setup)
+GATE_MODEL = "google/gemini-3.5-flash"   # the component gate, on every number (default setup)
 
 
 def gate_question(reading):
@@ -88,7 +90,7 @@ def gate_question(reading):
 
 def visual_gate(photo_path, reading):
     """Photo + the reading's eBay titles -> does the photo show that kind of component?
-    Used only for weak/rescued/low-confidence reads (gemini-3.5-flash YES/NO)."""
+    Runs on every number before it is used (gemini-3.5-flash YES/NO, about 0.28p)."""
     return visual_gate_chat(photo_path, reading)
 
 

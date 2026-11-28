@@ -460,16 +460,19 @@ def spend_checks():
         s1.read_photo_cached(blank, "VW GOLF")
         check("no number found: read fresh every time", len(reads), 7)
 
-        # c. one listing: no Jev call, and pick_listing gives the same answer whatever Jev would say
+        # c. one listing: no Jev listing call (the part-type check judges it instead), and it is picked
         calls = []
         c.jev = lambda *a, **k: calls.append(1)
         it = {"title": "VW GOLF ABS PUMP 1K0615601", "price": {"value": "34.50"}, "condition": "Used",
               "itemWebUrl": "https://www.ebay.co.uk/itm/1"}
         scored = s3.listing_match({"item_count": 1}, [it], "VW GOLF")
         check("one listing: no Jev call", calls, [])
-        picks = [s3.pick_listing([(it, p)], "1K0615601", "VW GOLF") for p in (0.0, 0.1, 0.19, 0.2, 0.5, 1.0)]
-        check("one listing: same pick whatever Jev scores", all(p == picks[0] for p in picks), True)
-        check("one listing: skip gives that same pick", s3.pick_listing(scored, "1K0615601", "VW GOLF"), picks[0])
+        check("one listing: picked", s3.pick_listing(scored, "1K0615601", "VW GOLF")[0], it)
+        # Jev's "no" is final (owner, 28 Nov 2026): below the pass mark there is no pick, not the best reject
+        for p in (0.0, 0.1, 0.19):
+            got = s3.pick_listing([(it, p)], "1K0615601", "VW GOLF")
+            check(f"Jev says no ({p}): no pick", (got[0], got[1].get("veto_all")), (None, True))
+        check("Jev says yes (0.2): picked", s3.pick_listing([(it, 0.2)], "1K0615601", "VW GOLF")[0], it)
 
         # d. eBay cache files past their 24 hours are deleted; fresh ones and saved reads stay
         old, new = tmp / "ebay_old.json", tmp / "ebay_new.json"

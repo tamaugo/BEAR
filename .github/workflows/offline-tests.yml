@@ -22,7 +22,7 @@ jobs:
           set -e
           for t in test_names_offline test_discord_offline test_discord_look_offline \
                    test_discord_flow_offline test_partid_offline test_agent3_validator \
-                   test_no_number_offline; do
+                   test_no_number_offline test_wrong_lines_offline; do
             echo "== $t"
             python tests/$t.py
           done

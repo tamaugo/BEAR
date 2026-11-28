@@ -12,6 +12,30 @@ import common as c
 
 JUNK = re.compile(r"^(\d{1,4}|[A-Z]{1,4})$")
 
+# Makers' and suppliers' names moulded or printed on parts. They are never part numbers: "FoMoCo" (Ford's
+# own name) matched 174 listings of anything Ford and priced an exhaust manifold as a relay and a washer
+# bottle (Focus and Fiesta runs 199, Oct 2026). Compared after norm(), so "Magneti Marelli" = MAGNETIMARELLI.
+BRANDS = {c.norm(b) for b in """FOMOCO FORD MOTORCRAFT DENSO BOSCH VALEO HELLA CONTINENTAL DELPHI MAGNETI-MARELLI
+MARELLI SIEMENS VDO LUCAS TRW BREMBO AISIN HITACHI MITSUBISHI MAHLE BEHR NGK SACHS LEMFORDER GATES DAYCO
+PIERBURG BORGWARNER GARRETT VISTEON PANASONIC SANDEN DELCO ACDELCO MOPAR KOYO TOKICO BILSTEIN MONROE VARTA
+YUASA EXIDE OSRAM PHILIPS KOITO STANLEY ICHIKOH AUTOLIV TAKATA KEIHIN MIKUNI WEBASTO EBERSPACHER ALPS
+NIPPONDENSO HYUNDAI MOBIS KIA TOYOTA NISSAN HONDA MAZDA SUBARU SUZUKI VOLKSWAGEN AUDI SKODA SEAT RENAULT
+PEUGEOT CITROEN VAUXHALL OPEL VOLVO JAGUAR LANDROVER MERCEDES BENZ TOYODA DAIHATSU YAZAKI SUMITOMO
+FURUKAWA MITSUBA OMRON BERU FEBI MEYLE TEXTAR FERODO MINTEX BOSAL WALKER ELRING VICTORREINZ REINZ
+JOHNSONCONTROLS HELLABEHR KAYABA SHOWA NIDEC BROSE KOSTAL HUF KIEKERT""".split()}
+
+
+def is_brand(text):
+    """A reading that is only a maker's name (FoMoCo, DENSO, Magneti Marelli), not a part number."""
+    n = c.norm(text or "")
+    return n.isalpha() and n in BRANDS
+
+
+def brand_readings(s1):
+    """The readings expand_candidates leaves out because they are only a maker's name (for the trace)."""
+    return [t for x in (s1 or {}).get("candidates") or [] for t in [x.get("text")] + list(x.get("alt_readings") or [])
+            if t and is_brand(t)]
+
 
 def query_variants(text):
     n = c.norm(text)
@@ -33,14 +57,14 @@ def expand_candidates(s1):
     cands = s1.get("candidates") or []
     for cand in cands:
         for t in [cand.get("text")] + list(cand.get("alt_readings") or []):
-            if not t or len(c.norm(t)) < 5 or JUNK.match(c.norm(t)):
+            if not t or len(c.norm(t)) < 5 or JUNK.match(c.norm(t)) or is_brand(t):
                 continue
             out.append((t, cand))
             m = HY_SUFFIX.match(c.norm(t))       # Hyundai revision/colour suffix
             if m:
                 out.append((m.group(1), cand))
     # split codes printed on two lines: join adjacent short candidates
-    texts = [x.get("text") for x in cands if x.get("text")]
+    texts = [x.get("text") for x in cands if x.get("text") and not is_brand(x.get("text"))]
     for a, b in zip(texts, texts[1:]):
         ja = c.norm(a) + c.norm(b)
         if 7 <= len(ja) <= 14:
