@@ -220,7 +220,7 @@ class Bot(discord.Client):
             return
         self.started = True
         self.heartbeat = asyncio.create_task(heartbeat())
-        await self.to_errors(look.bot_started(MAX_RUNS, setting("BEAR_SIM"), version()))
+        await self.to_errors(look.bot_started(setting("BEAR_SIM"), version()))
         # First start on new code: say what changed in #update-log (nothing when the code is the same)
         try:
             await asyncio.to_thread(hb.update_log, STORAGE / "update-log.last")
