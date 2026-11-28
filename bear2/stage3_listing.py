@@ -86,15 +86,18 @@ def listing_match(s1, listings, vehicle, cap=60):
     return [(it, j.get_value(r, f"L{i+1}")) for i, it in enumerate(listings)]
 
 
-TYPE_PASS = 0.5   # type_check: Jev's yes-probability needed on both questions
+TYPE_PASS = 0.5   # type_check: Jev's yes-probability needed on one_part
 TYPE_TITLES = 30  # listing titles Jev sees
 
 
 def type_check(s1, listings, vehicle):
-    """Part-type check (owner, 28 Nov 2026): do this number's listings sell ONE kind of part, and is it the
-    part the photo read describes? A factory code printed on many parts (Mazda's K4238: throttle bodies,
-    pressure sensors, pedals) fails the first; a number for another part fails the second. One Jev call,
-    text only (about 0.01p). Returns (ok, info)."""
+    """Part-type check (owner, 28 Nov 2026): do this number's listings sell ONE kind of part? A factory code
+    printed on many parts (Mazda's K4238: throttle bodies, pressure sensors, pedals) fails. One Jev call,
+    text only (about 0.01p). Returns (ok, info).
+    same_as_photo (is it the part the photo read describes?) is asked too but only goes in the trace: in
+    a live test (28 Nov, Focus Mk3 folder Q263) the photo read misnamed 3 parts whose numbers were right
+    (a mirror trim called a wing trim, a door lock called a window regulator), and this question threw
+    the right numbers out. The photo check, which looks at the photo itself, decides that instead."""
     titles = [(it.get("title") or "")[:110] for it in listings[:TYPE_TITLES]]
     state = {"car": vehicle,
              "photo_read_says_the_part_is": s1.get("part_description"),
@@ -115,7 +118,7 @@ def type_check(s1, listings, vehicle):
             "the same code). Listings of the same part for different cars or sides count as the same.")}
     r = c.jev(state, qs, tag="type_check")
     info = {k: round(float(j.get_value(r, k)), 2) for k in qs}
-    info["ok"] = all(v >= TYPE_PASS for v in info.values())
+    info["ok"] = info.get("one_part", 1.0) >= TYPE_PASS
     return info["ok"], info
 
 

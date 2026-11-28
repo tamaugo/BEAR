@@ -1,5 +1,5 @@
 {
- "about": "Saved from the BEAR server (read-only, 28 Nov 2026): the photo read (s1), what eBay listed for the number BEAR chose (with Jev's listing-check score per listing), Jev's number choice, the photo check's answers and the line BEAR wrote. Numbers whose listings the server did not save count as not on eBay in the replay. expected_type_check is what the new part-type check should answer (written down, not recorded). Issue #69.",
+ "about": "Saved from the BEAR server (read-only, 28 Nov 2026): the photo read (s1), what eBay listed for the number BEAR chose (with Jev's listing-check score per listing), Jev's number choice, the photo check's answers and the line BEAR wrote. Numbers whose listings the server did not save count as not on eBay in the replay. expected_type_check is what the new part-type check should answer (written down, not recorded). Issue #69. expected_gate is what the photo check should answer where the server has no answer saved. Since the live test of 28 Nov the part-type check rejects only a mix of parts (one_part).",
  "cases": [
   {
    "run": "mazda-cx-5-mk1-2014-22-diesel/196-20261115-060301",
@@ -9671,7 +9671,7 @@
   {
    "run": "ford-focus-mk3-2012/199-20261027-114552",
    "photo": "017.jpeg",
-   "why": "every listing is a timing belt cover, not an engine mount",
+   "why": "every listing is a timing belt cover, not an engine mount; the photo check, looking at the engine mount, says no",
    "vehicle": "FORD FOCUS MK3 2012  HATCHBACK 1.6 DIESEL",
    "old_line": "017.jpeg | 94775 03 | FORD FOCUS MK3 2012 - 2017 1.6 TDCI T1DA TIMING BELT  COVER 9477503 | 24.99 | https://www.ebay.co.uk/itm/376516400698",
    "s1": {
@@ -9879,6 +9879,9 @@
      "same_as_photo": 0.1,
      "one_part": 0.9
     }
+   },
+   "expected_gate": {
+    "94775 03": false
    }
   },
   {

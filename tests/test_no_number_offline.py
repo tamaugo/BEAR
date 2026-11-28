@@ -46,7 +46,9 @@ LISTINGS = [item(1, "MAZDA 6 GH 2008 FRONT LEFT EXTERIOR DOOR HANDLE", 24.0),
             item(3, "MAZDA 6 MK2 DOOR HANDLE OSF BLACK", 23.9),
             item(4, "MAZDA 6 PAIR OF FRONT DOOR HANDLES", 45.0),        # a pair: Jev says no
             item(5, "MAZDA 6 FRONT DOOR LOCK ACTUATOR", 35.0),          # a different part: Jev says no
-            item(6, "Mazda 6 exterior door handle 2009", 12.0)]
+            item(6, "Mazda 6 exterior door handle 2009", 12.0),
+            item(7, "MAZDA MX5 MK2 EXTERIOR DOOR HANDLE", 15.0),             # another model: dropped, free
+            item(8, "MAZDA 6 MK3 GJ 2014 EXTERIOR DOOR HANDLE", 30.0)]       # another generation: dropped
 
 
 def fake_jev(state, qs, tag="", assets=None):
@@ -94,6 +96,17 @@ def unit_checks():
     check("name, side first", a.no_number_name("Rear Door Handle", "NSF"), "Near Side Front Door Handle")
     check("name, no side", a.no_number_name("Towing Eye", None), "Towing Eye")
     check("name, only position words", a.no_number_name("Front", "OS"), "Off Side Front")
+    check("other generation", s4.fits_car("FORD FOCUS MK2 05-12 ACCELERATOR PEDAL", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), False)
+    check("same generation", s4.fits_car("Ford Focus Mk3 Front Door Lock Latch", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
+    check("both generations", s4.fits_car("Ford Focus Mk2 Mk3 handle", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
+    check("roman generation", s4.fits_car("FORD FOCUS MK III mirror trim", "FORD FOCUS MK3 2012"), True)
+    check("years outside", s4.fits_car("FORD FOCUS 03-07 DOOR PULL HANDLE", "FORD FOCUS MK3 2012"), False)
+    check("years inside", s4.fits_car("MK3 FORD FOCUS 2011-2018 WINDOW SWITCH", "FORD FOCUS MK3 2012"), True)
+    check("other fuel", s4.fits_car("08-12 MAZDA 6 MK2 2.2 DIESEL THROTTLE BODY", V), False)
+    check("other engine size", s4.fits_car("MAZDA 6 MK2 2.0 16V PETROL ENGINE MOUNT", V), False)
+    check("same engine", s4.fits_car("Mazda 6 Mk2 2008 Sedan 2.5 Petrol Engine Mount", V), True)
+    check("says nothing: fits", s4.fits_car("MAZDA 6 GH FRONT LEFT EXTERIOR DOOR HANDLE", V), True)
+    check("part numbers are not years", s4.fits_car("FORD FOCUS 3M51-226A36-AEW handle", "FORD FOCUS MK3 2012"), True)
     check("car named", s4.names_car("2014 Mazda CX5 Front Bumper Bracket", "MAZDA CX-5"), True)
     check("car spelt with a space", s4.names_car("MAZDA CX 5 BRACKET", "MAZDA CX-5"), True)
     check("another car", s4.names_car("Mazda 3 bracket", "MAZDA CX-5"), False)
@@ -135,6 +148,7 @@ def pipeline_checks():
         check("priced: side from the yard marker", tr["no_number"]["side"], "NSF")
         check("priced: search is car + part", fake_search.queries[-1], "MAZDA 6 exterior door handle")
         check("priced: pair and other part vetoed", tr["no_number"]["kept"], 4)
+        check("priced: other model and generation never reach Jev", tr["no_number"]["of"], 6)
         check("Jev was shown the photo", ("no_number_kind", True) in fake_jev.calls, True)
 
         check("priced: text search was enough", tr["no_number"]["ladder"], "text")

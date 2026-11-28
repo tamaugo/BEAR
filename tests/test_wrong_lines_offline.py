@@ -10,6 +10,8 @@ data, so this is free and needs no network. Checked:
   2. the other 14 lines of run 196 come out exactly as before;
   3. the wrong lines that Jev's "no" or the brand filter stop on their own stay stopped even if the
      new part-type check and the photo check wrongly say yes;
+  The part-type check rejects only numbers whose listings are a mix of parts; whether the part is a
+  different one from what the photo read says is left to the photo check (live test, 28 Nov 2026).
   4. the trace says what each check did (brand_dropped, veto_all, gate, type_check, to_stage4).
 
 usage: python3 tests/test_wrong_lines_offline.py
@@ -57,6 +59,9 @@ class Replay:
     def visual_gate(self, photo, reading):
         if self.trusting:
             return True
+        want = (self.case.get("expected_gate") or {}).get(reading["text"])
+        if want is not None:
+            return want
         return self.gate.get(reading["text"], True)   # not asked then: the photo check says yes
 
     def numbers_of(self, titles):
@@ -140,6 +145,11 @@ def main():
     check("FoMoCo: dropped as a brand", tr.get("brand_dropped"), ["FoMoCo"])
     _, tr = replay(by[("196-20261115-060301", "001.jpeg")])
     check("photo check ran on a strong number too", tr["gate"]["tried"], [("KD45500U1", True)])
+    # a different part from what the photo read says is the photo check's call, not the text check's
+    # (live test 28 Nov: the photo read misnamed right parts), so the engine mount is stopped by the photo
+    _, tr = replay(by[("199-20261027-114552", "017.jpeg")])
+    check("engine mount: part-type check passes a one-part number", tr["type_check"][0]["ok"], True)
+    check("engine mount: the photo check stops it", tr["gate"]["tried"][0], ("94775 03", False))
     if "-v" in sys.argv:
         for where, old, new in rows:
             print(f"{where}\n  old: {old}\n  new: {new}")

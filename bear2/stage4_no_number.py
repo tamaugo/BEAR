@@ -126,14 +126,69 @@ def names_part(title, words):
     return False
 
 
-def search(car, desc):  # car: car_words(vehicle)
-    """eBay UK listings for car + part whose titles name the part, trying shorter part words until a
-    search finds at least MIN_KEPT. When none does, the biggest find (it may be 1 or 2 listings)."""
+ROMAN = {"I": "1", "II": "2", "III": "3", "IV": "4", "V": "5", "VI": "6", "VII": "7", "VIII": "8"}
+MARK = re.compile(r"\bMK\s?([1-9]|VIII|VII|VI|IV|V|III|II|I)\b")
+YEARS = re.compile(r"(?<![\w.])((?:19|20)?\d{2})\s?(?:-|to)\s?((?:19|20)?\d{2})(?![\w.])")
+
+
+def marks(text):
+    """The car generations a text names: "FORD FOCUS MK3" -> {"3"}, "Mk II / MK3" -> {"2", "3"}."""
+    return {ROMAN.get(m, m) for m in MARK.findall((text or "").upper())}
+
+
+def car_year(vehicle):
+    m = re.search(r"\b(19[5-9]\d|20[0-4]\d)\b", vehicle or "")
+    return int(m.group(1)) if m else None
+
+
+def _year(y):
+    y = int(y)
+    return y if y > 100 else (2000 + y if y <= 50 else 1900 + y)
+
+
+DIESEL = re.compile(r"\b(DIESEL|TDCI|TDI|CRDI|HDI|DCI|CDTI|D4D|SKYACTIV-D|BLUEHDI|DID)\b")
+PETROL = re.compile(r"\b(PETROL|ECOBOOST|VTEC|TSI|TFSI|GDI|SKYACTIV-G|VVT-?I)\b")
+SIZE = re.compile(r"(?<![\d.])([0-6]\.\d)(?![\d.])")
+
+
+def fits_car(title, vehicle):
+    """False when the title is for another version of the channel's car: another generation (a Focus MK2
+    part for a MK3), a year range the car's year is outside ("03-07" for a 2012 car), the other fuel (a
+    diesel throttle body for a petrol car) or only other engine sizes (2.2 for a 2.5). Owner: a different
+    model is a wrong line. A title that says none of these counts as fitting. Free.
+    Live test 28 Nov (Focus MK3 Q263, Mazda 6 MK2 Q244): Focus MK2, Mazda 6 MK3 and 2.2 diesel listings
+    were priced before this."""
+    t, v = (title or "").upper(), (vehicle or "").upper()
+    want, got = marks(v), marks(t)
+    if want and got and not (want & got):
+        return False
+    for mine, other in ((DIESEL, PETROL), (PETROL, DIESEL)):
+        if mine.search(v) and other.search(t) and not mine.search(t):
+            return False
+    sizes = {s for s in SIZE.findall(t) if 0.6 <= float(s) <= 6.9}
+    car_size = SIZE.search(v)
+    if car_size and sizes and car_size.group(1) not in sizes:
+        return False
+    year = car_year(vehicle)
+    if year:
+        ranges = [(_year(a), _year(b)) for a, b in YEARS.findall((title or "").upper())]
+        ranges = [(a, b) for a, b in ranges if 1950 <= a <= b <= 2049]
+        if ranges and not any(a <= year <= b for a, b in ranges):
+            return False
+    return True
+
+
+def search(car, desc, vehicle=""):  # car: car_words(vehicle)
+    """eBay UK listings for car + part whose titles name the part and the car (eBay's search also finds
+    other models: a Mazda MX-5 bin for a Mazda 6) and fit its version (fits_car), trying
+    shorter part words until a search finds at least MIN_KEPT. When none does, the biggest find (it may
+    be 1 or 2 listings)."""
     tried, best = [], []
     for words in part_queries(desc, car):
         q = f"{car} {words}"
         tried.append(q)
-        items = [it for it in c.ebay_search_raw(q, limit=SEARCH_LIMIT) if names_part(it.get("title"), words)]
+        items = [it for it in c.ebay_search_raw(q, limit=SEARCH_LIMIT) if names_part(it.get("title"), words)
+                 and names_car(it.get("title"), car) and fits_car(it.get("title"), vehicle)]
         if len(items) >= MIN_KEPT:
             return items, tried
         if len(items) > len(best):
@@ -154,11 +209,12 @@ def _id(it):
     return it.get("legacyItemId") or it.get("itemId")
 
 
-def photo_search(photo_path, car, desc, skip):
-    """Step 6: eBay's search by photo, only listings naming this car that Jev (with the photo) says are
-    the same kind of part. skip: listing ids already judged. Returns (kept, trace)."""
+def photo_search(photo_path, car, desc, skip, vehicle=""):
+    """Step 6: eBay's search by photo, only listings naming this car (and its generation) that Jev (with
+    the photo) says are the same kind of part. skip: listing ids already judged. Returns (kept, trace)."""
     found = image_hints.search_by_image(photo_path)
-    for_car = [it for it in found if names_car(it.get("title"), car) and _id(it) not in skip]
+    for_car = [it for it in found if names_car(it.get("title"), car) and fits_car(it.get("title"), vehicle)
+               and _id(it) not in skip]
     tr = {"found": len(found), "for_this_car": len(for_car)}
     if not for_car:
         return [], tr
@@ -203,7 +259,7 @@ def price(name, s1, vehicle, photo_path=None):
     if not car or not desc:
         tr["not_sure"] = "car or part unknown"
         return None, tr
-    items, tried = search(car, desc)
+    items, tried = search(car, desc, vehicle)
     tr["searches"] = tried
     scored = same_kind(photo_path, desc, items) if items else []
     kept = [(it, p) for it, p in scored if p >= KEEP_FROM]
@@ -213,7 +269,7 @@ def price(name, s1, vehicle, photo_path=None):
     if len(kept) < MIN_KEPT:
         extra = []
         if photo_path:
-            extra, tr["photo_search"] = photo_search(photo_path, car, desc, {_id(it) for it in items})
+            extra, tr["photo_search"] = photo_search(photo_path, car, desc, {_id(it) for it in items}, vehicle)
         kept += extra
         tr["ladder"] = "photo" if extra else "few"
         if not kept:
