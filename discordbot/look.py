@@ -337,12 +337,10 @@ def update_requested(who, forced=False):
     return _post(_embed(BRAND, "\N{ANTICLOCKWISE DOWNWARDS AND UPWARDS OPEN CIRCLE ARROWS} Update asked for", text))
 
 
-def bot_started(max_runs, sim=None, version=None):
+def bot_started(sim=None, version=None):
     """Error channel, each time the bot starts (after an update, a restart or a crash)."""
     lines = [f"**Version {version}**" if version else None,
-             f"Ready to price {_plural(max_runs, 'folder')} at once.",
-             f"**Dev mode**: runs are simulated (`{sim}`), no credit is spent." if sim else None,
-             "Anything that was running before this needs **/run** again."]
+             f"**Dev mode**: runs are simulated (`{sim}`), no credit is spent." if sim else None]
     return _post(_embed(GREEN, "\N{LARGE GREEN CIRCLE} BEAR is up", "\n".join(l for l in lines if l)))
 
 
