@@ -20,7 +20,7 @@ How it prices, using what BEAR already has (pilot 2026-11-17, experiments/nonum/
      stays FAILED with the eBay look-alike hints under it, as before.
 Cost: about 0.03p a part (one Jev call with the photo, one Jev best-title call), eBay calls free.
 
-Off unless BEAR_NO_NUMBER=on (.env).
+On unless BEAR_NO_NUMBER=off (.env).
 """
 import base64, io, json, os, re, sys
 from pathlib import Path
@@ -40,7 +40,8 @@ STOP_WORDS = re.compile(r"^(MK\d*|\d{4}|\d\.\d|\d{2,4}CC|SALOON|SEDAN|HATCHBACK|
 
 
 def enabled():
-    return (os.environ.get("BEAR_NO_NUMBER") or "").strip().lower() in ("1", "on", "yes", "true")
+    """On unless BEAR_NO_NUMBER=off (owner, 2026-11-28: switched on for the server)."""
+    return (os.environ.get("BEAR_NO_NUMBER") or "on").strip().lower() not in ("0", "off", "no", "false")
 
 
 def has_real_number(s1):

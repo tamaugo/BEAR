@@ -106,13 +106,17 @@ def pipeline_checks():
     c.ebay_search_raw, c.jev = fake_search, fake_jev
     R.image_hints.corroborate = lambda *a, **k: ("none", None)
     try:
-        # off (the default): exactly today's FAILED row, no stage 4 search
-        os.environ.pop("BEAR_NO_NUMBER", None)
+        # off: exactly the old FAILED row, no stage 4 search
+        os.environ["BEAR_NO_NUMBER"] = "off"
         line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
         check("off: FAILED as before", line, f"001.jpg | {R.FAIL1}")
         check("off: no stage 4 search", [q for q in fake_search.queries if "door handle" in q.lower()], [])
 
+        # on by default (owner, 2026-11-28): nothing in .env prices it
+        os.environ.pop("BEAR_NO_NUMBER", None)
+        check("on by default", s4.enabled(), True)
         os.environ["BEAR_NO_NUMBER"] = "on"
+        check("on when set on", s4.enabled(), True)
         line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
         f = [x.strip() for x in line.split("|")]
         check("priced: blank number", f[1], "")

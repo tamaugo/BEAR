@@ -22,8 +22,8 @@ in the channel topic.
    bot retries only the names twice before reporting.
 7. The card in the channel ends green with the spreadsheet, or red with what to do.
 
-A part with **no part number** (a door handle, a towing eye, a badge) can be priced by what it is, when
-`BEAR_NO_NUMBER=on` (off until the owner switches it on): stage 1's description of the part, an eBay search for
+A part with **no part number** (a door handle, a towing eye, a badge) is priced by what it is (on since
+28 Nov 2026; `BEAR_NO_NUMBER=off` in `.env` switches it off): stage 1's description of the part, an eBay search for
 the channel's car + that part, Jev (looking at the photo) keeps only listings of that kind of part, and BEAR's
 usual price rule. The side the yard wrote on the part (NF, OR ...) goes first in the name; the line has no number
 and links the listing the price came from. Not sure (fewer than 3 such listings) leaves the FAILED row as before.

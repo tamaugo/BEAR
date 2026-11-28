@@ -101,7 +101,7 @@ def no_match_fail(s1):
 
 def process(name, s1, vehicle, make, photo_path=None):
     """Stages 2-3 on one photo's read; then, only if they could not find a number and stage 1 read no
-    real number at all, stage 4 prices the part by what it is (BEAR_NO_NUMBER=on). A not-sure stage 4
+    real number at all, stage 4 prices the part by what it is (unless BEAR_NO_NUMBER=off). A not-sure stage 4
     keeps the FAILED row, so nothing BEAR prices today can change."""
     line, tr = process_number(name, s1, vehicle, make, photo_path)
     if line.endswith(FAIL1) and s1 and s4.enabled() and not s4.has_real_number(s1):
