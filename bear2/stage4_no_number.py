@@ -5,7 +5,7 @@ handle, a towing eye, a badge), or every number it read was rejected (not on eBa
 checks in stages 2-3: a maker's name, Jev's "no", the photo check, the part-type check). Owner,
 28 Nov 2026: a part whose own number can't be found is treated exactly like a part with no number.
 
-How it prices, using what BEAR already has (pilot 2026-11-17, experiments/nonum/, 17 photos):
+How it prices, using what BEAR already has (pilot 2026-11-17 on 17 part photos):
   1. what the part is: stage 1's own part_description (already paid for; right on about 29 of 33
      no-number photos), or a naming model if BEAR_NO_NUMBER_NAMER names one (about 0.14p a part)
   2. the side: a yard marker stage 1 read off the part (NF, OF, NR, OR, NS, OS ...), for the name only

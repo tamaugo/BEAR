@@ -9,8 +9,8 @@ has no business touching them.
 
 Name models never fall back silently (issue 19): if the name model is unavailable or gives an
 unusable answer, BEAR stops with no names written (the Discord bot then retries or reports
-BEAR-N01 to N03). The old mechanical cleaner that wrote the messy names now lives in legacy/
-and is not used. The name model is BEAR_NAME_MODEL (one of NAME_MODELS), else MODEL.
+BEAR-N01 to N03). The old mechanical cleaner that wrote the messy names was deleted
+(29 Nov 2026; it is in git history). The name model is BEAR_NAME_MODEL (one of NAME_MODELS), else MODEL.
 
 usage: python3 bear2/assemble.py <run_dir> "<VEHICLE STRING>"
 Writes <run_dir>/agent3_results.txt (5-field contract) and results.xlsx. Re-running it on a
@@ -305,7 +305,7 @@ def main(run_dir, vehicle):
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)
     v = subprocess.run([sys.executable, str(c.ROOT / "tools/agent3_validator.py"), str(run / "agent3_results.txt"),
                         str(run / "agent2_results.md")], capture_output=True, text=True)
-    x = subprocess.run([sys.executable, str(c.ROOT / "harness/make_xlsx.py"), str(run / "agent3_results.txt"),
+    x = subprocess.run([sys.executable, str(c.ROOT / "bear2/make_xlsx.py"), str(run / "agent3_results.txt"),
                         str(run / "results.xlsx")], capture_output=True, text=True)
     print(f"validator exit {v.returncode} | {(x.stdout or x.stderr).strip()[-120:]}")
     if v.returncode == 2:   # rows flagged: the whole report, so the bot's BEAR-V01 can list every one

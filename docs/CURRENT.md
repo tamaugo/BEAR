@@ -1,8 +1,8 @@
 # BEAR today (2026-11-28)
 
 What BEAR does now, in one page. Rules for working on it are in [`AGENTS.md`](../AGENTS.md); setting up
-and running the server is in [`discordbot/SETUP.md`](../discordbot/SETUP.md); how every Discord post
-looks is in [`discordbot/FRONTEND.md`](../discordbot/FRONTEND.md). Older plans and research are in
+and running the server is in [`docs/SETUP.md`](SETUP.md); how every Discord post
+looks is in [`docs/FRONTEND.md`](FRONTEND.md). Older plans and research are in
 [`history/`](history/): they explain why things are as they are, but may be out of date.
 
 ## What it does
@@ -79,14 +79,8 @@ uploaded after `/run` started are called out on the finished card. All of this i
 
 ## Where things are
 
-| Where | What |
-|---|---|
-| `bear2/` | The `/run` pipeline (`run.py` and its stages, `assemble.py` for names and the spreadsheet) |
-| `discordbot/` | The bot (`bot.py`), its wording (`look.py`), rules and error codes (`folders.py`), deploy files |
-| `partid/`, `discordbot/partid_*.py` | #part-id |
-| `tools/` | The final check (`agent3_validator.py`) and the Jev client |
-| `tests/` | Six offline tests, run by GitHub on every pull request and by `setup.sh` on every update |
-| `docs/history/` | Earlier plans, research, validation and the old front end ↔ back end contract |
+The map of the repo is in the [README](../README.md) (short) and [AGENTS.md](../AGENTS.md) (every file).
+BEAR's words are in [GLOSSARY.md](../GLOSSARY.md).
 
 Settings live in `/opt/bear/.env` on the server; the full list is at the top of `discordbot/bot.py`.
 The server updates itself at 3am when `discord-bear` has new commits and no folder is running

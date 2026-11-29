@@ -16,10 +16,10 @@ in the folder and logs the answers; nothing is posted until there is enough data
 the readings, and the top 3 come back to pick from, or type your own, plus the location. /sheet there
 posts every part number since the last /sheet as a spreadsheet.
 Anywhere that is not a car channel, any message from a person gets a brick wall picture back, deleted 4 seconds later.
-How every post looks and reads is in look.py (discordbot/FRONTEND.md): each /run is one card,
+How every post looks and reads is in look.py (docs/FRONTEND.md): each /run is one card,
 edited as it goes, that ends green with the spreadsheet or red with what to do.
 
-Settings come from the environment, then .env at the repo root (discordbot/SETUP.md):
+Settings come from the environment, then .env at the repo root (docs/SETUP.md):
   DISCORD_TOKEN, DISCORD_GUILD_ID, ERROR_CHANNEL_ID   required
   CARS_CATEGORY_ID     car channels live in this category
   BEAR_MAX_RUNS        folders running at once (2)
@@ -104,7 +104,7 @@ def number(name, default=None):
     v = setting(name)
     if v is None:
         if default is None:
-            config_error(f"{name} is not filled in, in /opt/bear/.env (see discordbot/SETUP.md)")
+            config_error(f"{name} is not filled in, in /opt/bear/.env (see docs/SETUP.md)")
         return default
     if not v.isdigit():
         config_error(f"{name} in .env must be a number only (no spaces or comments after it), not {v!r}")
@@ -1247,7 +1247,7 @@ async def on_command_error(inter: discord.Interaction, error):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if not TOKEN:
-        config_error("DISCORD_TOKEN is not filled in, in /opt/bear/.env (see discordbot/SETUP.md)")
+        config_error("DISCORD_TOKEN is not filled in, in /opt/bear/.env (see docs/SETUP.md)")
     STORAGE.mkdir(parents=True, exist_ok=True)
     try:
         bot.run(TOKEN, log_handler=None)

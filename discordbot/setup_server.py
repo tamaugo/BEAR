@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lay out the Discord server for BEAR in one go (discordbot/FRONTEND.md §2). Safe to run again:
+"""Lay out the Discord server for BEAR in one go (docs/FRONTEND.md §2). Safe to run again:
 it finds what's already there and only adds what's missing, then updates the pinned guide.
 
     🐻 BEAR     #how-to-bear (guide, pinned; read-only)   #bear-errors (the error channel; read-only)
@@ -9,7 +9,7 @@ it finds what's already there and only adds what's missing, then updates the pin
     🗄️ Done     finished cars, dragged here by hand         (read-only, commands refused)
 
 Needs DISCORD_TOKEN and DISCORD_GUILD_ID in .env, and the bot invited with Manage Channels and
-Manage Roles (the setup invite link in discordbot/SETUP.md). Prints the IDs the bot needs;
+Manage Roles (the setup invite link in docs/SETUP.md). Prints the IDs the bot needs;
 with --write-env it also puts them in .env (ERROR_CHANNEL_ID, CARS_CATEGORY_ID, UPDATE_CHANNEL_ID,
 PART_ID_CHANNEL_ID).
 
@@ -105,7 +105,7 @@ async def lay_out(client, guild_id, write):
     missing = [n for n in ("manage_channels", "manage_roles", "manage_messages", "embed_links") if not getattr(perms, n)]
     if missing:
         sys.exit(f"The bot is missing {', '.join(missing)} in {guild.name}. Invite it again with the setup "
-                 "link in discordbot/SETUP.md, then run this again.")
+                 "link in docs/SETUP.md, then run this again.")
     print(f"Laying out {guild.name} ...")
     bot_can = O(view_channel=True, send_messages=True, embed_links=True, attach_files=True, add_reactions=True,
                 read_message_history=True, manage_messages=True)
@@ -142,7 +142,7 @@ async def lay_out(client, guild_id, write):
 def main():
     token, guild_id = setting("DISCORD_TOKEN"), setting("DISCORD_GUILD_ID")
     if not token or not guild_id or not guild_id.isdigit():
-        sys.exit("DISCORD_TOKEN and DISCORD_GUILD_ID must be in .env first (discordbot/SETUP.md)")
+        sys.exit("DISCORD_TOKEN and DISCORD_GUILD_ID must be in .env first (docs/SETUP.md)")
     client = discord.Client(intents=discord.Intents.default())
     result = {}
 

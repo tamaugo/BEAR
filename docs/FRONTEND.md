@@ -1,12 +1,12 @@
 # Discord BEAR: the front end
 
 What people see and touch in the Discord server: the layout, the messages, the feel. The plan
-is in [docs/CURRENT.md](../docs/CURRENT.md), and setting up the VM and the bot is in [SETUP.md](SETUP.md).
+is in [docs/CURRENT.md](CURRENT.md), and setting up the VM and the bot is in [SETUP.md](SETUP.md).
 
-- **Every message's look and wording** lives in [`look.py`](look.py). `bot.py` decides *when*
+- **Every message's look and wording** lives in [`look.py`](../discordbot/look.py). `bot.py` decides *when*
   to post, `look.py` decides *what it looks like*.
-- **The server layout** is made by [`setup_server.py`](setup_server.py) (SETUP §3). It's safe to run again.
-- **Mockup:** run `python3 discordbot/mockup.py`, then open `discordbot/mockup.html`. It draws
+- **The server layout** is made by [`setup_server.py`](../discordbot/setup_server.py) (SETUP §3). It's safe to run again.
+- **Mockup:** run `python3 discordbot/mockup.py`, then open the `discordbot/mockup.html` it writes. It draws
   the real `look.py` posts in Discord's style. Click the channels on the left to switch views.
 - **Checks:** `python3 tests/test_discord_look_offline.py` checks the wording and Discord's
   limits. `tests/test_discord_flow_offline.py` drives the real bot through every card.

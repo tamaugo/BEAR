@@ -13,7 +13,7 @@ A NO PART NUMBER part has up to 3 shaded rows directly under it: the eBay photo 
 listings for that same photo ("↳ POSSIBLE MATCH k (check by eye) - title - listed £x", each with its
 own eBay category, the listing linked in the photo column), like the possible-match rows /run puts under an unpriced photo. Never a BEAR price.
 
-Standard library only, like harness/make_xlsx.py: an .xlsx is a zip of XML files.
+Standard library only, like bear2/make_xlsx.py: an .xlsx is a zip of XML files.
 """
 import io, zipfile
 from datetime import datetime, timezone

@@ -518,7 +518,8 @@ setup_sh = (ROOT / "discordbot/deploy/setup.sh").read_text()
 workflow = (ROOT / ".github/workflows/offline-tests.yml").read_text()
 for t in sorted((ROOT / "tests").glob("test_*.py")):
     check(f"setup.sh runs {t.name}", f"tests/{t.name}" in setup_sh, True)
-    check(f"GitHub runs {t.name}", t.stem in workflow, True)
+check("GitHub runs every test through tests/run_all.py", "python tests/run_all.py" in workflow, True)
+check("run_all.py finds every test_*.py by itself", 'HERE.glob("test_*.py")' in (ROOT / "tests/run_all.py").read_text(), True)
 
 # --- Upkeep (discordbot/upkeep.py): the usage log and summary, housekeeping, eBay calls, health ---
 import upkeep as up  # noqa: E402
@@ -654,7 +655,7 @@ check("nightly: leaves the same note /update leaves", au.STORAGE.name == "runs" 
 agents = (ROOT / "AGENTS.md").read_text()
 check("AGENTS.md: PRs into discord-bear", "gh pr create --base discord-bear" in agents, True)
 check("AGENTS.md: never into main", "--base main" in agents, False)
-check("AGENTS.md: lists every offline test", all(t.name in agents for t in (ROOT / "tests").glob("test_*.py")), True)
+check("AGENTS.md: says how to run every offline test", "python3 tests/run_all.py" in agents, True)
 
 if fails:
     print("\n".join(fails))

@@ -111,7 +111,7 @@ def main(run_dir, photo_dir, vehicle):
     if not trace:
         return 0
     (run / "results_sheet.txt").write_text("\n".join(out) + "\n")
-    subprocess.run([sys.executable, str(c.ROOT / "harness/make_xlsx.py"), str(run / "results_sheet.txt"),
+    subprocess.run([sys.executable, str(c.ROOT / "bear2/make_xlsx.py"), str(run / "results_sheet.txt"),
                     str(run / "results.xlsx")], capture_output=True, text=True, check=True)
     return n_hints
 

@@ -5,7 +5,7 @@ post; this file decides *what it looks like*. Kept free of discord.py so it can 
 Every function returns a post: {"content": str or None, "embeds": [embed dict]}. Send it with
     await channel.send(**look.kwargs(post))      or      await message.edit(**look.kwargs(post))
 
-The feel, in short (discordbot/FRONTEND.md has the full layout and reasoning):
+The feel, in short (docs/FRONTEND.md has the full layout and reasoning):
 - One live card per /run. It is edited through checking -> waiting -> downloading -> queued ->
   running -> done/failed, so a folder leaves one message in the car channel, not six.
 - Colour says the state: grey = working, amber = waiting on you, green = done, red = problem.
