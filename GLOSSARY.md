@@ -1,0 +1,93 @@
+# BEAR glossary
+
+The words BEAR uses, in plain English. People and agents should use these words, and not swap in
+others: for example say "folder", never "box", and "part photo", never "job photo".
+
+## The things you work with
+
+| Word | What it means |
+|---|---|
+| **Car channel** | One Discord channel per car. The car (make first) goes in the channel topic, and BEAR uses it to search eBay. |
+| **Folder** | A batch of part photos in a car channel, started with `/newfolder name:Q184`. Never "box". |
+| **Part photo** | One photo of one used car part, usually showing its part number. They aren't secret: it's the kind of photo anyone sees on eBay. They stay out of git only because they're big. |
+| **Run** | What `/run` does to a folder: read every photo, price every part, post the spreadsheet. Up to 2 run at once; the rest queue. |
+| **Card** | The single bot message for a run. It's edited as the run goes and ends green (done) or red (problem). |
+| **Spreadsheet** (`results.xlsx`) | What a run posts: one line per part photo. |
+| **Line** (or row) | One part in the spreadsheet: name, part number, price, listing link, photo. The rule is that **every line is right, or it isn't there**: a wrong line is worse than a missing one. |
+| **FAILED row** | A photo BEAR couldn't price. It says why (e.g. "eBay Lookup Unavailable"). |
+| **Possible matches** | Up to 3 shaded rows under an unpriced photo, from eBay's search by photo. Hints to check by eye, never a BEAR price. |
+| **#part-id** | A separate channel: post one photo and get Jev's top 3 part numbers to pick from. Its code is separate from runs (`partid/`). |
+| **#bear-errors** | The error channel. Problems, error codes and the weekly summary go here. |
+
+## How a run works
+
+A `/run` goes through these steps, in this order. Call them by these names (see the naming rule below).
+
+| Word | What it means | File |
+|---|---|---|
+| **The photo read** | An AI reads every possible part number on the photo, plus what the part is. | `run_steps/read_photos.py` |
+| **The eBay check** | Each reading is searched on eBay UK. A number nobody lists isn't used. | `run_steps/check_on_ebay.py` |
+| **The hard-read retry** | For hard-to-read parts (cast metal, faded labels), tries look-alike letters (0/O, 8/B…). | `run_steps/retry_hard_reads.py` |
+| **Pick and price** | Jev picks the number and the listings, then the price is set. | `run_steps/pick_and_price.py` |
+| **No-number pricing** | Prices a part with no usable number (a door handle, a badge) by what it is, searching eBay for this car plus that part. | `run_steps/price_without_number.py` |
+| **Possible matches** | eBay's search by photo, for photos still unpriced. | `run_steps/possible_matches.py` |
+| **Building the lines** | Fixed rules turn each result into a finished line. The only AI here writes the part name. | `run_steps/build_lines.py` |
+| **Final check** | Checks every finished line. Flagged lines give error V01. | `run_steps/final_check.py` |
+
+| **Jev** | OpenRouter's Decisions API. It makes BEAR's judgement calls: which number, which listings to keep. |
+| **The photo reader** | The AI that does the photo read (Gemini). In old code and in FAILED rows it's still called "Agent 1". |
+| **Part-type check** | Jev: do this number's listings all sell one kind of part, or a mix? |
+| **Photo check** (gate) | An AI compares the photo with the listings: is it that kind of part? |
+| **Listing check** (veto) | Jev throws out wrong listings (pairs, sets, bigger assemblies). If it throws out all of them, the number is rejected. |
+| **Price rule** | The most common price across the listings, rounded up to the next x.99, never below 19.99. |
+| **Name model** | The cheap model that turns a listing title into a short part name (`BEAR_NAME_MODEL`). |
+| **Location** | The side the yard wrote on the part (NF, OF, NR, OR, NS, OS). It goes first in the name. |
+
+## Money and safety
+
+| Word | What it means |
+|---|---|
+| **Spend cap** | The most one folder may spend (`BEAR_RUN_CAP_USD`). Hitting it gives error K02. |
+| **Cost log** | `spend.jsonl` in each run: the cost and tokens of every model call. |
+| **Run notes** | `trace.json` in each run: what every check did for each part. |
+| **Error code** | `BEAR-` plus a letter and number (D01, N02, K01, V01…). The full list is in [docs/how-bear-works.md](docs/how-bear-works.md). |
+| **Test mode** (`BEAR_SIM`) | A fake run that uses no credit, used by the tests. |
+| **Offline tests** | Free tests with no network: `python3 tests/run_all.py`. |
+| **Shadow test** | A switched-off experiment that compared ways of reading the location. Its code is kept so it can be looked at again (`discordbot/shadow.py`). |
+| **Heartbeat** | BEAR checking in with an outside monitor every 10 minutes, so you hear if the server goes down (`discordbot/heartbeat.py`). |
+
+## The repo
+
+| Word | What it means |
+|---|---|
+| **`discord-bear`** | The live branch. Whatever is merged here goes on the server that night. |
+| **`main`** | The old Mac edition with the `bear ui` web page. It's retired. |
+
+## Naming rule
+
+Names should say what something does, in plain words, so nobody has to remember what a code means.
+
+- **No numbered steps.** Never "stage 1", "stage 2-3", "step 2b" or `stage3.py`. Use the step's name: "the photo read",
+  "pick and price", `pick_and_price.py`. Numbers in blocks of text are easy to forget and hard to read.
+- **Files are named for what they do**: `check_on_ebay.py`, `write_spreadsheet.py`, not `helpers.py`, `misc.py` or
+  `utils.py`. One job per file where possible.
+- **Plain words, not AI or tech jargon.** Write it the way you'd say it out loud.
+- **Words we keep on purpose:** veto, gate, heartbeat, shadow test, Jev.
+- Old names still in the code because the server or saved runs need them (`BEAR_SIM`, `spend.jsonl`, `trace.json`,
+  `agent3_results.txt`, "Agent 1/2" in FAILED rows, `tests/test_agent3_validator.py`) stay until they can be changed safely.
+
+| Don't write | Write |
+|---|---|
+| stage 1 / stage 2 / stage 2b / stage 3 / stage 4 | the photo read / the eBay check / the hard-read retry / pick and price / no-number pricing |
+| Agent 1 | the photo reader |
+| Agent 2, Agent 3 | (old /run code, gone: name the step instead) |
+| deterministic | fixed rules, no AI |
+| pipeline | the `/run` steps |
+| consensus price | the most common price |
+| spend ledger | cost log |
+| plumbing | shared code |
+| candidate | possible number |
+| trace | run notes |
+| dev mode | test mode |
+| box | folder |
+| job photo, customer photo | part photo |

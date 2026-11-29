@@ -1,15 +1,15 @@
 """Discord BEAR: looking after itself. Kept free of discord.py so it can be tested offline
-(tests/test_discord_offline.py); bot.py does the Discord side and look.py the wording.
+(tests/test_discord_offline.py); bot.py does the Discord side and discord_posts.py the wording.
 
   The usage log     <storage>/usage/usage.jsonl, kept for good: one line per /run (when, channel,
                     folder, parts, priced, cost in US dollars, how it ended) and one per update.
                     summary() adds it up per day and per week (weeks start on Monday, UK time) for
-                    the weekly summary and /summary. #part-id's spend comes from its own ledger.
+                    the weekly summary and /summary. #part-id's spend comes from its own cost log.
   Housekeeping      a run's photos (and the zips they came in) are deleted from the server after
                     BEAR_KEEP_DAYS days (4). They stay in Discord, and /run downloads them again.
                     The spreadsheet, the logs, the reads and photos.tsv are kept.
   Disk              how much room is left where the runs are kept.
-  eBay calls        today's count (bear2/common.py counts them), against eBay's daily allowance.
+  eBay calls        today's count (run_steps/ebay_and_ai.py counts them), against eBay's daily allowance.
   Health            do the OpenRouter and eBay keys still work, and how much credit is left.
 
 Nothing here prints, logs or returns a key.
@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "run_steps"))
 import jev_client  # noqa: E402  (the .env reader BEAR itself uses)
 
 try:
@@ -71,7 +71,7 @@ def read_lines(path):
 
 
 def spend_total(path):
-    """What a spend ledger (spend.jsonl) adds up to, in US dollars."""
+    """What a cost log (spend.jsonl) adds up to, in US dollars."""
     return sum(float(d.get("cost") or 0) for d in read_lines(path))
 
 
@@ -104,7 +104,7 @@ def week_start(now):
 
 
 def summary(storage, now=None, whole_week=False):
-    """What BEAR did and cost over a week, from the usage log and #part-id's ledger.
+    """What BEAR did and cost over a week, from the usage log and #part-id's cost log.
     whole_week=False (/summary): this week so far, Monday to now, compared with last week up to
     the same day and time, so a Wednesday is compared with last week's Monday to Wednesday.
     whole_week=True (the weekly post): the week that just ended, compared with the one before it.
@@ -200,7 +200,7 @@ def disk(storage):
 # --- eBay calls ----------------------------------------------------------------------------------
 
 def ebay_calls(cache, day=None):
-    """How many eBay API calls BEAR made today (UTC): bear2/common.py adds a byte per call."""
+    """How many eBay API calls BEAR made today (UTC): run_steps/ebay_and_ai.py adds a byte per call."""
     day = day or time.strftime("%Y-%m-%d", time.gmtime())
     try:
         return (Path(cache) / f"calls-ebay-{day}.count").stat().st_size
@@ -258,9 +258,9 @@ def openrouter(get=_get_json, key=None):
 
 def ebay():
     """{"ok", "text"}: can BEAR still sign in to eBay with its keys (one call to eBay)."""
-    sys.path.insert(0, str(REPO / "bear2"))
+    sys.path.insert(0, str(REPO / "run_steps"))
     try:
-        import common as c
+        import ebay_and_ai as c
         c._tok["v"] = None   # a real sign-in, not a token from earlier
         c.ebay_token()
     except Exception as e:   # common's messages name the failure (HTTP 401 ...) and never a key
@@ -270,7 +270,7 @@ def ebay():
 
 def health(storage, cache, dev=False, limit=EBAY_DAILY_LIMIT, check_openrouter=openrouter, check_ebay=ebay):
     """[(what, ok, text)] for /health and the daily check. ok is True, False (a problem to act on)
-    or None (not checked). In dev mode the keys aren't checked: a dev server may have none."""
+    or None (not checked). In test mode the keys aren't checked: a dev server may have none."""
     rows = []
     if dev:
         rows += [("OpenRouter", None, "not checked in dev mode"), ("eBay", None, "not checked in dev mode")]

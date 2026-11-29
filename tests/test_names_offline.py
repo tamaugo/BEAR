@@ -10,7 +10,7 @@ The NSF/NSR/OSF/OSR location words were removed from the server code (the bot na
 001.jpg ...), so the finished line carries the tidied name as-is and the filename is passed
 through untouched, even when it contains a location word.
 
-Also bear2/run.py's handling of photos that can't be read: one bad photo becomes a FAILED row and
+Also run_steps/run.py's handling of photos that can't be read: one bad photo becomes a FAILED row and
 the rest of the folder carries on (pipeline_checks, all faked: no network).
 
 usage: python3 tests/test_names_offline.py
@@ -19,12 +19,12 @@ import json, os, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-names-test-"))
-os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real ledger
-sys.path.insert(0, str(ROOT / "bear2"))
-sys.path.insert(0, str(ROOT / "tools"))
-import assemble as a  # noqa: E402
+os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
+sys.path.insert(0, str(ROOT / "run_steps"))
+sys.path.insert(0, str(ROOT / "run_steps"))
+import build_lines as a  # noqa: E402
 import run as R  # noqa: E402
-from agent3_validator import run_validator  # noqa: E402
+from final_check import run_validator  # noqa: E402
 
 V = "HYUNDAI 140 MK1 SEDAN 2015 1.7 DIESEL"
 FOG_OSF = ["IMG_4969-OSF.JPEG", "922023Z010", "HYUNDAI I40 FRONT RIGHT FOG LIGHT 92202-3Z010",
@@ -76,10 +76,10 @@ def main():
             if hasattr(a, f)]
     if gone or list(inspect.signature(a.main).parameters) != ["run_dir", "vehicle"]:
         bad += 1
-        print(f"FAIL question code still in assemble.py: {gone}")
-    if "JEV_MODEL" in (Path(__file__).resolve().parent.parent / ".env.example").read_text():
+        print(f"FAIL question code still in build_lines.py: {gone}")
+    if "JEV_MODEL" in (Path(__file__).resolve().parent.parent / "discordbot/deploy/env.example").read_text():
         bad += 1
-        print("FAIL .env.example still lists JEV_MODEL, which nothing reads")
+        print("FAIL discordbot/deploy/env.example still lists JEV_MODEL, which nothing reads")
     print("all passed" if not bad else f"{bad} failed")
     return 1 if bad else 0
 
@@ -163,7 +163,7 @@ def pipeline_checks():
     check("rows", rows[1:3], ["002.jpg | " + R.FAIL_READ, "003.jpg | " + R.FAIL_PHOTO])
     check("trace says why", "HTTP 503" in json.loads((out / "trace.json").read_text())["002.jpg"]["error"], True)
 
-    # The validator accepts the new FAILED rows as they come out of assemble.py
+    # The validator accepts the new FAILED rows as they come out of build_lines.py
     a3, a2 = TMP / "a3.txt", TMP / "a2.md"
     a3.write_text("FAILED - Agent 1 - Photo Read Unavailable | | | | 002.jpg\n"
                   "FAILED - Agent 1 - Photo Could Not Be Opened | | | | 003.jpg\n")
@@ -210,10 +210,10 @@ def batch_checks():
 
 def audit_checks():
     """Fixes from the 2026-11-16 audit: a folder at its spend cap still gets its names (so its
-    spreadsheet), a bad BEAR_RUN_CAP_USD says so, a model's slightly-off candidates no longer crash
+    spreadsheet), a bad BEAR_RUN_CAP_USD says so, a model's slightly-off possible numbers no longer crash
     the photo's read, and one listing with no price no longer loses every possible-match row."""
     import re, tempfile
-    import common as c, stage1_read as s1, image_hints as h
+    import ebay_and_ai as c, read_photos as s1, possible_matches as h
     fails = []
 
     def check(what, got, want):
@@ -255,7 +255,7 @@ def audit_checks():
         except RuntimeError as e:
             check("bad cap says what to fix", "BEAR_RUN_CAP_USD in .env must be a number" in str(e), True)
 
-        # c. candidates a little off the asked shape are put right, not a crash; good ones are untouched
+        # c. possible numbers a little off the asked shape are put right, not a crash; good ones are untouched
         good = {"text": "97420-3Z000", "role": "primary", "legibility": "clear", "alt_readings": ["97420-3Z0O0"], "note": "n"}
         check("good candidate unchanged", s1.usable([good]), [good])
         odd = s1.usable([{"text": 9643895780, "alt_readings": "9643695780"}, "junk", None, {"text": None},
@@ -266,7 +266,7 @@ def audit_checks():
         check("dedupe takes them", [x["text"] for x in s1.dedupe(odd)], ["9643895780", "1K0615601", "A1"])
 
         # e. Jev's veto question names the listing in every sentence (one used to say "L{i+1}" as text)
-        import stage3_listing as s3
+        import pick_and_price as s3
         asked = {}
         jev_was, s3.c.jev = s3.c.jev, lambda state, qs, tag="": asked.update(qs) or {
             "answers": {k: {"type": "noul", "noul": 0.9} for k in qs}}
@@ -406,10 +406,10 @@ def english_checks():
 
 
 def spend_checks():
-    """Spend saving without changing results: token counts in the ledger, saved reads reused for a
+    """Spend saving without changing results: token counts in the cost log, saved reads reused for a
     byte-identical photo, no Jev call for a single listing, old eBay cache files deleted."""
     import json, os, tempfile, time
-    import common as c, stage1_read as s1, stage3_listing as s3
+    import ebay_and_ai as c, read_photos as s1, pick_and_price as s3
     fails = []
 
     def check(what, got, want):

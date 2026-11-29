@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Offline checks of #part-id (no Discord, no network, no credits). Needs discord.py (the server's
-.venv has it). A photo posted in #part-id goes through the real bot and the real partid/agent1.py in
-dev mode: the card with Jev's top 3 and their scores, the answer 1 until someone picks, the 1/2/3 buttons, ✏️ Type your
+.venv has it). A photo posted in #part-id goes through the real bot and the real partid/read_numbers.py in
+test mode: the card with Jev's top 3 and their scores, the answer 1 until someone picks, the 1/2/3 buttons, ✏️ Type your
 own (typed and blank), 🚫 No part number and its eBay photo search (on the card and in /sheet), each
 answer's eBay category (looked up when it becomes the answer, in /sheet), the
-buttons after a restart, Agent 1's ranking, and other channels, text, HEIC and failures. Then Jev doing the scoring (its order, not Agent 1's; a
+buttons after a restart, the photo reader's ranking, and other channels, text, HEIC and failures. Then Jev doing the scoring (its order, not the photo reader's; a
 Jev failure fails the read) with the Decisions call faked.
 
 usage: .venv/bin/python tests/test_partid_offline.py
@@ -19,16 +19,16 @@ TMP = Path(tempfile.mkdtemp(prefix="bear-partid-test-"))
 os.environ.update({"DISCORD_GUILD_ID": "1", "ERROR_CHANNEL_ID": "99", "BEAR_STORAGE": str(TMP), "BEAR_SIM": "ok"})
 for k in ("CARS_CATEGORY_ID", "PART_ID_CHANNEL_ID"):
     os.environ.pop(k, None)
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "run_steps"))
 import jev_client  # noqa: E402
 jev_client.ENV_FILE = TMP / "no.env"
 sys.path.insert(0, str(ROOT / "discordbot"))
 sys.path.insert(0, str(ROOT / "partid"))
 import bot as B  # noqa: E402
-import partid_bot as P  # noqa: E402
-import agent1 as A  # noqa: E402
-import jev as J  # noqa: E402
-import part_id as R  # noqa: E402
+import partid_channel as P  # noqa: E402
+import read_numbers as A  # noqa: E402
+import score_readings as J  # noqa: E402
+import find_part_number as R  # noqa: E402
 import photo_search as S  # noqa: E402
 import ebay_category as E  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -114,7 +114,7 @@ async def main():
     await B.bot.on_message(m)
     check("one card", len(replies), 1)
     card_msg = replies[0]
-    # dev mode's made-up Jev scores reverse Agent 1's order, so this order can only be Jev's
+    # test mode's made-up Jev scores reverse the photo reader's order, so this order can only be Jev's
     for i, (text, pc) in enumerate([("39R293-1200", 46), ("97420-3Z0O0", 31), ("97420-3Z000", 23)], 1):
         check(f"option {i}", f"**{i}** `{text}` · {pc}%" in card_msg.content, True)
     check("says Jev", "scored by Jev" in card_msg.content, True)
@@ -192,7 +192,7 @@ async def main():
     await button(card_msg.view, "partid:pick:2").callback(Inter(card_msg))
     check("a pick replaces no number", P.load(card_msg.id)["how"], "picked")
 
-    # Agent 1 finds no number: the card starts as no part number and is searched by its photo at once.
+    # The photo reader finds no number: the card starts as no part number and is searched by its photo at once.
     fake = TMP / "no_number_read.py"
     fake.write_text('import json; print(json.dumps({"options": [], "readings": [], "cost": 0}))')
     real, P.RUN = P.RUN, fake
@@ -257,7 +257,7 @@ async def main():
     check("failure replied", "failed, send the photo again" in (replies[0].content if replies else ""), True)
     P.RUN = real
 
-    # Agent 1 only lists: every reading in its own order, each other reading tied to its number.
+    # The photo reader only lists: every reading in its own order, each other reading tied to its number.
     raw = json.dumps({"part_description": "door mirror", "candidates": [
         {"text": "SEC 1", "role": "secondary", "legibility": "clear"},
         {"text": "PRI-2", "role": "primary", "legibility": "poor", "alt_readings": ["PRI 2", "PRL-2"]},
@@ -277,7 +277,7 @@ async def main():
                                        "probabilities": {"R1": 0.05, "R2": 0.25, "R3": 0.7}}},
                 "usage": {"cost": 0.00003}}
     J.c.jev = fake_jev
-    R.agent1.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0.0005, "raw": raw}
+    R.read_numbers.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0.0005, "raw": raw}
     out = R.run("x.jpg")
     check("one Jev call", len(calls), 1)
     check("Jev sees every reading", [r["reading"] for r in calls[0][0]["readings"].values()], ["SEC 1", "PRI-2", "PRL-2"])
@@ -287,7 +287,7 @@ async def main():
     check("Jev's order", [(o["text"], o["score"]) for o in out["options"]], [("PRL-2", 0.7), ("PRI-2", 0.25), ("SEC 1", 0.05)])
     check("cost adds up", round(out["cost"], 5), 0.00053)
 
-    # Jev failing fails the read: never Agent 1's order instead.
+    # Jev failing fails the read: never the photo reader's order instead.
     def broken_jev(state, questions, tag=""):
         raise RuntimeError("Decisions API returned 503")
     J.c.jev = broken_jev
@@ -307,14 +307,14 @@ async def main():
     # One reading: nothing to score, no Jev call. None: no options.
     calls.clear()
     J.c.jev = fake_jev
-    R.agent1.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": '{"candidates": [{"text": "ONLY-1"}]}'}
+    R.read_numbers.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": '{"candidates": [{"text": "ONLY-1"}]}'}
     check("one reading", [o["text"] for o in R.run("x.jpg")["options"]], ["ONLY-1"])
     check("one reading, no call", calls, [])
-    R.agent1.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": '{"candidates": []}'}
+    R.read_numbers.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": '{"candidates": []}'}
     check("no readings", R.run("x.jpg")["options"], [])
 
     # More than 3 readings: Jev scores them all, the top 3 are shown.
-    R.agent1.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": json.dumps(
+    R.read_numbers.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": json.dumps(
         {"candidates": [{"text": f"NUM-{k}"} for k in range(1, 6)]})}
     J.c.jev = lambda state, questions, tag="": {"answers": {"number": {"type": "choice", "probabilities": {
         "R1": 0.1, "R2": 0.05, "R3": 0.4, "R4": 0.15, "R5": 0.3}}}, "usage": {"cost": 0}}
@@ -324,7 +324,7 @@ async def main():
     check("category: most listings", E.pick(["33546", "50459", "50459", ""]), "50459")
     check("category: tie goes to the first", E.pick(["33546", "50459"]), "33546")
     check("category: no listings", E.pick(["", ""]), "")
-    import common as C
+    import ebay_and_ai as C
     asked = []
     real_exact = C.ebay_exact
     C.ebay_exact = lambda n: asked.append(n) or [{"leafCategoryIds": ["9886"]}, {"categories": [{"categoryId": "33648"}]},
@@ -333,7 +333,7 @@ async def main():
     check("category: searched by the number", asked, ["KD45676NXA"])
     C.ebay_exact = real_exact
 
-    os.environ["BEAR_SIM"] = "ok"   # dev mode again: the retried photo search is made up
+    os.environ["BEAR_SIM"] = "ok"   # test mode again: the retried photo search is made up
     lost = P.load(card_msg.id)   # as if the category lookup had failed: /sheet looks it up
     lost["categories"] = {}
     P.save(lost)

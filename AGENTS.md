@@ -2,19 +2,28 @@
 
 BEAR reads part numbers off photos of used car parts, prices them against live eBay UK listings
 and posts a spreadsheet. It runs as a Discord bot on a Debian VM. The owner is not a programmer:
-explain things in plain English, and keep pull request descriptions plain.
+explain things in plain English.
 
 ## Branches and pull requests
 
 - **`discord-bear` is the live product** and the branch all work goes into. `main` is old and
   unsupported: don't branch from it or open pull requests into it.
 - Start from an up-to-date `discord-bear`: `git fetch && git checkout -b <new-branch> origin/discord-bear`.
-- **Never push to `discord-bear` and never merge a pull request** (no `gh pr merge`). The owner
-  reviews and merges everything.
+- **Never push straight to `discord-bear`.** Every change goes in through a pull request.
+- **Who may merge** (no merge before GitHub's offline tests are green; a merge goes live on the
+  server that night):
+  - **Claude models** may merge pull requests (`gh pr merge`).
+  - **Gemini, Grok and GPT models** never merge their own pull requests. Each one needs a code
+    review first, from a Claude model or the owner, and whoever reviews it merges it.
 - First run `gh pr list --state open` and tell the owner what is still open. Don't quietly build
   on top of an unmerged branch.
-- One pull request per piece of work, opened with `gh pr create --base discord-bear`, with a plain
-  title and description. Give the owner the link. Merged branches are deleted: don't reuse them.
+- One pull request per piece of work, opened with `gh pr create --base discord-bear`. Give the owner
+  the link. Merged branches are deleted: don't reuse them.
+- **Pull request layout:** the description follows the `pr` skill's layout exactly (Summary,
+  Evidence, Merge Danger), in plain English using `GLOSSARY.md`'s words. Don't change that layout.
+- **Pull request title:** one plain sentence saying what changes for BEAR, as the owner would say
+  it ("Price parts that have no part number", not "feat(stage4): add no-number pricing"). No
+  prefixes, ticket numbers or step numbers.
 
 ## How to work
 
@@ -25,36 +34,52 @@ explain things in plain English, and keep pull request descriptions plain.
 - **No version bumps.** Don't change `VERSION` or `CHANGELOG.md`; the owner does that once a
   release is complete.
 - **Keys never appear in chat, logs or code.** Never read or print `.env`.
-- Say **"folder"**, never "box".
-- **#part-id stays separate from the `/run` pipeline.** Its code is in `partid/`,
-  `discordbot/partid_bot.py` and `discordbot/partid_sheet.py`. `partid/` deliberately has its own
-  copy of the reader prompt. Never change `bear2/` for #part-id.
+- Say **"folder"**, never "box", and **"part photos"**, never "job photos" or "customer photos".
+  Part photos are not secret (they're the kind of photo anyone sees on eBay). They stay out of git
+  only because they're big: keep one in the repo only if code or a test needs it.
+- **Keep the repo tidy.** No experiments, mockups or one-off scripts at the top level: delete them
+  when done. Git keeps the history, so old code is deleted, not kept in a folder. Add anything new to the map below
+  and to the README's map; `tests/test_repo_offline.py` fails if the README's map misses one.
+- **Words and names:** use `GLOSSARY.md`'s words, and follow its **naming rule** for anything you
+  name or write: no numbered steps ("stage 2b"), files named for what they do, plain words, not
+  jargon.
+- **The agent skills' own files stay as the skills set them up:** the "Agent skills" part of
+  `CLAUDE.md` and everything in `docs/agents/`. Don't edit or rename them.
+- **#part-id stays separate from the `/run` steps.** All its code is in `partid/`, which
+  deliberately has its own copy of the reader prompt. Never change `run_steps/` for #part-id.
+- **Some files can never be renamed or moved**: the 8 test files listed in
+  `discordbot/deploy/setup.sh`, both `requirements.txt` files, everything in `discordbot/deploy/`,
+  and `discordbot/bot.py`, `autoupdate.py`, `heartbeat.py`. During an update the server keeps running
+  the old `setup.sh`, and its installed services start these by path: renaming one makes every
+  update fail and undo itself. `tests/test_repo_offline.py` has the full list.
 - Every change keeps the offline tests passing and adds a test for what it changes.
 
 ## Map
 
 | Where | What it is | State |
 |---|---|---|
-| `bear2/` | The `/run` pipeline: `run.py` (stages 1-3), `stage1_read.py` (photo read), `stage2_numbers.py` + `stage2b_rescue.py` (eBay checks), `stage3_listing.py` (pick listing, price), `stage4_no_number.py` (parts with no number, on unless `BEAR_NO_NUMBER=off`), `assemble.py` (part names, spreadsheet), `common.py` (eBay, OpenRouter, spend ledger) | Live |
-| `bear2/simulate.py` | Fake run for dev mode (`BEAR_SIM`), no credits | Live (tests) |
-| `bear2/score.py`, `cmp_s1.py` | Old scoring helpers | History |
-| `discordbot/` | The bot: `bot.py` (commands, runs), `look.py` (every post's wording), `folders.py` (folders, error codes), `upkeep.py` (usage log, weekly summary, housekeeping, health), `heartbeat.py`, `autoupdate.py` (nightly update), `renames.py` | Live |
-| `discordbot/partid_bot.py`, `partid_sheet.py`, `partid/` | #part-id channel | Live, separate |
+| `run_steps/` | The `/run` steps, in order: `run.py` (runs every step), `read_photos.py`, `check_on_ebay.py`, `retry_hard_reads.py`, `pick_and_price.py`, `price_without_number.py` (on unless `BEAR_NO_NUMBER=off`), `possible_matches.py` (search by photo for unpriced photos), `build_lines.py` (part names, finished lines), `final_check.py` (checks every line), `write_spreadsheet.py` (`results.xlsx`). Shared: `ebay_and_ai.py` (eBay search, model calls, cost log), `jev_client.py` (Jev), `model_setup.py` (which models) | Live |
+| `run_steps/fake_run.py` | Fake run for test mode (`BEAR_SIM`), no credits | Live (tests) |
+| `discordbot/` | The bot: `bot.py` (commands, runs), `discord_posts.py` (every post's look and wording), `folders.py` (folders, error codes), `upkeep.py` (usage log, weekly summary, housekeeping, health), `heartbeat.py` (is BEAR up?), `autoupdate.py` (nightly update), `rename_photos.py`, `bear_send.py` (`bear-send`), `setup_discord_server.py` (lays out the Discord server), `preview_posts.py` (draws the posts as a web page) | Live |
 | `discordbot/shadow.py`, `shadow_report.py` | Location shadow test | Dormant (off) |
-| `discordbot/deploy/` | Server install and update (`setup.sh`, systemd service) | Live |
-| `docs/CURRENT.md` | What BEAR does today, in one page: read this first | Live |
-| `discordbot/SETUP.md`, `FRONTEND.md` | Server setup, how every Discord post looks | Live |
-| `docs/history/` | Earlier plans, research, validation, the front end ↔ back end contract | History |
-| `tools/` | `agent3_validator.py` (checks the finished lines), `jev_client.py` (Jev / Decisions API) | Live |
-| `harness/make_xlsx.py` | Writes `results.xlsx` | Live |
-| `legacy/` | Old code nothing imports | History |
-| `tests/` | Offline tests | Live |
+| `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example` = the settings template) | Live, never rename |
+| `partid/` | #part-id: `partid_channel.py` (the channel), `find_part_number.py` (one photo), `read_numbers.py`, `score_readings.py` (Jev), `ebay_category.py`, `photo_search.py`, `partid_sheet.py` (`/sheet`) | Live, separate |
+| `tests/` | Offline tests; `run_all.py` runs them all | Live |
+| `docs/how-bear-works.md` | What BEAR does today, in one page: read this first | Live |
+| `docs/server-setup.md` | Setting up and looking after the server | Live |
+| `docs/discord-posts.md` | How every Discord post looks, and why | Live |
+| `docs/jev-api.md` | How Jev's answers look, and its smoke test | Live |
+| `docs/agents/` | How agent skills use the issue tracker, labels and glossary | Live |
+| `docs/history/` | Earlier plans, research and checks, dated; may be out of date | History |
+| `GLOSSARY.md` | BEAR's words and what they mean | Live |
 
-**Tests** (free, no network, need `discord.py` and Pillow): run each of
-`tests/test_names_offline.py`, `test_discord_offline.py`, `test_discord_look_offline.py`,
-`test_discord_flow_offline.py`, `test_partid_offline.py`, `test_agent3_validator.py`,
-`test_no_number_offline.py`, `test_wrong_lines_offline.py` with
-`python3`. All must end with "passed".
+The old Mac `bear` command and `bear ui` web page (branch `main`) are retired and not coming back:
+don't build on them or copy from them.
+
+**Tests** (free, no network, need `discord.py` and Pillow): `python3 tests/run_all.py` runs every
+`tests/test_*.py` and must end with "passed". GitHub runs it on every pull request. A new test file
+must also be added to the list in `discordbot/deploy/setup.sh` (the server runs that list on every
+update); `tests/test_repo_offline.py` fails until it is.
 
 **Server updates:** the server updates itself at 3am when `discord-bear` has new commits and no
 folder is running, or straight away when the owner types `/update` or runs

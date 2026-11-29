@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Self-asserting test suite for tools/agent3_validator.py.
+Self-asserting test suite for run_steps/final_check.py.
 
 Stdlib-only, no network, no external fixtures required beyond what each test builds
 itself in a tempdir. Each test writes an Agent-3-shaped output file and an Agent-2-
@@ -14,9 +14,9 @@ import os
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "run_steps"))
 
-from agent3_validator import run_validator  # noqa: E402
+from final_check import run_validator  # noqa: E402
 
 FAILURES = []
 

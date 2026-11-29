@@ -18,11 +18,4 @@ jobs:
           python-version: "3.13"   # the server's Debian 13 Python
       - run: pip install -r requirements.txt -r discordbot/requirements.txt
       - name: Offline tests
-        run: |
-          set -e
-          for t in test_names_offline test_discord_offline test_discord_look_offline \
-                   test_discord_flow_offline test_partid_offline test_agent3_validator \
-                   test_no_number_offline test_wrong_lines_offline; do
-            echo "== $t"
-            python tests/$t.py
-          done
+        run: python tests/run_all.py

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks for stage 4, parts with no part number (bear2/stage4_no_number.py). No network, no cost:
+"""Offline checks for no-number pricing, parts with no part number (run_steps/price_without_number.py). No network, no cost:
 eBay, Jev and the photo search are faked.
 
 Owner's rules (2026-11-17): a part with no number is priced from eBay listings of the same kind of part
@@ -16,15 +16,15 @@ import json, os, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-nonum-test-"))
-os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real ledger
-sys.path.insert(0, str(ROOT / "bear2"))
-sys.path.insert(0, str(ROOT / "tools"))
-import common as c  # noqa: E402
-import stage4_no_number as s4  # noqa: E402
+os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
+sys.path.insert(0, str(ROOT / "run_steps"))
+sys.path.insert(0, str(ROOT / "run_steps"))
+import ebay_and_ai as c  # noqa: E402
+import price_without_number as s4  # noqa: E402
 import run as R  # noqa: E402
-import assemble as a  # noqa: E402
+import build_lines as a  # noqa: E402
 import jev_client  # noqa: E402
-from agent3_validator import run_validator  # noqa: E402
+from final_check import run_validator  # noqa: E402
 
 V = "MAZDA 6 MK2 2008 SEDAN 2.5 PETROL"
 FAILS = []
@@ -120,14 +120,14 @@ def pipeline_checks():
     Image.new("RGB", (64, 64), (40, 40, 40)).save(photo)
     s1 = {"candidates": [{"text": "NF", "role": "unclear", "legibility": "clear", "alt_readings": []}],
           "part_description": "exterior door handle assembly with lock mechanism", "item_count": 1}
-    saved = (c.ebay_search_raw, c.jev, R.image_hints.corroborate, os.environ.get("BEAR_NO_NUMBER"),
-             R.image_hints.search_by_image)
+    saved = (c.ebay_search_raw, c.jev, R.possible_matches.corroborate, os.environ.get("BEAR_NO_NUMBER"),
+             R.possible_matches.search_by_image)
     c.ebay_search_raw, c.jev = fake_search, fake_jev
-    R.image_hints.corroborate = lambda *a, **k: ("none", None)
+    R.possible_matches.corroborate = lambda *a, **k: ("none", None)
     by_photo = []   # what eBay's search by photo finds
-    R.image_hints.search_by_image = lambda *a, **k: list(by_photo)
+    R.possible_matches.search_by_image = lambda *a, **k: list(by_photo)
     try:
-        # off: exactly the old FAILED row, no stage 4 search
+        # off: exactly the old FAILED row, no no-number pricing search
         os.environ["BEAR_NO_NUMBER"] = "off"
         line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
         check("off: FAILED as before", line, f"001.jpg | {R.FAIL1}")
@@ -141,7 +141,7 @@ def pipeline_checks():
         line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
         f = [x.strip() for x in line.split("|")]
         check("priced: blank number", f[1], "")
-        # kept: 24.00, 24.50, 23.90, 12.00 (used) -> most common x.99 = 23.99/24.99 tie... see consensus
+        # kept: 24.00, 24.50, 23.90, 12.00 (used) -> most common x.99 = 23.99/24.99 tie... see most common
         check("priced: BEAR's price rule", f[4], f"{s4.s3.sell_price(s4.s3.consensus_price([24.0, 24.5, 23.9, 12.0])):.2f}")
         check("priced: link is a kept listing", f[5] in {"https://www.ebay.co.uk/itm/1", "https://www.ebay.co.uk/itm/2",
                                                      "https://www.ebay.co.uk/itm/3", "https://www.ebay.co.uk/itm/6"}, True)
@@ -190,7 +190,7 @@ def pipeline_checks():
         check("real number not on eBay: to stage 4", tr.get("to_stage4"), True)
         check("real number not on eBay: priced, no number", [x.strip() for x in line.split("|")][1], "")
 
-        # eBay failing in stage 4 keeps the FAILED row; a spend stop still stops the run
+        # eBay failing in no-number pricing keeps the FAILED row; a spend stop still stops the run
         c.ebay_search_raw = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("eBay 503"))
         line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
         check("stage 4 error: FAILED kept", line, f"001.jpg | {R.FAIL1}")
@@ -201,8 +201,8 @@ def pipeline_checks():
         except RuntimeError:
             pass
     finally:
-        c.ebay_search_raw, c.jev, R.image_hints.corroborate = saved[:3]
-        R.image_hints.search_by_image = saved[4]
+        c.ebay_search_raw, c.jev, R.possible_matches.corroborate = saved[:3]
+        R.possible_matches.search_by_image = saved[4]
         if saved[3] is None:
             os.environ.pop("BEAR_NO_NUMBER", None)
         else:

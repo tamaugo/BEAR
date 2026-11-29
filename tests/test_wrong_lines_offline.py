@@ -5,14 +5,14 @@ tests/data/wrong_lines.json holds what the server saved for 22 parts: all 16 pho
 (folder Q194, with the ECU written as "Throttle Body K4238" and the bumper bracket as "Bonnet Lock Latch
 Trim K3006") and 6 more wrong lines from other runs. eBay, Jev and the photo check answer from the saved
 data, so this is free and needs no network. Checked:
-  1. none of the 8 wrong lines can come back; each goes to stage 4 instead (which finds nothing here,
+  1. none of the 8 wrong lines can come back; each goes to no-number pricing instead (which finds nothing here,
      because its eBay searches were never saved, so the row is FAILED);
   2. the other 14 lines of run 196 come out exactly as before;
   3. the wrong lines that Jev's "no" or the brand filter stop on their own stay stopped even if the
      new part-type check and the photo check wrongly say yes;
   The part-type check rejects only numbers whose listings are a mix of parts; whether the part is a
   different one from what the photo read says is left to the photo check (live test, 28 Nov 2026).
-  4. the trace says what each check did (brand_dropped, veto_all, gate, type_check, to_stage4).
+  4. the run notes says what each check did (brand_dropped, veto_all, gate, type_check, to_stage4).
 
 usage: python3 tests/test_wrong_lines_offline.py
 """
@@ -20,11 +20,11 @@ import json, os, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-wrong-lines-"))
-os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real ledger
-os.environ.pop("BEAR_NO_NUMBER", None)                       # stage 4 on, as on the server
-sys.path.insert(0, str(ROOT / "bear2"))
-sys.path.insert(0, str(ROOT / "tools"))
-import common as c  # noqa: E402
+os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
+os.environ.pop("BEAR_NO_NUMBER", None)                       # no-number pricing on, as on the server
+sys.path.insert(0, str(ROOT / "run_steps"))
+sys.path.insert(0, str(ROOT / "run_steps"))
+import ebay_and_ai as c  # noqa: E402
 import run as R  # noqa: E402
 
 DATA = json.loads((ROOT / "tests/data/wrong_lines.json").read_text())["cases"]
@@ -94,17 +94,17 @@ class Replay:
 
 def replay(case, trusting=False):
     rp = Replay(case, trusting)
-    saved = (R.s2.ebay_for, R.image_hints.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
-             R.s4.image_hints.search_by_image)
-    R.s2.ebay_for, R.image_hints.corroborate, R.s2b.visual_gate, c.jev = rp.ebay_for, rp.corroborate, rp.visual_gate, rp.jev
-    c.ebay_search_raw = lambda *a, **k: []              # stage 4's searches were never saved
-    R.s4.image_hints.search_by_image = lambda *a, **k: []
+    saved = (R.s2.ebay_for, R.possible_matches.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
+             R.s4.possible_matches.search_by_image)
+    R.s2.ebay_for, R.possible_matches.corroborate, R.s2b.visual_gate, c.jev = rp.ebay_for, rp.corroborate, rp.visual_gate, rp.jev
+    c.ebay_search_raw = lambda *a, **k: []              # no-number pricing's searches were never saved
+    R.s4.possible_matches.search_by_image = lambda *a, **k: []
     try:
         photo = TMP / case["photo"]
         return R.process(case["photo"], case["s1"], case["vehicle"], case["vehicle"].split()[0], photo)
     finally:
-        (R.s2.ebay_for, R.image_hints.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
-         R.s4.image_hints.search_by_image) = saved
+        (R.s2.ebay_for, R.possible_matches.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
+         R.s4.possible_matches.search_by_image) = saved
 
 
 def same_part_line(line):
