@@ -9,9 +9,9 @@ spreadsheet back. It costs about 0.42p a part.
 
 | You want to… | Read |
 |---|---|
-| Know what BEAR does today | [docs/CURRENT.md](docs/CURRENT.md) |
-| Set up or look after the server | [docs/SETUP.md](docs/SETUP.md) |
-| See how every Discord post looks | [docs/FRONTEND.md](docs/FRONTEND.md) |
+| Know what BEAR does today | [docs/how-bear-works.md](docs/how-bear-works.md) |
+| Set up or look after the server | [docs/server-setup.md](docs/server-setup.md) |
+| See how every Discord post looks | [docs/discord-posts.md](docs/discord-posts.md) |
 | Know what a word means (folder, line, FAILED, Jev…) | [GLOSSARY.md](GLOSSARY.md) |
 | Work on the code (people and AI) | [AGENTS.md](AGENTS.md): the rules and a full map |
 | See what changed between versions | [CHANGELOG.md](CHANGELOG.md) |
@@ -20,12 +20,11 @@ spreadsheet back. It costs about 0.42p a part.
 
 | Folder or file | What it is |
 |---|---|
-| `bear2/` | The `/run` pipeline: reads photos, checks numbers on eBay, picks a listing and price, writes the spreadsheet |
+| `pipeline/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, checks every line, writes the spreadsheet |
 | `discordbot/` | The Discord bot, its wording, and the server's install and update files (`deploy/`) |
-| `partid/` | The #part-id channel (kept separate from `/run` on purpose) |
-| `tools/` | The final check on every line, and the Jev client |
+| `partid/` | The #part-id channel, all of it (kept separate from `/run` on purpose) |
 | `tests/` | Free offline tests: `python3 tests/run_all.py` |
-| `docs/` | The guides above, notes for agents (`agents/`) and older plans (`history/`) |
+| `docs/` | The guides above, Jev's answers (`jev-api.md`), notes for agents (`agents/`) and older, dated plans (`history/`) |
 | `GLOSSARY.md` | BEAR's words |
 | `AGENTS.md`, `CLAUDE.md` | Rules for anyone working on the repo (`CLAUDE.md` just points to `AGENTS.md`) |
 | `VERSION`, `CHANGELOG.md` | The version number and what changed |

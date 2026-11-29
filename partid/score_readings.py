@@ -10,9 +10,9 @@ import os, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "bear2"))
-sys.path.insert(0, str(ROOT / "tools"))
-import common as c  # noqa: E402
+sys.path.insert(0, str(ROOT / "pipeline"))
+sys.path.insert(0, str(ROOT / "pipeline"))
+import ebay_and_ai as c  # noqa: E402
 import jev_client as j  # noqa: E402
 
 MODEL = c.JEV_MODEL

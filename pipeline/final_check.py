@@ -14,7 +14,7 @@ This script does NOT re-judge anything semantic (is this the right part, is this
 sane for the part). It only enforces the *shape* the prompt already specifies.
 
 Usage:
-    python3 tools/agent3_validator.py <agent3_output_file> <agent2_input_lines_file> [backup_path]
+    python3 pipeline/final_check.py <agent3_output_file> <agent2_input_lines_file> [backup_path]
 
 Exit codes:
     0 -- no unrepairable issues found (repairs may still have been applied and saved).
@@ -27,7 +27,7 @@ import sys
 import tempfile
 
 # The failure strings BEAR writes: the four the v4 prompt defines verbatim (agent3_instructions
-# section "Input" + "Absolute rules"), plus the rows bear2/run.py writes for an unreadable photo
+# section "Input" + "Absolute rules"), plus the rows pipeline/run.py writes for an unreadable photo
 # (FAIL_PHOTO, FAIL_READ) and for the service that failed (fail_cause). Anything claiming to be a
 # failure row that isn't exactly one of these -- or the NO PART NUMBER shape below -- is not something we can trust
 # enough to silently clean up, so it gets marked instead of repaired.
@@ -121,8 +121,8 @@ def join_fields(fields):
 
 
 def normalize_partnum(text):
-    """Letters and digits only, uppercased: the same as bear2/common.py norm(), which
-    bear2/assemble.py uses to write the number into the finished line. Stripping only
+    """Letters and digits only, uppercased: the same as pipeline/ebay_and_ai.py norm(), which
+    pipeline/build_lines.py uses to write the number into the finished line. Stripping only
     hyphens and spaces here flagged numbers read with dots or slashes (4F0.820.511.A,
     8A61-A27000/01, 96.728.750.80) as "invented" when they were the same number."""
     return "".join(ch for ch in text.upper() if ch.isalnum())
@@ -326,7 +326,7 @@ def validate_rows(rows, input_index, input_filenames):
             continue
         input_partnums = {rec["part_number_norm"] for rec in records if not rec["is_failed"]}
         if part_number is None and "" in input_partnums:
-            # A part priced with no part number (bear2/stage4_no_number.py): its input line has a
+            # A part priced with no part number (pipeline/stage4_no_number.py): its input line has a
             # blank number and the part info ends at the name, so there is nothing to cross-check.
             continue
         if part_number is None or part_number not in input_partnums:

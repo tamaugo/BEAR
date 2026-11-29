@@ -8,11 +8,11 @@ import re, zipfile
 from datetime import datetime, timezone
 from pathlib import PurePath
 
-from renames import IMAGE_EXT, is_image
+from rename_photos import IMAGE_EXT, is_image
 
 MARKER = re.compile(r"^\N{FILE FOLDER} Folder \*\*([A-Za-z0-9][A-Za-z0-9_-]{0,39})\*\*")
 FOLDER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
-PHOTO_EXT = (".jpg", ".jpeg", ".png", ".webp")   # same as bear2/common.py PHOTO_EXT
+PHOTO_EXT = (".jpg", ".jpeg", ".png", ".webp")   # same as pipeline/ebay_and_ai.py PHOTO_EXT
 ZIP_EXT = (".zip",)
 # Limits on what one uploaded zip may unpack to, so a broken or hostile zip can't fill the disk.
 ZIP_MAX_PHOTOS, ZIP_MAX_PHOTO_BYTES, ZIP_MAX_BYTES = 500, 60 * 1024 * 1024, 600 * 1024 * 1024
@@ -228,8 +228,8 @@ VALIDATOR = re.compile(r"^validator exit (\d+)", re.M)
 
 
 def validator_problem(log):
-    """(BEAR-V01, the flagged rows) when the final check (tools/agent3_validator.py, run by
-    bear2/assemble.py) found rows it couldn't confirm, else (None, "")."""
+    """(BEAR-V01, the flagged rows) when the final check (pipeline/final_check.py, run by
+    pipeline/build_lines.py) found rows it couldn't confirm, else (None, "")."""
     m = VALIDATOR.search(log)
     if not m or m.group(1) != "2":   # 2 = rows flagged; anything else is not a verdict on the rows
         return None, ""

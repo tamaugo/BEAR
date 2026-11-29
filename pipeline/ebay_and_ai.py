@@ -8,12 +8,12 @@ import base64, hashlib, json, os, sys, threading, time, urllib.error, urllib.par
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "pipeline"))
 import jev_client  # noqa: E402
 
-CACHE = ROOT / "bear2" / "cache"
+CACHE = ROOT / "pipeline" / "cache"
 CACHE.mkdir(parents=True, exist_ok=True)
-LEDGER = Path(os.environ.get("BEAR_SPEND_LEDGER") or ROOT / "bear2" / "spend.jsonl")   # the Discord bot gives each run its own
+LEDGER = Path(os.environ.get("BEAR_SPEND_LEDGER") or ROOT / "pipeline" / "spend.jsonl")   # the Discord bot gives each run its own
 PHOTO_EXT = (".jpg", ".jpeg", ".png", ".webp")   # photos BEAR reads; everything else in the folder is ignored
 
 
@@ -248,7 +248,7 @@ def _retry_wait(err, attempt):
 def chat(model, messages, *, temperature=0, max_tokens=1500, response_format=None, extra=None, tag="",
          attempts=CHAT_ATTEMPTS, capped=True):
     """capped=False: this call goes ahead even when the run has reached BEAR_RUN_CAP_USD (the part
-    names: see assemble.clean_batch). It is still written to the spend ledger."""
+    names: see build_lines.clean_batch). It is still written to the spend ledger."""
     if capped:
         _check_cap()
     body = {"model": model, "messages": messages, "temperature": temperature,
@@ -305,7 +305,7 @@ def jev(state, questions, tag="", assets=None):
 
 class JevFailed(RuntimeError):
     """A Decisions (Jev) call failed after its retries. Its own type, so a part it costs is
-    labelled "Jev Unavailable", not blamed on eBay (bear2/run.py fail_cause)."""
+    labelled "Jev Unavailable", not blamed on eBay (pipeline/run.py fail_cause)."""
 
 
 JEV_DOWN_AFTER = 3   # this many Jev calls in a row failing after their minute of retries = Jev is

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Draw what the Discord server will look like, from the real look.py posts, as one HTML page in
-Discord's dark style. Nothing connects to Discord. Re-run after changing look.py.
+"""Draw what the Discord server will look like, from the real discord_posts.py posts, as one HTML page in
+Discord's dark style. Nothing connects to Discord. Re-run after changing discord_posts.py.
 
-usage: python3 discordbot/mockup.py            -> discordbot/mockup.html (open it in a browser)
+usage: python3 discordbot/preview_posts.py            -> discordbot/preview_posts.html (open it in a browser)
 """
 import html, re, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import look  # noqa: E402
+import discord_posts  # noqa: E402
 
 ERRORS_ID, GUIDE_ID, CAR_ID, CAR2_ID = 101, 102, 201, 202
 CHANNELS = {ERRORS_ID: "bear-errors", GUIDE_ID: "how-to-bear", CAR_ID: "ford-fiesta-mk7-2012",
@@ -20,7 +20,7 @@ NOW = time.time()
 
 
 def md(text):
-    """The bits of Discord markdown look.py uses."""
+    """The bits of Discord markdown discord_posts.py uses."""
     text = html.escape(text or "", quote=False)
     blocks = []
 
@@ -76,11 +76,11 @@ def person(photos=0, who="Sam", text=None, when="Today at 13:58", note=None, str
 
 
 def scenes():
-    folder = look.folder_card("Q184", CAR)
+    folder = discord_posts.folder_card("Q184", CAR)
     fname = "Q184-ford-fiesta-mk7.xlsx"
     s = {}
     s["how-to-bear"] = ("Pinned guide. Read-only for everyone; the bot posts it once and pins it.",
-                        bot(look.guide(ERRORS_ID), note="📌 Pinned"))
+                        bot(discord_posts.guide(ERRORS_ID), note="📌 Pinned"))
     s["ford-fiesta-mk7-2012"] = (
         "The normal flow. Topic: " + CAR,
         bot(folder, used="/newfolder name: Q184", when="Today at 13:50")
@@ -88,38 +88,38 @@ def scenes():
         + person(7, when="Today at 13:53")
         + person(text="that's the box done", when="Today at 13:54",
                  note="Text stays; BEAR ignores it (only photos are read)")
-        + bot({"content": look.reply("on_it"), "embeds": []}, used="/run",
+        + bot({"content": discord_posts.reply("on_it"), "embeds": []}, used="/run",
               ephemeral=True, when="Today at 14:02", note="/run: a private \"on it\", then ONE live card, edited in place")
-        + bot(look.run_card("checking", "Q184", CAR), note="Stage 1: checking")
-        + bot(look.run_card("waiting", "Q184", CAR, wait_seconds=30), note="Stage 2 (only if photos are still arriving)")
-        + bot(look.run_card("downloading", "Q184", CAR, parts=12, got=7), note="Stage 3: \"Running 12 parts\" appears straight away")
-        + bot(look.run_card("queued", "Q184", CAR, parts=12, queue_ahead=1, max_runs=2), note="Stage 4 (only if 2 folders are already running)")
-        + bot(look.run_card("running", "Q184", CAR, parts=12, since=NOW - 240), note="Stage 5")
-        + bot(look.done_card("Q184", CAR, 12, 10, fname, minutes=9), file=fname, when="Today at 14:11",
+        + bot(discord_posts.run_card("checking", "Q184", CAR), note="Stage 1: checking")
+        + bot(discord_posts.run_card("waiting", "Q184", CAR, wait_seconds=30), note="Stage 2 (only if photos are still arriving)")
+        + bot(discord_posts.run_card("downloading", "Q184", CAR, parts=12, got=7), note="Stage 3: \"Running 12 parts\" appears straight away")
+        + bot(discord_posts.run_card("queued", "Q184", CAR, parts=12, queue_ahead=1, max_runs=2), note="Stage 4 (only if 2 folders are already running)")
+        + bot(discord_posts.run_card("running", "Q184", CAR, parts=12, since=NOW - 240), note="Stage 5")
+        + bot(discord_posts.done_card("Q184", CAR, 12, 10, fname, minutes=9), file=fname, when="Today at 14:11",
               note="Final state: the same card, green, with the spreadsheet"))
     s["vw-golf-mk6-2010"] = (
         "Problems as the uploader sees them. Topic: " + CAR2,
-        bot(look.problem_card("Q190", "BEAR-D05", ERRORS_ID, ["https://discord.com/x/1"]), used="/run",
+        bot(discord_posts.problem_card("Q190", "BEAR-D05", ERRORS_ID, ["https://discord.com/x/1"]), used="/run",
             note="Uploader can fix it: what to do + a tap-able link to the exact photo")
-        + bot(look.problem_card("Q190", "BEAR-D03", ERRORS_ID), used="/run")
-        + bot(look.problem_card("Q191", "BEAR-N01", ERRORS_ID), used="/run",
+        + bot(discord_posts.problem_card("Q190", "BEAR-D03", ERRORS_ID), used="/run")
+        + bot(discord_posts.problem_card("Q191", "BEAR-N01", ERRORS_ID), used="/run",
               note="Owner has to fix it: the uploader is told there's nothing to do")
-        + bot(look.problem_card("Q192", "BEAR-K02", ERRORS_ID, partial=True),
+        + bot(discord_posts.problem_card("Q192", "BEAR-K02", ERRORS_ID, partial=True),
               note="Spreadsheet posted, but some parts lost to the spend cap")
-        + bot({"content": look.reply("busy", folder="Q192", state="running"), "embeds": []},
+        + bot({"content": discord_posts.reply("busy", folder="Q192", state="running"), "embeds": []},
               used="/run", ephemeral=True, note="Small refusals are only shown to the person who typed")
-        + bot(look.status_card([
+        + bot(discord_posts.status_card([
             {"folder": "Q184", "channel_id": CAR_ID, "state": "running", "parts": 12, "since": NOW - 420},
             {"folder": "Q192", "channel_id": CAR2_ID, "state": "queued", "parts": 4, "since": NOW - 60}],
             2, NOW), used="/status"))
     s["bear-errors"] = (
         "Owner's channel. Read-only for staff; the bot posts here.",
-        bot(look.bot_started(version="0.4.12"), when="Today at 08:00")
-        + bot(look.error_report("Q190", "BEAR-D05",
+        bot(discord_posts.bot_started(version="0.4.12"), when="Today at 08:00")
+        + bot(discord_posts.error_report("Q190", "BEAR-D05",
                                 "A photo in the folder is a type BEAR can't read (e.g. HEIC).",
                                 "Re-upload it as JPG, PNG or WEBP, delete the original, then /run again.",
                                 CAR2_ID, CAR2, "IMG_5.HEIC: https://discord.com/channels/1/202/9", "#"))
-        + bot(look.error_report("Q191", "BEAR-N01", "The name model is rate limited.",
+        + bot(discord_posts.error_report("Q191", "BEAR-N01", "The name model is rate limited.",
                                 "Wait a few minutes and /run again, or set BEAR_NAME_MODEL in the server's .env.",
                                 CAR2_ID, CAR2, "qwen/qwen3-... is unavailable: HTTP 429", "#"),
               file="Q191-log.txt"))
@@ -179,6 +179,6 @@ def page():
 
 
 if __name__ == "__main__":
-    out = HERE / "mockup.html"
+    out = HERE / "preview_posts.html"
     out.write_text(page())
     print(out)

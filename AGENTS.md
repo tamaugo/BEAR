@@ -36,27 +36,33 @@ explain things in plain English, and keep pull request descriptions plain.
   when done. Git keeps the history, so old code is deleted, not kept in a folder. Add anything new to the map below
   and to the README's map; `tests/test_repo_offline.py` fails if the README's map misses one.
 - Words BEAR uses (folder, line, FAILED, Jev, stage 4 ...) are in `GLOSSARY.md`: use them.
-- **#part-id stays separate from the `/run` pipeline.** Its code is in `partid/`,
-  `discordbot/partid_bot.py` and `discordbot/partid_sheet.py`. `partid/` deliberately has its own
-  copy of the reader prompt. Never change `bear2/` for #part-id.
+- **#part-id stays separate from the `/run` pipeline.** All its code is in `partid/`, which
+  deliberately has its own copy of the reader prompt. Never change `pipeline/` for #part-id.
+- **Some files can never be renamed or moved**: the 8 test files listed in
+  `discordbot/deploy/setup.sh`, both `requirements.txt` files, everything in `discordbot/deploy/`,
+  and `discordbot/bot.py`, `autoupdate.py`, `heartbeat.py`. During an update the server keeps running
+  the old `setup.sh`, and its installed services start these by path: renaming one makes every
+  update fail and undo itself. `tests/test_repo_offline.py` has the full list.
+- **Name files for what they do** (`stage3_pick_and_price.py`, not `stage3.py` or `helpers.py`).
 - Every change keeps the offline tests passing and adds a test for what it changes.
 
 ## Map
 
 | Where | What it is | State |
 |---|---|---|
-| `bear2/` | The `/run` pipeline: `run.py` (stages 1-3), `stage1_read.py` (photo read), `stage2_numbers.py` + `stage2b_rescue.py` (eBay checks), `stage3_listing.py` (pick listing, price), `stage4_no_number.py` (parts with no number, on unless `BEAR_NO_NUMBER=off`), `image_hints.py` (search by photo), `assemble.py` (part names, spreadsheet rows), `make_xlsx.py` (writes `results.xlsx`), `common.py` (eBay, OpenRouter, spend ledger), `configs.py` (models) | Live |
-| `bear2/simulate.py` | Fake run for dev mode (`BEAR_SIM`), no credits | Live (tests) |
-| `discordbot/` | The bot: `bot.py` (commands, runs), `look.py` (every post's wording), `folders.py` (folders, error codes), `upkeep.py` (usage log, weekly summary, housekeeping, health), `heartbeat.py`, `autoupdate.py` (nightly update), `renames.py`, `send.py` (`bear-send`), `setup_server.py` (lays out the Discord server), `mockup.py` (preview of the posts) | Live |
-| `discordbot/partid_bot.py`, `partid_sheet.py`, `partid/` | #part-id channel | Live, separate |
+| `pipeline/` | The `/run` pipeline, in order: `run.py` (runs stages 1-4), `stage1_read_photos.py`, `stage2_check_on_ebay.py`, `stage2b_rescue_hard_reads.py`, `stage3_pick_and_price.py`, `stage4_no_number.py` (on unless `BEAR_NO_NUMBER=off`), `possible_matches.py` (search by photo for unpriced photos), `build_lines.py` (part names, finished lines), `final_check.py` (checks every line), `write_spreadsheet.py` (`results.xlsx`). Shared: `ebay_and_ai.py` (eBay search, model calls, spend ledger), `jev_client.py` (Jev), `model_setup.py` (which models) | Live |
+| `pipeline/fake_run.py` | Fake run for dev mode (`BEAR_SIM`), no credits | Live (tests) |
+| `discordbot/` | The bot: `bot.py` (commands, runs), `discord_posts.py` (every post's look and wording), `folders.py` (folders, error codes), `upkeep.py` (usage log, weekly summary, housekeeping, health), `heartbeat.py` (is BEAR up?), `autoupdate.py` (nightly update), `rename_photos.py`, `bear_send.py` (`bear-send`), `setup_discord_server.py` (lays out the Discord server), `preview_posts.py` (draws the posts as a web page) | Live |
 | `discordbot/shadow.py`, `shadow_report.py` | Location shadow test | Dormant (off) |
-| `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example`) | Live |
-| `tools/` | `agent3_validator.py` (checks the finished lines), `jev_client.py` (Jev / Decisions API) | Live |
+| `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example` = the settings template) | Live, never rename |
+| `partid/` | #part-id: `partid_channel.py` (the channel), `find_part_number.py` (one photo), `read_numbers.py`, `score_readings.py` (Jev), `ebay_category.py`, `photo_search.py`, `partid_sheet.py` (`/sheet`) | Live, separate |
 | `tests/` | Offline tests; `run_all.py` runs them all | Live |
-| `docs/CURRENT.md` | What BEAR does today, in one page: read this first | Live |
-| `docs/SETUP.md`, `docs/FRONTEND.md` | Server setup; how every Discord post looks | Live |
+| `docs/how-bear-works.md` | What BEAR does today, in one page: read this first | Live |
+| `docs/server-setup.md` | Setting up and looking after the server | Live |
+| `docs/discord-posts.md` | How every Discord post looks, and why | Live |
+| `docs/jev-api.md` | How Jev's answers look, and its smoke test | Live |
 | `docs/agents/` | How agent skills use the issue tracker, labels and glossary | Live |
-| `docs/history/` | Earlier plans, research, validation, the front end ↔ back end contract | History |
+| `docs/history/` | Earlier plans, research and checks, dated; may be out of date | History |
 | `GLOSSARY.md` | BEAR's words and what they mean | Live |
 
 The old Mac `bear` command and `bear ui` web page (branch `main`) are retired and not coming back:

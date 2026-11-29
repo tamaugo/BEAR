@@ -13,12 +13,12 @@ lines, the validator and results.xlsx. BEAR_SIM picks what goes wrong:
   outage            eBay is down for most parts (BEAR-E01; the spreadsheet is posted)
   names-once        the name model fails once, then the bot's names-only retry works
 
-usage: BEAR_SIM=rate-limit python3 bear2/simulate.py <photo_dir> "<VEHICLE STRING>" <out_dir> [--names-only]
+usage: BEAR_SIM=rate-limit python3 pipeline/fake_run.py <photo_dir> "<VEHICLE STRING>" <out_dir> [--names-only]
 """
 import os, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import assemble
+import build_lines
 
 SCENARIOS = ["ok", "rate-limit", "no-response", "unusable", "crash", "flagged", "outage", "names-once"]
 SCENARIO = os.environ.get("BEAR_SIM") if os.environ.get("BEAR_SIM") in SCENARIOS else "ok"
@@ -53,25 +53,25 @@ def counter(label, n):
         say(f"\r{label} {i}/{n}", end="\n" if i == n else "")
 
 
-def fake_clean_names(rows, model=assemble.MODEL, attempts=None, others=None):
-    """Stands in for assemble.clean_names: same answers and failures, no API call."""
+def fake_clean_names(rows, model=build_lines.MODEL, attempts=None, others=None):
+    """Stands in for build_lines.clean_names: same answers and failures, no API call."""
     time.sleep(PAUSE * 2)
-    lab = assemble.label(model)
+    lab = build_lines.label(model)
     if SCENARIO == "rate-limit":
-        raise assemble.NamesFailed(f'{lab} is unavailable: OpenRouter HTTP 429: {{"error":{{"message":'
+        raise build_lines.NamesFailed(f'{lab} is unavailable: OpenRouter HTTP 429: {{"error":{{"message":'
                                    f'"Rate limit exceeded: {model} is temporarily rate-limited upstream","code":429}}}} (simulated)')
     if SCENARIO == "names-once" and "--names-only" not in sys.argv:
-        raise assemble.NamesFailed(f"{lab} is unavailable: <urlopen error timed out> (simulated, only the first time)")
+        raise build_lines.NamesFailed(f"{lab} is unavailable: <urlopen error timed out> (simulated, only the first time)")
     if SCENARIO == "no-response":
-        raise assemble.NamesFailed(f"{lab} is unavailable: <urlopen error timed out> (simulated)")
+        raise build_lines.NamesFailed(f"{lab} is unavailable: <urlopen error timed out> (simulated)")
     if SCENARIO == "unusable":
         f = next(iter(rows.values()))
-        raise assemble.NamesFailed(f"{lab} gave a name BEAR can't use for {f[0]}: 'Relay 25252701' (simulated)")
+        raise build_lines.NamesFailed(f"{lab} gave a name BEAR can't use for {f[0]}: 'Relay 25252701' (simulated)")
     by_photo = {p[0]: p[4] for p in PARTS}
     return {k: by_photo[f[0]] for k, f in rows.items()}
 
 
-assemble.clean_names = fake_clean_names
+build_lines.clean_names = fake_clean_names
 
 
 def agent2_line(p):
@@ -89,7 +89,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     say(f"SIMULATED RUN ({SCENARIO}): fake photos, eBay results and name models. No credits are spent.")
     if "--names-only" in sys.argv:
-        print(assemble.main(out, vehicle))
+        print(build_lines.main(out, vehicle))
         return
     say(f"{len(PARTS)} photos to price. This takes a few seconds (simulated).")
     counter("Reading part numbers", len(PARTS) - 1)
@@ -98,12 +98,12 @@ def main():
         raise RuntimeError("simulated crash while pricing on eBay (BEAR_SIM=crash)")
     counter("Pricing on eBay", len(PARTS) - 1)
     (out / "agent2_results.md").write_text("\n".join(agent2_line(p) for p in PARTS) + "\n")
-    print(assemble.main(out, vehicle))
+    print(build_lines.main(out, vehicle))
     print(f"\nrun cost $0.0000 for {len(PARTS)} parts (simulated, no credits spent)")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except assemble.Stop as e:
-        assemble.stop_exit(e)
+    except build_lines.Stop as e:
+        build_lines.stop_exit(e)

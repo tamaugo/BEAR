@@ -1,4 +1,4 @@
-"""#part-id, a framework for now: someone posts a part-number photo and the bot runs partid/part_id.py on it:
+"""#part-id, a framework for now: someone posts a part-number photo and the bot runs partid/find_part_number.py on it:
 Agent 1 (Gemini) reads every possible part number and reading, Jev scores them, and the reply has the
 top 3 by Jev's score, most likely first, each with its score. The order is Jev's, never Gemini's
 (owner, 2026-10-29). Buttons 1, 2, 3 pick
@@ -6,7 +6,7 @@ one; ✏️ Type your own opens a box for a correction. Until someone picks or t
 most likely (owner, 2026-10-29). A second row of buttons gives the location (near side rear, near side
 front, off side rear, off side front); none picked = blank, clicking the picked one again clears it.
 Answers can be changed; the last one counts. Kept apart from /run
-while the new pipeline is decided: no folders, nothing in bear2/ changes.
+while the new pipeline is decided: no folders, nothing in pipeline/ changes.
 
 🚫 No part number is for a part with no number on it (owner, 2026-11-13): the answer becomes "no part
 number" and the photo itself goes to eBay's search-by-image (partid/photo_search.py, free). The top 3
@@ -27,7 +27,7 @@ posted at the top, and marks them with that sheet's name so the next /sheet star
 of each sheet stays in <storage>/part-id/sheets/. The photos are in <storage>/part-id/, the
 spend in <storage>/part-id/spend.jsonl, apart from the runs. Text messages are left alone.
 
-The channel is PART_ID_CHANNEL_ID, or else the channel named part-id (setup_server.py makes it).
+The channel is PART_ID_CHANNEL_ID, or else the channel named part-id (setup_discord_server.py makes it).
 How a card looks is card_text() and Buttons below. The buttons keep working after a restart: the bot
 registers Buttons() once (bot.py setup_hook) and each click finds its card file by the message id.
 """
@@ -38,14 +38,14 @@ from pathlib import Path, PurePath
 import discord
 import folders as fo
 import partid_sheet
-from renames import is_image
+from rename_photos import is_image
 
 log = logging.getLogger("bear-bot")
-RUN = Path(__file__).resolve().parent.parent / "partid" / "part_id.py"
+RUN = Path(__file__).resolve().parent.parent / "partid" / "find_part_number.py"
 SEARCH = Path(__file__).resolve().parent.parent / "partid" / "photo_search.py"
 CATEGORY = Path(__file__).resolve().parent.parent / "partid" / "ebay_category.py"
 CHANNEL = "part-id"
-HOW_MANY = 3                   # options shown (partid/part_id.py HOW_MANY)
+HOW_MANY = 3                   # options shown (partid/find_part_number.py HOW_MANY)
 READS = asyncio.Semaphore(4)   # photos read at once
 SEARCHES = asyncio.Semaphore(2)   # eBay photo searches and category lookups at once
 SEARCHING = set()              # cards whose photo search is running now
@@ -351,7 +351,7 @@ async def find_matches(card_id, message, env=None):
 
 
 async def script(run, path, env):
-    """partid/part_id.py (or photo_search.py) on one photo as its own process (so it can always be
+    """partid/find_part_number.py (or photo_search.py) on one photo as its own process (so it can always be
     stopped): its JSON."""
     proc = await asyncio.create_subprocess_exec(
         sys.executable, str(run), str(path), stdin=asyncio.subprocess.DEVNULL,

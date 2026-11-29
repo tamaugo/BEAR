@@ -34,7 +34,7 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 | **Price rule** | The usual price across the listings, rounded up to the next x.99, never below 19.99. |
 | **Name model** | The cheap model that turns a listing title into a short part name (`BEAR_NAME_MODEL`). |
 | **Location** | The side the yard wrote on the part (NF, OF, NR, OR, NS, OS). It goes first in the name. |
-| **Final check** | `tools/agent3_validator.py` checks every finished line. Flagged lines give error V01. |
+| **Final check** | `pipeline/final_check.py` checks every finished line. Flagged lines give error V01. |
 
 ## Money and safety
 
@@ -43,7 +43,7 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 | **Spend cap** | The most one folder may spend (`BEAR_RUN_CAP_USD`). Hitting it gives error K02. |
 | **Spend ledger** | `spend.jsonl` in each run: the cost and tokens of every model call. |
 | **Trace** | `trace.json` in each run: what every check did for each part. |
-| **Error code** | `BEAR-` plus a letter and number (D01, N02, K01, V01…). The full list is in [docs/CURRENT.md](docs/CURRENT.md). |
+| **Error code** | `BEAR-` plus a letter and number (D01, N02, K01, V01…). The full list is in [docs/how-bear-works.md](docs/how-bear-works.md). |
 | **Dev mode** (`BEAR_SIM`) | A fake run that uses no credit, used by the tests. |
 | **Offline tests** | Free tests with no network: `python3 tests/run_all.py`. |
 | **Shadow test** | A switched-off experiment that compared ways of reading the location. |

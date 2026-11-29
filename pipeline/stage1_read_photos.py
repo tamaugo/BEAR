@@ -9,10 +9,10 @@ Output per photo (JSON): {has_any_text, part_description, item_count, candidates
 import hashlib, json, os, re, sys, threading
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import common as c, configs
+import ebay_and_ai as c, model_setup
 
-CONFIG = configs.active()
-MODEL = CONFIG["read"]   # default setup: google/gemini-3.1-flash-lite (configs.py)
+CONFIG = model_setup.active()
+MODEL = CONFIG["read"]   # default setup: google/gemini-3.1-flash-lite (model_setup.py)
 
 PROMPT = """You are reading a photo of ONE used car part taken at a breaker's yard. Car: {vehicle}.
 

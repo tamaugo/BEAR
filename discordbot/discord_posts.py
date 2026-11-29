@@ -1,11 +1,11 @@
 """Discord BEAR: how everything the bot posts looks and reads. The bot (bot.py) decides *when* to
 post; this file decides *what it looks like*. Kept free of discord.py so it can be tested offline
-(tests/test_discord_look_offline.py) and drawn as a mockup (discordbot/mockup.py).
+(tests/test_discord_look_offline.py) and drawn as a mockup (discordbot/preview_posts.py).
 
 Every function returns a post: {"content": str or None, "embeds": [embed dict]}. Send it with
-    await channel.send(**look.kwargs(post))      or      await message.edit(**look.kwargs(post))
+    await channel.send(**discord_posts.kwargs(post))      or      await message.edit(**discord_posts.kwargs(post))
 
-The feel, in short (docs/FRONTEND.md has the full layout and reasoning):
+The feel, in short (docs/discord-posts.md has the full layout and reasoning):
 - One live card per /run. It is edited through checking -> waiting -> downloading -> queued ->
   running -> done/failed, so a folder leaves one message in the car channel, not six.
 - Colour says the state: grey = working, amber = waiting on you, green = done, red = problem.
@@ -381,7 +381,7 @@ def disk_warning(free_gb, percent):
                         f"**{free_gb:.1f} GB** free ({percent:.0f}%). When it fills, runs fail.\n"
                         "BEAR already deletes a run's photos from the server after `BEAR_KEEP_DAYS` days "
                         "(they stay in Discord). Lower that number in `.env`, or clear old folders in "
-                        "`/var/lib/bear/runs` (SETUP.md §6)."))
+                        "`/var/lib/bear/runs` (docs/server-setup.md §6)."))
 
 
 def ebay_warning(calls, limit):

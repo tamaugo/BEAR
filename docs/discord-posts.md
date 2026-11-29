@@ -1,13 +1,13 @@
-# Discord BEAR: the front end
+# How every Discord post looks
 
 What people see and touch in the Discord server: the layout, the messages, the feel. The plan
-is in [docs/CURRENT.md](CURRENT.md), and setting up the VM and the bot is in [SETUP.md](SETUP.md).
+is in [how-bear-works.md](how-bear-works.md), and setting up the VM and the bot is in [server-setup.md](server-setup.md).
 
-- **Every message's look and wording** lives in [`look.py`](../discordbot/look.py). `bot.py` decides *when*
-  to post, `look.py` decides *what it looks like*.
-- **The server layout** is made by [`setup_server.py`](../discordbot/setup_server.py) (SETUP §3). It's safe to run again.
-- **Mockup:** run `python3 discordbot/mockup.py`, then open the `discordbot/mockup.html` it writes. It draws
-  the real `look.py` posts in Discord's style. Click the channels on the left to switch views.
+- **Every message's look and wording** lives in [`discord_posts.py`](../discordbot/discord_posts.py). `bot.py` decides *when*
+  to post, `discord_posts.py` decides *what it looks like*.
+- **The server layout** is made by [`setup_discord_server.py`](../discordbot/setup_discord_server.py) (server-setup.md §3). It's safe to run again.
+- **Mockup:** run `python3 discordbot/preview_posts.py`, then open the `discordbot/preview_posts.html` it writes. It draws
+  the real `discord_posts.py` posts in Discord's style. Click the channels on the left to switch views.
 - **Checks:** `python3 tests/test_discord_look_offline.py` checks the wording and Discord's
   limits. `tests/test_discord_flow_offline.py` drives the real bot through every card.
 
@@ -37,7 +37,7 @@ is in [docs/CURRENT.md](CURRENT.md), and setting up the VM and the bot is in [SE
 ```
 BEAR Parts
 ├── 🐻 BEAR
-│   ├── #how-to-bear       read-only; the bot posts and pins the guide (look.guide)
+│   ├── #how-to-bear       read-only; the bot posts and pins the guide (discord_posts.guide)
 │   └── #bear-errors       read-only for staff; bot posts problems + "BEAR is up"
 ├── 🚗 Cars                (CARS_CATEGORY_ID) one channel per car
 │   ├── #ford-fiesta-mk7-2012     topic: FORD FIESTA MK7 2012 HATCHBACK 1.4 DIESEL
@@ -67,8 +67,8 @@ same on every phone.
 | `BEAR` (the bot's role) | + Manage Messages, Embed Links | + Send, Manage Messages (to pin) | + Send, Attach Files, Embed Links |
 | Owner | everything | everything | everything |
 
-`setup_server.py` sets these up. The bot needs **Embed Links**, or the cards don't show. The
-invite link in SETUP §2 includes it.
+`setup_discord_server.py` sets these up. The bot needs **Embed Links**, or the cards don't show. The
+invite link in server-setup.md §2 includes it.
 
 **Notifications:** set the server's default to *Only @mentions* so each upload doesn't ping
 everyone. The owner can set `#bear-errors` to *All messages* so problems still ping them.
@@ -77,7 +77,7 @@ everyone. The owner can set `#bear-errors` to *All messages* so problems still p
 
 ## 3. Every message, in order
 
-| When | What people see | `look.py` |
+| When | What people see | `discord_posts.py` |
 |---|---|---|
 | Typing `/` | `/newfolder` *Start a new folder of parts in this car's channel*, `/run` *Finish the folder and price every photo in it*, `/status` *See which folders BEAR is working on*, `/rename` *Rename every photo in this folder to SKU-1, SKU-2 ... and get them back as a zip*, `/quit` *Stop everything /run or /rename is doing in this channel*, `/update` *Update BEAR to the latest version and restart it (anyone can)*, `/health` *Check BEAR's keys, credit, eBay calls today and disk space*, `/summary` *What BEAR has cost and done this week so far, day by day* | `COMMANDS` |
 | `/health` | In the channel, for everyone: green *BEAR health: all good*, or red with what needs a look (keys, credit, eBay calls today, disk) | `health_card` |
@@ -116,7 +116,7 @@ Wording choices:
 ## 4. What's built, and what's left for the backend
 
 **Built into `bot.py` (front-end changes only; the run, queue and download logic is unchanged):**
-every post goes through `look.py`. Other changes:
+every post goes through `discord_posts.py`. Other changes:
 - One live run card per `/run`, with the spreadsheet attached to its final edit.
 - Owner-side fixes are kept out of car channels.
 - D05/D06 cards link to the exact photos.
@@ -125,7 +125,7 @@ every post goes through `look.py`. Other changes:
   doesn't start with the make.
 - A DEV MODE footer on simulated runs.
 - `/status` is a private card.
-- Command descriptions come from `look.COMMANDS`.
+- Command descriptions come from `discord_posts.COMMANDS`.
 - The invite link now includes Embed Links.
 
 **Still open for the backend (not done):**

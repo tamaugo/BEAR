@@ -8,7 +8,7 @@ It posts plain text (nobody gets @mentioned) with the bot token from .env, so th
 doesn't need to be running. setup.sh installs it as the commands `bear-send` and `bear-send:`
 (deploy/bear-send). Quote the message if it has ' " ! ( ) ; & < > in it: the shell reads those first.
 
-usage: python3 discordbot/send.py <message words...> @channel
+usage: python3 discordbot/bear_send.py <message words...> @channel
 """
 import re, sys
 from pathlib import Path

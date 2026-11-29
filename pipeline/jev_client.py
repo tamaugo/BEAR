@@ -11,7 +11,7 @@ since the docs page at openrouter.ai/docs/api/api-reference/ur22l renders its bo
 client-side and isn't scrapable as static HTML.
 
 This module is intentionally dependency-free (urllib, not requests) to match the
-rest of tools/, which runs on whatever Python ships with macOS/pi with no venv setup.
+rest of pipeline/, which runs on whatever Python ships with macOS/pi with no venv setup.
 """
 
 import argparse
@@ -103,7 +103,7 @@ def call_decisions(model: str, state, questions: dict, *, api_key: str = None,
     `state` is the content being evaluated (string, dict, or list); `questions` is
     a dict of question-key -> question spec. `wait(error, attempt)` gives the seconds
     before retry `attempt` (0 = the first retry); default 1s, 2s, 4s ... BEAR's /run
-    passes its chat backoff (bear2/common.py) so Jev gets as long as the chat calls.
+    passes its chat backoff (pipeline/ebay_and_ai.py) so Jev gets as long as the chat calls.
     `assets`: photos, {"@key": {"type": "image", "format": "jpeg", "data_base64": ...}}, each
     referenced in `state` by its key (Jev reads a photo wherever its key is written).
     """

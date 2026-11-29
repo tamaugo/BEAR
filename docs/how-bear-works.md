@@ -1,8 +1,8 @@
-# BEAR today (2026-11-28)
+# How BEAR works today (28 Nov 2026)
 
 What BEAR does now, in one page. Rules for working on it are in [`AGENTS.md`](../AGENTS.md); setting up
-and running the server is in [`docs/SETUP.md`](SETUP.md); how every Discord post
-looks is in [`docs/FRONTEND.md`](FRONTEND.md). Older plans and research are in
+and running the server is in [`docs/server-setup.md`](server-setup.md); how every Discord post
+looks is in [`docs/discord-posts.md`](discord-posts.md). Older plans and research are in
 [`history/`](history/): they explain why things are as they are, but may be out of date.
 
 ## What it does
@@ -35,7 +35,7 @@ dropped: a Focus Mk2 part for a Mk3, a 2.2 diesel throttle body for a 2.5 petrol
 keeps only listings of that kind of part, and BEAR's usual price rule. Fewer than 3 kept: eBay's search by photo adds listings that name this car and that Jev says
 are the same kind of part, and even 1 or 2 checked listings are priced. The side the yard wrote on the part
 (NF, OR ...) goes first in the name; the line has no number and links the listing the price came from. Nothing
-kept at all leaves the FAILED row. `bear2/stage4_no_number.py`; about 0.03p for each part that gets there.
+kept at all leaves the FAILED row. `pipeline/stage4_no_number.py`; about 0.03p for each part that gets there.
 `trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
 `veto_all`, `to_stage4`, `no_number`).
 

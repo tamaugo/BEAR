@@ -77,7 +77,7 @@ def write_zip(path, files):
 
 
 def log_line(channel, folder, sku, outcome, photos=0, zips=0, where=""):
-    """One line of renames.log (tab separated): when, channel, folder, SKU, what happened, photos,
+    """One line of rename_photos.log (tab separated): when, channel, folder, SKU, what happened, photos,
     zips, where the job's files are."""
     stamp = datetime.now().astimezone().isoformat(timespec="seconds")
     return "\t".join(str(x) for x in (stamp, channel, folder or "-", sku or "-", outcome, photos, zips, where)) + "\n"

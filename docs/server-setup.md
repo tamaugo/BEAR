@@ -1,4 +1,4 @@
-# Discord BEAR — setting up the VM
+# Setting up and looking after the BEAR server
 
 How to go from nothing to a working BEAR bot on a Debian 13 VM in Proxmox. The bot and both
 BEAR runs live on the VM; the Mac is not involved. Takes about 30 minutes.
@@ -63,14 +63,14 @@ Optional but handy: give the VM a fixed IP (a DHCP reservation on the router) so
    those two away afterwards (Server Settings > Roles > BEAR).
 5. Copy the server ID: Discord settings > Advanced > turn on **Developer Mode**, then right-click
    the server icon > **Copy Server ID** → `DISCORD_GUILD_ID`.
-6. The channels are made for you in §3 (`setup_server.py`):
+6. The channels are made for you in §3 (`setup_discord_server.py`):
    - **🐻 BEAR** with `#how-to-bear` (the guide, pinned) and `#bear-errors` (the error channel),
      both read-only for everyone but the bot.
    - **🚗 Cars**: every car gets a text channel here; the channel **topic** is the exact vehicle
      text, make first, e.g. `FORD FIESTA MK7 2012 HATCHBACK 1.4 DIESEL`.
    - **🗄️ Done**: drag finished cars here; it's read-only and commands are refused.
 
-   The layout and how every message looks are explained in [FRONTEND.md](FRONTEND.md).
+   The layout and how every message looks are explained in [discord-posts.md](discord-posts.md).
    To make them by hand instead, copy the IDs with right-click: the error channel > **Copy
    Channel ID** → `ERROR_CHANNEL_ID`, the Cars category > **Copy Category ID** → `CARS_CATEGORY_ID`.
 
@@ -104,7 +104,7 @@ the server. This makes the channels, pins the guide and writes the other two IDs
 It's safe to run again; it only adds what's missing:
 
 ```
-/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_server.py --write-env
+/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env
 systemctl restart bear-bot
 systemctl status bear-bot        # should say "active (running)"
 ```
@@ -118,7 +118,7 @@ If not, see §6.
 
 ## 4. Rehearse in dev mode (no credits spent)
 
-With `BEAR_SIM=ok` every run is BEAR's simulation (`bear2/simulate.py`): the Discord side is
+With `BEAR_SIM=ok` every run is BEAR's simulation (`pipeline/fake_run.py`): the Discord side is
 real (folders, downloads, queue, errors) but the photo reads, eBay results and names are fake
 (a Mitsubishi Shogun), so it costs nothing.
 
@@ -146,7 +146,7 @@ real (folders, downloads, queue, errors) but the photo reads, eBay results and n
    Mac run of the same photos. Only switch over once they match.
 3. First real folder: a small box, checked by hand.
 
-Cost: about 0.42p per part (28 Nov 2026 estimate, see `docs/CURRENT.md`). `BEAR_RUN_CAP_USD` (default 3 in `.env`) stops a single folder from
+Cost: about 0.42p per part (28 Nov 2026 estimate, see `docs/how-bear-works.md`). `BEAR_RUN_CAP_USD` (default 3 in `.env`) stops a single folder from
 spending more than that; the OpenRouter key's own cap is the real limit (`BEAR-K01` when hit).
 
 ---
@@ -271,7 +271,7 @@ The version is automatic: the number in `VERSION` plus how many changes were mer
 last changed (0.4.13 = the 13th merge after 0.4). Bump `VERSION` to 0.5 and it starts again at 0.5.0.
 The **🟢 BEAR is up** card in the error channel shows the same number.
 
-The channel: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_server.py --write-env`
+The channel: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env`
 once (it adds `#update-log` next to `#bear-errors`, read-only, and writes `UPDATE_CHANNEL_ID`),
 or make a text channel called exactly `update-log` by hand. With neither, nothing is posted and
 the changes wait for the next start that has somewhere to post them.
@@ -332,14 +332,14 @@ linked in the photo column), the
 same layout `/run` uses for photos it couldn't price. Run it once every photo is right: answers
 changed after a `/sheet` don't go in a later one. The first `/sheet` takes every card ever saved.
 
-Nothing here touches `/run`: `partid/agent1.py` is its own copy of Agent 1 (one head-on read),
-`partid/jev.py` the scoring, `partid/part_id.py` runs the two, `partid/photo_search.py` is the eBay
-photo search (it uses `bear2/image_hints.py`'s eBay call as it is), `partid/ebay_category.py` looks a
-number's category up (with `bear2/common.py`'s eBay search, as it is). A number is looked up as soon as it
+Nothing here touches `/run`: `partid/read_numbers.py` is its own copy of Agent 1 (one head-on read),
+`partid/score_readings.py` the scoring, `partid/find_part_number.py` runs the two, `partid/photo_search.py` is the eBay
+photo search (it uses `pipeline/possible_matches.py`'s eBay call as it is), `partid/ebay_category.py` looks a
+number's category up (with `pipeline/ebay_and_ai.py`'s eBay search, as it is). A number is looked up as soon as it
 becomes the answer, so `/sheet` is quick; any lookup that failed is done again at `/sheet`. Free. The card's look is `card_text()` in
-`discordbot/partid_bot.py`.
+`partid/partid_channel.py`.
 
-The channel: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_server.py --write-env`
+The channel: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env`
 once (it adds `#part-id` under BEAR, open to everyone, and writes `PART_ID_CHANNEL_ID`), then
 `systemctl restart bear-bot`. Or make a text channel called exactly `part-id` by hand.
 

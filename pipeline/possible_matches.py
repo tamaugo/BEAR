@@ -12,7 +12,7 @@ engine, model) rank first; eBay's visual order breaks ties. Cost: free (eBay API
 import base64, collections, io, json, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import common as c
+import ebay_and_ai as c
 
 PER_PHOTO = 3
 GENERIC = set("""USED GENUINE OEM NEW PART PARTS UNIT FREE POSTAGE FITS FOR WITH AND THE MK1 MK2 MK3 MK4
@@ -107,11 +107,11 @@ def main(run_dir, photo_dir, vehicle):
             price = f"listed \u00a3{s['price']:.2f}"
             out.append(f"\u21b3 POSSIBLE MATCH {k} (check by eye) - {title} | {price} | {s['category']} | {s['url']} | {img}")
             n_hints += 1
-    (run / "image_hints.json").write_text(json.dumps({"context": ctx.most_common(15), "hints": trace}, indent=1))
+    (run / "possible_matches.json").write_text(json.dumps({"context": ctx.most_common(15), "hints": trace}, indent=1))
     if not trace:
         return 0
     (run / "results_sheet.txt").write_text("\n".join(out) + "\n")
-    subprocess.run([sys.executable, str(c.ROOT / "bear2/make_xlsx.py"), str(run / "results_sheet.txt"),
+    subprocess.run([sys.executable, str(c.ROOT / "pipeline/write_spreadsheet.py"), str(run / "results_sheet.txt"),
                     str(run / "results.xlsx")], capture_output=True, text=True, check=True)
     return n_hints
 

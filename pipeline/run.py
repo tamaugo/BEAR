@@ -1,15 +1,15 @@
 """BEAR v2 end-to-end runner (stages 1-3). Writes Agent-2-shaped lines
 (`filename | part_number | title | category | price | url`, category = the eBay category ID of
-the listing BEAR picked) for assemble.py + validator + make_xlsx.py, plus a JSON trace.
+the listing BEAR picked) for build_lines.py + validator + write_spreadsheet.py, plus a JSON trace.
 
-usage: python3 bear2/run.py <photo_dir> "<VEHICLE STRING>" <out_dir> [--s1 cached_stage1.json]
-       python3 bear2/run.py <photo_dir> "<VEHICLE STRING>" <out_dir> --names-only
+usage: python3 pipeline/run.py <photo_dir> "<VEHICLE STRING>" <out_dir> [--s1 cached_stage1.json]
+       python3 pipeline/run.py <photo_dir> "<VEHICLE STRING>" <out_dir> --names-only
          (finish only the names of a run in out_dir that stopped at the names)
 """
 import json, sys, threading, concurrent.futures as cf
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import common as c, stage1_read as s1m, stage2_numbers as s2, stage2b_rescue as s2b, stage3_listing as s3, assemble, image_hints
+import ebay_and_ai as c, stage1_read_photos as s1m, stage2_check_on_ebay as s2, stage2b_rescue_hard_reads as s2b, stage3_pick_and_price as s3, build_lines, possible_matches
 import stage4_no_number as s4
 
 FAIL1 = "FAILED | Agent 1 | Could Not Produce Clear Part Number"
@@ -148,7 +148,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
                 [a for x in s1.get("candidates") or [] if x.get("role") in ("primary", "unclear") for a in x.get("alt_readings") or []]
     raw_reads = [r for r in raw_reads if r]
     if not live and photo_path and raw_reads:
-        st, tok = image_hints.corroborate(photo_path, "", raw_reads)
+        st, tok = possible_matches.corroborate(photo_path, "", raw_reads)
         tr["image_corroboration"] = (st, tok)
         if st == "better":
             items, err = s2.ebay_for(tok)
@@ -168,7 +168,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
         if not (len(prim) == 1 and prim[0] is chosen):
             weak = True  # low confidence: see if the photo search knows a better number
     if weak and photo_path:
-        st, tok = image_hints.corroborate(photo_path, chosen["text"], raw_reads)
+        st, tok = possible_matches.corroborate(photo_path, chosen["text"], raw_reads)
         tr["image_corroboration"] = (st, tok)
         if st == "better" and c.norm(tok) not in {c.norm(v["text"]) for v in live}:
             items, err = s2.ebay_for(tok)
@@ -282,12 +282,12 @@ def finish(out_dir, photo_dir, vehicle, spend0, n):
     """Names, results.xlsx and image hints."""
     print("Building results.xlsx ...", file=sys.stderr, flush=True)
     try:
-        print(assemble.main(out_dir, vehicle))
-    except assemble.Stop as e:
-        assemble.stop_exit(e)
+        print(build_lines.main(out_dir, vehicle))
+    except build_lines.Stop as e:
+        build_lines.stop_exit(e)
     print("Looking for possible matches for unpriced photos ...", file=sys.stderr, flush=True)
     try:
-        added = image_hints.main(out_dir, photo_dir, vehicle)
+        added = possible_matches.main(out_dir, photo_dir, vehicle)
         if added:
             print(f"Added {added} possible-match rows (shaded, check by eye) under unpriced photos in results.xlsx")
     except Exception as e:  # hints are a convenience; never fail the run over them

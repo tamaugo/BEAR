@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks for stage 4, parts with no part number (bear2/stage4_no_number.py). No network, no cost:
+"""Offline checks for stage 4, parts with no part number (pipeline/stage4_no_number.py). No network, no cost:
 eBay, Jev and the photo search are faked.
 
 Owner's rules (2026-11-17): a part with no number is priced from eBay listings of the same kind of part
@@ -17,14 +17,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-nonum-test-"))
 os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real ledger
-sys.path.insert(0, str(ROOT / "bear2"))
-sys.path.insert(0, str(ROOT / "tools"))
-import common as c  # noqa: E402
+sys.path.insert(0, str(ROOT / "pipeline"))
+sys.path.insert(0, str(ROOT / "pipeline"))
+import ebay_and_ai as c  # noqa: E402
 import stage4_no_number as s4  # noqa: E402
 import run as R  # noqa: E402
-import assemble as a  # noqa: E402
+import build_lines as a  # noqa: E402
 import jev_client  # noqa: E402
-from agent3_validator import run_validator  # noqa: E402
+from final_check import run_validator  # noqa: E402
 
 V = "MAZDA 6 MK2 2008 SEDAN 2.5 PETROL"
 FAILS = []
@@ -120,12 +120,12 @@ def pipeline_checks():
     Image.new("RGB", (64, 64), (40, 40, 40)).save(photo)
     s1 = {"candidates": [{"text": "NF", "role": "unclear", "legibility": "clear", "alt_readings": []}],
           "part_description": "exterior door handle assembly with lock mechanism", "item_count": 1}
-    saved = (c.ebay_search_raw, c.jev, R.image_hints.corroborate, os.environ.get("BEAR_NO_NUMBER"),
-             R.image_hints.search_by_image)
+    saved = (c.ebay_search_raw, c.jev, R.possible_matches.corroborate, os.environ.get("BEAR_NO_NUMBER"),
+             R.possible_matches.search_by_image)
     c.ebay_search_raw, c.jev = fake_search, fake_jev
-    R.image_hints.corroborate = lambda *a, **k: ("none", None)
+    R.possible_matches.corroborate = lambda *a, **k: ("none", None)
     by_photo = []   # what eBay's search by photo finds
-    R.image_hints.search_by_image = lambda *a, **k: list(by_photo)
+    R.possible_matches.search_by_image = lambda *a, **k: list(by_photo)
     try:
         # off: exactly the old FAILED row, no stage 4 search
         os.environ["BEAR_NO_NUMBER"] = "off"
@@ -201,8 +201,8 @@ def pipeline_checks():
         except RuntimeError:
             pass
     finally:
-        c.ebay_search_raw, c.jev, R.image_hints.corroborate = saved[:3]
-        R.image_hints.search_by_image = saved[4]
+        c.ebay_search_raw, c.jev, R.possible_matches.corroborate = saved[:3]
+        R.possible_matches.search_by_image = saved[4]
         if saved[3] is None:
             os.environ.pop("BEAR_NO_NUMBER", None)
         else:

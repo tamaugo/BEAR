@@ -1,15 +1,15 @@
 """#part-id's own Agent 1 (Gemini): reads one part-number photo for every possible part number and
 every possible reading of it.
 
-A separate copy of Agent 1 (bear2/stage1_read.py on 2026-10-29: same model and prompt), kept
+A separate copy of Agent 1 (pipeline/stage1_read_photos.py on 2026-10-29: same model and prompt), kept
 apart on purpose while the new pipeline is decided (owner, 2026-10-29). Change this file freely:
-/run never uses it, and changes to bear2/stage1_read.py never reach it. Only the plumbing
-(OpenRouter call, photo resize, spend ledger) is shared, from bear2/common.py, unchanged.
+/run never uses it, and changes to pipeline/stage1_read_photos.py never reach it. Only the plumbing
+(OpenRouter call, photo resize, spend ledger) is shared, from pipeline/ebay_and_ai.py, unchanged.
 Left out: Agent 1's second try on broken JSON, and its rotated re-reads (photos are always
 head-on shots, owner 2026-10-29).
 
 Agent 1 only reads: readings() lists every number and every other reading it gave, unranked.
-Jev scores them (partid/jev.py); partid/part_id.py runs the two and picks the top 3.
+Jev scores them (partid/score_readings.py); partid/find_part_number.py runs the two and picks the top 3.
 
 BEAR_SIM set (dev mode): a made-up read, no call, no credit.
 """
@@ -17,8 +17,8 @@ import json, os, re, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "bear2"))
-import common as c  # noqa: E402
+sys.path.insert(0, str(ROOT / "pipeline"))
+import ebay_and_ai as c  # noqa: E402
 
 MODEL = "google/gemini-3.1-flash-lite"
 NO_CAR = "not given"
@@ -66,7 +66,7 @@ def parse(raw):
 def readings(raw):
     """Every reading in Agent 1's answer, in the order it gave them: each candidate's text, then its
     other readings, the same number twice (ignoring spaces and dashes) only once. Not ranked: Jev does
-    that (partid/jev.py). [] if there is none or the JSON is broken."""
+    that (partid/score_readings.py). [] if there is none or the JSON is broken."""
     out, seen = [], set()
     for x in parse(raw).get("candidates") or []:
         if not isinstance(x, dict):

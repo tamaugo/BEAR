@@ -12,14 +12,14 @@ unusable answer, BEAR stops with no names written (the Discord bot then retries 
 BEAR-N01 to N03). The old mechanical cleaner that wrote the messy names was deleted
 (29 Nov 2026; it is in git history). The name model is BEAR_NAME_MODEL (one of NAME_MODELS), else MODEL.
 
-usage: python3 bear2/assemble.py <run_dir> "<VEHICLE STRING>"
+usage: python3 pipeline/build_lines.py <run_dir> "<VEHICLE STRING>"
 Writes <run_dir>/agent3_results.txt (5-field contract) and results.xlsx. Re-running it on a
 saved run redoes only the names (the photo reads and eBay results are not paid for again).
 """
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import common as c, stage4_no_number
+import ebay_and_ai as c, stage4_no_number
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -271,7 +271,7 @@ def stop_exit(e):
 def resume_hint(run, vehicle):
     return (f"The photo reads and eBay results are saved in {run}.\n"
             f"To finish only the names later, run in Terminal:\n"
-            f"  python3 bear2/assemble.py \"{run}\" \"{vehicle}\"")
+            f"  python3 pipeline/build_lines.py \"{run}\" \"{vehicle}\"")
 
 
 def main(run_dir, vehicle):
@@ -303,9 +303,9 @@ def main(run_dir, vehicle):
     text = "\n".join(l for _, l in out) + "\n"
     (run / "agent3_results.txt").write_text(text)
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)
-    v = subprocess.run([sys.executable, str(c.ROOT / "tools/agent3_validator.py"), str(run / "agent3_results.txt"),
+    v = subprocess.run([sys.executable, str(c.ROOT / "pipeline/final_check.py"), str(run / "agent3_results.txt"),
                         str(run / "agent2_results.md")], capture_output=True, text=True)
-    x = subprocess.run([sys.executable, str(c.ROOT / "bear2/make_xlsx.py"), str(run / "agent3_results.txt"),
+    x = subprocess.run([sys.executable, str(c.ROOT / "pipeline/write_spreadsheet.py"), str(run / "agent3_results.txt"),
                         str(run / "results.xlsx")], capture_output=True, text=True)
     print(f"validator exit {v.returncode} | {(x.stdout or x.stderr).strip()[-120:]}")
     if v.returncode == 2:   # rows flagged: the whole report, so the bot's BEAR-V01 can list every one

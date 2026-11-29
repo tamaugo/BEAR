@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline checks of #part-id (no Discord, no network, no credits). Needs discord.py (the server's
-.venv has it). A photo posted in #part-id goes through the real bot and the real partid/agent1.py in
+.venv has it). A photo posted in #part-id goes through the real bot and the real partid/read_numbers.py in
 dev mode: the card with Jev's top 3 and their scores, the answer 1 until someone picks, the 1/2/3 buttons, ✏️ Type your
 own (typed and blank), 🚫 No part number and its eBay photo search (on the card and in /sheet), each
 answer's eBay category (looked up when it becomes the answer, in /sheet), the
@@ -19,16 +19,16 @@ TMP = Path(tempfile.mkdtemp(prefix="bear-partid-test-"))
 os.environ.update({"DISCORD_GUILD_ID": "1", "ERROR_CHANNEL_ID": "99", "BEAR_STORAGE": str(TMP), "BEAR_SIM": "ok"})
 for k in ("CARS_CATEGORY_ID", "PART_ID_CHANNEL_ID"):
     os.environ.pop(k, None)
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "pipeline"))
 import jev_client  # noqa: E402
 jev_client.ENV_FILE = TMP / "no.env"
 sys.path.insert(0, str(ROOT / "discordbot"))
 sys.path.insert(0, str(ROOT / "partid"))
 import bot as B  # noqa: E402
-import partid_bot as P  # noqa: E402
-import agent1 as A  # noqa: E402
-import jev as J  # noqa: E402
-import part_id as R  # noqa: E402
+import partid_channel as P  # noqa: E402
+import read_numbers as A  # noqa: E402
+import score_readings as J  # noqa: E402
+import find_part_number as R  # noqa: E402
 import photo_search as S  # noqa: E402
 import ebay_category as E  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -277,7 +277,7 @@ async def main():
                                        "probabilities": {"R1": 0.05, "R2": 0.25, "R3": 0.7}}},
                 "usage": {"cost": 0.00003}}
     J.c.jev = fake_jev
-    R.agent1.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0.0005, "raw": raw}
+    R.read_numbers.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0.0005, "raw": raw}
     out = R.run("x.jpg")
     check("one Jev call", len(calls), 1)
     check("Jev sees every reading", [r["reading"] for r in calls[0][0]["readings"].values()], ["SEC 1", "PRI-2", "PRL-2"])
@@ -307,14 +307,14 @@ async def main():
     # One reading: nothing to score, no Jev call. None: no options.
     calls.clear()
     J.c.jev = fake_jev
-    R.agent1.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": '{"candidates": [{"text": "ONLY-1"}]}'}
+    R.read_numbers.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": '{"candidates": [{"text": "ONLY-1"}]}'}
     check("one reading", [o["text"] for o in R.run("x.jpg")["options"]], ["ONLY-1"])
     check("one reading, no call", calls, [])
-    R.agent1.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": '{"candidates": []}'}
+    R.read_numbers.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": '{"candidates": []}'}
     check("no readings", R.run("x.jpg")["options"], [])
 
     # More than 3 readings: Jev scores them all, the top 3 are shown.
-    R.agent1.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": json.dumps(
+    R.read_numbers.read = lambda path, vehicle: {"model": "m", "seconds": 1, "cost": 0, "raw": json.dumps(
         {"candidates": [{"text": f"NUM-{k}"} for k in range(1, 6)]})}
     J.c.jev = lambda state, questions, tag="": {"answers": {"number": {"type": "choice", "probabilities": {
         "R1": 0.1, "R2": 0.05, "R3": 0.4, "R4": 0.15, "R5": 0.3}}}, "usage": {"cost": 0}}
@@ -324,7 +324,7 @@ async def main():
     check("category: most listings", E.pick(["33546", "50459", "50459", ""]), "50459")
     check("category: tie goes to the first", E.pick(["33546", "50459"]), "33546")
     check("category: no listings", E.pick(["", ""]), "")
-    import common as C
+    import ebay_and_ai as C
     asked = []
     real_exact = C.ebay_exact
     C.ebay_exact = lambda n: asked.append(n) or [{"leafCategoryIds": ["9886"]}, {"categories": [{"categoryId": "33648"}]},

@@ -17,9 +17,10 @@ __pycache__/
 # to keep the repo small. (They aren't secret: they're eBay-style part photos.)
 photos/
 runs/
-bear2/cache/
-bear2/runs/
-bear2/spend.jsonl
+pipeline/cache/
+bear2/          # the pipeline's old folder name: leftovers on older copies
+pipeline/runs/
+pipeline/spend.jsonl
 
-# Made by `python3 discordbot/mockup.py`; make it again whenever you need it
-discordbot/mockup.html
+# Made by `python3 discordbot/preview_posts.py`; make it again whenever you need it
+discordbot/preview_posts.html

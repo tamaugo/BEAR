@@ -12,11 +12,12 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "discordbot"))
-sys.path.insert(0, str(ROOT / "bear2"))
+sys.path.insert(0, str(ROOT / "pipeline"))
+sys.path.append(str(ROOT / "partid"))
 import folders as fo  # noqa: E402
 import heartbeat as hb  # noqa: E402
-import renames as rn  # noqa: E402
-import send as sd  # noqa: E402
+import rename_photos as rn  # noqa: E402
+import bear_send as sd  # noqa: E402
 import shadow as sh  # noqa: E402
 
 BOT, ALICE = NS(id=1, bot=True), NS(id=2, bot=False)
@@ -74,7 +75,7 @@ try:
     fo.part_photos([label, heic])
 except fo.FolderError as e:
     check("D05 says which message", heic.jump_url in e.detail, True)
-check("BEAR and the bot read the same photo types", fo.PHOTO_EXT, __import__("common").PHOTO_EXT)
+check("BEAR and the bot read the same photo types", fo.PHOTO_EXT, __import__("ebay_and_ai").PHOTO_EXT)
 
 # Zips of photos: a zip counts as an upload (its photos are parts), the bot's own /rename zips don't.
 check("zip picked with the photos", [a.filename for _, a in fo.part_photos([label, msg(files=["parts.zip"])])],
@@ -113,10 +114,10 @@ check("no uploads", fo.seconds_since_last_upload([msg(content="x")], NOW), None)
 # Names.
 check("photo names", [fo.photo_name(i, f) for i, f in [(1, "IMG_4821.JPG"), (12, "image0.webp"), (100, "a.jpeg")]],
       ["001.jpg", "012.webp", "100.jpeg"])
-import assemble  # noqa: E402
+import build_lines  # noqa: E402
 check("BEAR names carry no location or NULL codes", [fo.photo_name(i, "IMG_NSF_NULL.jpg") for i in (1, 2)],
       ["001.jpg", "002.jpg"])
-check("BEAR keeps upload order", sorted([fo.photo_name(i, "x.jpg") for i in (10, 2, 1)], key=assemble.image_no),
+check("BEAR keeps upload order", sorted([fo.photo_name(i, "x.jpg") for i in (10, 2, 1)], key=build_lines.image_no),
       ["001.jpg", "002.jpg", "010.jpg"])
 check("xlsx name", fo.xlsx_name("Q184", "FORD FIESTA MK7 2012 HATCHBACK 1.4 DIESEL"), "Q184-ford-fiesta-mk7.xlsx")
 check("folder names", [bool(fo.FOLDER_NAME.match(n)) for n in ["Q184", "box_2-b", "", "-x", "a b", "../x", "x" * 41]],
@@ -150,9 +151,9 @@ check("outage: empty", fo.outage_problem(""), None)
 def bear_retry_checks():
     """bear2: eBay and Jev hiccups are retried; a part that still fails names the real cause."""
     import io, tempfile, urllib.error, json as _json
-    import common as c, run as R, stage2b_rescue as s2b, stage2_numbers as s2
+    import ebay_and_ai as c, run as R, stage2b_rescue_hard_reads as s2b, stage2_check_on_ebay as s2
     import jev_client as jc
-    from agent3_validator import FAILURE_PATTERNS
+    from final_check import FAILURE_PATTERNS
     c.CACHE = Path(tempfile.mkdtemp())
     c.LEDGER = c.CACHE / "spend.jsonl"   # never the real ledger
     slept, calls = [], []
@@ -275,9 +276,9 @@ def bear_retry_checks():
 
 
 bear_retry_checks()
-check("error report lives in look.py only", hasattr(fo, "error_report"), False)
+check("error report lives in discord_posts.py only", hasattr(fo, "error_report"), False)
 check("every code has a meaning and a fix", all(len(v) == 2 and all(v) for v in fo.ERRORS.values()), True)
-# The final check's verdict in bear.log (bear2/assemble.py prints it): exit 2 is BEAR-V01 with the rows.
+# The final check's verdict in bear.log (pipeline/build_lines.py prints it): exit 2 is BEAR-V01 with the rows.
 VLOG = ("Writing results.xlsx ...\nvalidator exit 2 | wrote results.xlsx\nAgent 3 output validation report\n"
         "File-level issues:\n  - line count deficit: 2 output lines vs 3 input lines\n\n"
         "Line (image='008.jpeg'):\n  [repaired] price normalized: '19' -> '19.99'\n"
@@ -584,9 +585,9 @@ check("housekeeping: what is left", sorted(str(p.relative_to(store / "car-1")) f
 check("housekeeping: renames untouched", (store / "renames" / "car-1" / "SKU" / "photos").is_dir(), True)
 check("housekeeping: 0 days keeps everything", up.clear_old_photos(store, 0), (0, 0))
 
-# eBay calls: bear2/common.py adds a byte per call, upkeep reads the count.
-sys.path.insert(0, str(ROOT / "bear2"))
-import common as bc  # noqa: E402
+# eBay calls: pipeline/ebay_and_ai.py adds a byte per call, upkeep reads the count.
+sys.path.insert(0, str(ROOT / "pipeline"))
+import ebay_and_ai as bc  # noqa: E402
 cache_was, bc.CACHE = bc.CACHE, store
 for _ in range(3):
     bc.count_ebay_call()

@@ -3,9 +3,9 @@ per agent. Only the default setup exists on the Discord server: the beta setup (
 Decisions photo gate) and the experimental setup (Claude Haiku 5.5 reader with its own
 prompt file) were removed here with their code, because the server never ran them.
 
-  read        Agent 1 vision model (stage1_read.py)
-  read_prompt None = the built-in PROMPT in stage1_read.py (no other prompt exists now)
-  check       photo double-check (stage2b_rescue.visual_gate): None = gemini-3.5-flash
+  read        Agent 1 vision model (stage1_read_photos.py)
+  read_prompt None = the built-in PROMPT in stage1_read_photos.py (no other prompt exists now)
+  check       photo double-check (stage2b_rescue_hard_reads.visual_gate): None = gemini-3.5-flash
               YES/NO only
 """
 import os

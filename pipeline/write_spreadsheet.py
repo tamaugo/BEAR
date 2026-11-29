@@ -3,7 +3,7 @@
 Converts the pipeline's pipe-delimited text output into a .xlsx workbook.
 
 Usage:
-  python3 make_xlsx.py <input.txt> <output.xlsx>
+  python3 write_spreadsheet.py <input.txt> <output.xlsx>
 
 --- Why this script exists ---
 
@@ -536,7 +536,7 @@ def main() -> None:
     if len(sys.argv) != 3:
         raise SystemExit(
             "Usage:\n"
-            "  python3 make_xlsx.py <input.txt> <output.xlsx>\n\n"
+            "  python3 write_spreadsheet.py <input.txt> <output.xlsx>\n\n"
             "  <input.txt>   pipe-delimited text from Agent 3, one row per line:\n"
             "                  part info | price | ebay category ID | url | image\n"
             "  <output.xlsx> spreadsheet to write (overwritten if it exists)"

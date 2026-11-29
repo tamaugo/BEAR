@@ -3,8 +3,8 @@
 eBay UK's search-by-image (car parts only) and the 3 look-alike listings come back, used ones first,
 then in eBay's own order. They are suggestions to check by eye, never a BEAR price.
 
-The eBay call is bear2/image_hints.py's search_by_image, used as it is (shared plumbing like
-bear2/common.py; nothing in bear2/ changes for #part-id). Free: eBay's API only, no model.
+The eBay call is pipeline/possible_matches.py's search_by_image, used as it is (shared plumbing like
+pipeline/ebay_and_ai.py; nothing in pipeline/ changes for #part-id). Free: eBay's API only, no model.
 
 Prints one JSON object on stdout: {"seconds", "matches": [{"title", "price", "category", "url", "image"}]}
 (up to 3; category = the eBay category ID the listing is filed under, as in the main sheet).
@@ -17,7 +17,7 @@ import collections, json, os, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "bear2"))
+sys.path.insert(0, str(ROOT / "pipeline"))
 
 HOW_MANY = 3
 SIM = [{"title": f"(dev mode) made-up look-alike listing {k}", "price": round(10.0 * k + 4.99, 2),
@@ -28,8 +28,8 @@ def search(path):
     """Up to 3 look-alike eBay UK listings for the photo: [{"title", "price", "category", "url", "image"}]."""
     if os.environ.get("BEAR_SIM"):
         return [dict(m) for m in SIM]
-    import common as c
-    import image_hints as h
+    import ebay_and_ai as c
+    import possible_matches as h
     items = h.rank(h.search_by_image(Path(path)), collections.Counter())[:HOW_MANY]   # no car: used first
     out = []
     for it in items:

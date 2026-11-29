@@ -22,9 +22,9 @@ ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-wrong-lines-"))
 os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real ledger
 os.environ.pop("BEAR_NO_NUMBER", None)                       # stage 4 on, as on the server
-sys.path.insert(0, str(ROOT / "bear2"))
-sys.path.insert(0, str(ROOT / "tools"))
-import common as c  # noqa: E402
+sys.path.insert(0, str(ROOT / "pipeline"))
+sys.path.insert(0, str(ROOT / "pipeline"))
+import ebay_and_ai as c  # noqa: E402
 import run as R  # noqa: E402
 
 DATA = json.loads((ROOT / "tests/data/wrong_lines.json").read_text())["cases"]
@@ -94,17 +94,17 @@ class Replay:
 
 def replay(case, trusting=False):
     rp = Replay(case, trusting)
-    saved = (R.s2.ebay_for, R.image_hints.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
-             R.s4.image_hints.search_by_image)
-    R.s2.ebay_for, R.image_hints.corroborate, R.s2b.visual_gate, c.jev = rp.ebay_for, rp.corroborate, rp.visual_gate, rp.jev
+    saved = (R.s2.ebay_for, R.possible_matches.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
+             R.s4.possible_matches.search_by_image)
+    R.s2.ebay_for, R.possible_matches.corroborate, R.s2b.visual_gate, c.jev = rp.ebay_for, rp.corroborate, rp.visual_gate, rp.jev
     c.ebay_search_raw = lambda *a, **k: []              # stage 4's searches were never saved
-    R.s4.image_hints.search_by_image = lambda *a, **k: []
+    R.s4.possible_matches.search_by_image = lambda *a, **k: []
     try:
         photo = TMP / case["photo"]
         return R.process(case["photo"], case["s1"], case["vehicle"], case["vehicle"].split()[0], photo)
     finally:
-        (R.s2.ebay_for, R.image_hints.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
-         R.s4.image_hints.search_by_image) = saved
+        (R.s2.ebay_for, R.possible_matches.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
+         R.s4.possible_matches.search_by_image) = saved
 
 
 def same_part_line(line):

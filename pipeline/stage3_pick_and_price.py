@@ -11,7 +11,7 @@ price is closest to consensus (price and URL always from the same listing).
 import statistics, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import common as c
+import ebay_and_ai as c
 import jev_client as j
 
 USED_WORDS = ("used", "refurb", "remanufactured", "pre-owned", "for parts", "open box")

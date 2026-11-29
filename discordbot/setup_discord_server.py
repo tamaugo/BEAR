@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lay out the Discord server for BEAR in one go (docs/FRONTEND.md §2). Safe to run again:
+"""Lay out the Discord server for BEAR in one go (docs/discord-posts.md §2). Safe to run again:
 it finds what's already there and only adds what's missing, then updates the pinned guide.
 
     🐻 BEAR     #how-to-bear (guide, pinned; read-only)   #bear-errors (the error channel; read-only)
@@ -9,26 +9,26 @@ it finds what's already there and only adds what's missing, then updates the pin
     🗄️ Done     finished cars, dragged here by hand         (read-only, commands refused)
 
 Needs DISCORD_TOKEN and DISCORD_GUILD_ID in .env, and the bot invited with Manage Channels and
-Manage Roles (the setup invite link in docs/SETUP.md). Prints the IDs the bot needs;
+Manage Roles (the setup invite link in docs/server-setup.md). Prints the IDs the bot needs;
 with --write-env it also puts them in .env (ERROR_CHANNEL_ID, CARS_CATEGORY_ID, UPDATE_CHANNEL_ID,
 PART_ID_CHANNEL_ID).
 
-usage: .venv/bin/python discordbot/setup_server.py [--write-env]
+usage: .venv/bin/python discordbot/setup_discord_server.py [--write-env]
 """
 import asyncio, os, re, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "tools"))
+sys.path.insert(0, str(HERE.parent / "pipeline"))
 sys.path.insert(0, str(HERE))
 import jev_client  # noqa: E402
 import discord  # noqa: E402
-import look  # noqa: E402
+import discord_posts  # noqa: E402
 
 ENV = jev_client.ENV_FILE
 BEAR_CAT, CARS_CAT, DONE_CAT = "🐻 BEAR", "🚗 Cars", "🗄️ Done"
 GUIDE_CH, ERRORS_CH, UPDATES_CH, PART_ID_CH = "how-to-bear", "bear-errors", "update-log", "part-id"
-GUIDE_TITLE = look.guide()["embeds"][0]["title"]
+GUIDE_TITLE = discord_posts.guide()["embeds"][0]["title"]
 O = discord.PermissionOverwrite
 
 
@@ -75,7 +75,7 @@ async def text_channel(guild, cat, name, topic, overwrites, wanted_id=None):
 async def pin_guide(ch, me, errors_id):
     """Post the guide, or update the one already there (pinned or among the last 50 messages), and pin it.
     Pinning needs Discord's separate Pin Messages permission; without it the guide is still posted."""
-    post = look.kwargs(look.guide(errors_id))
+    post = discord_posts.kwargs(discord_posts.guide(errors_id))
     mine = lambda m: m.author.id == me.id and m.embeds and m.embeds[0].title == GUIDE_TITLE
     found = None
     try:
@@ -105,7 +105,7 @@ async def lay_out(client, guild_id, write):
     missing = [n for n in ("manage_channels", "manage_roles", "manage_messages", "embed_links") if not getattr(perms, n)]
     if missing:
         sys.exit(f"The bot is missing {', '.join(missing)} in {guild.name}. Invite it again with the setup "
-                 "link in docs/SETUP.md, then run this again.")
+                 "link in docs/server-setup.md, then run this again.")
     print(f"Laying out {guild.name} ...")
     bot_can = O(view_channel=True, send_messages=True, embed_links=True, attach_files=True, add_reactions=True,
                 read_message_history=True, manage_messages=True)
@@ -127,7 +127,7 @@ async def lay_out(client, guild_id, write):
     await pin_guide(guide, me, errors.id)
 
     ids = {"DISCORD_GUILD_ID": guild.id, "ERROR_CHANNEL_ID": errors.id, "CARS_CATEGORY_ID": cars.id,
-           "UPDATE_CHANNEL_ID": updates.id, "PART_ID_CHANNEL_ID": part_id.id}
+           "UPDATE_CHANNEL_ID": updates.id, "PART_ID_CHANNEL_ID": find_part_number.id}
     print("\nThe bot's settings:")
     for k, v in ids.items():
         print(f"  {k}={v}")
@@ -142,7 +142,7 @@ async def lay_out(client, guild_id, write):
 def main():
     token, guild_id = setting("DISCORD_TOKEN"), setting("DISCORD_GUILD_ID")
     if not token or not guild_id or not guild_id.isdigit():
-        sys.exit("DISCORD_TOKEN and DISCORD_GUILD_ID must be in .env first (docs/SETUP.md)")
+        sys.exit("DISCORD_TOKEN and DISCORD_GUILD_ID must be in .env first (docs/server-setup.md)")
     client = discord.Client(intents=discord.Intents.default())
     result = {}
 

@@ -1,5 +1,5 @@
 """Discord BEAR: looking after itself. Kept free of discord.py so it can be tested offline
-(tests/test_discord_offline.py); bot.py does the Discord side and look.py the wording.
+(tests/test_discord_offline.py); bot.py does the Discord side and discord_posts.py the wording.
 
   The usage log     <storage>/usage/usage.jsonl, kept for good: one line per /run (when, channel,
                     folder, parts, priced, cost in US dollars, how it ended) and one per update.
@@ -9,7 +9,7 @@
                     BEAR_KEEP_DAYS days (4). They stay in Discord, and /run downloads them again.
                     The spreadsheet, the logs, the reads and photos.tsv are kept.
   Disk              how much room is left where the runs are kept.
-  eBay calls        today's count (bear2/common.py counts them), against eBay's daily allowance.
+  eBay calls        today's count (pipeline/ebay_and_ai.py counts them), against eBay's daily allowance.
   Health            do the OpenRouter and eBay keys still work, and how much credit is left.
 
 Nothing here prints, logs or returns a key.
@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "pipeline"))
 import jev_client  # noqa: E402  (the .env reader BEAR itself uses)
 
 try:
@@ -200,7 +200,7 @@ def disk(storage):
 # --- eBay calls ----------------------------------------------------------------------------------
 
 def ebay_calls(cache, day=None):
-    """How many eBay API calls BEAR made today (UTC): bear2/common.py adds a byte per call."""
+    """How many eBay API calls BEAR made today (UTC): pipeline/ebay_and_ai.py adds a byte per call."""
     day = day or time.strftime("%Y-%m-%d", time.gmtime())
     try:
         return (Path(cache) / f"calls-ebay-{day}.count").stat().st_size
@@ -258,9 +258,9 @@ def openrouter(get=_get_json, key=None):
 
 def ebay():
     """{"ok", "text"}: can BEAR still sign in to eBay with its keys (one call to eBay)."""
-    sys.path.insert(0, str(REPO / "bear2"))
+    sys.path.insert(0, str(REPO / "pipeline"))
     try:
-        import common as c
+        import ebay_and_ai as c
         c._tok["v"] = None   # a real sign-in, not a token from earlier
         c.ebay_token()
     except Exception as e:   # common's messages name the failure (HTTP 401 ...) and never a key

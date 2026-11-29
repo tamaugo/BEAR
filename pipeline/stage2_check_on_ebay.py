@@ -8,7 +8,7 @@ more than one reading survives.
 import re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import common as c
+import ebay_and_ai as c
 
 JUNK = re.compile(r"^(\d{1,4}|[A-Z]{1,4})$")
 

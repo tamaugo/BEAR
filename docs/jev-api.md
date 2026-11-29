@@ -1,23 +1,20 @@
-# tools/
-
-## Jev (OpenRouter Decisions API) smoke test
+# Jev (OpenRouter Decisions API)
 
 `jev_client.py` is a stdlib-only client for OpenRouter's Decisions API
-(`POST https://openrouter.ai/api/alpha/decisions`), which the pipeline will use to
-route part-number/listing/name-cleaning decisions through the `typesafe/jev-1.13`
-model instead of free-text prompting. `jev_client.py` itself only knows how to
-send a request and parse the response.
+(`POST https://openrouter.ai/api/alpha/decisions`). BEAR uses it (model `typesafe/jev-1.13`) for its
+judgement calls: which part number, which listings to keep, the part-type check.
+`jev_client.py` itself only sends a request and reads the answer.
 
 ### Setup
 
-Copy `.env.example` to `.env` in the repo root and fill in `OPENROUTER_API_KEY`
+Put the keys in `.env` in the repo root (template: `discordbot/deploy/env.example`) and fill in `OPENROUTER_API_KEY`
 (never commit `.env` -- it's gitignored). The client checks the real shell
 environment first, then falls back to `.env`.
 
 ### Running the smoke test
 
 ```
-python3 tools/jev_client.py --state '{"ticket":"test"}'
+python3 pipeline/jev_client.py --state '{"ticket":"test"}'
 ```
 
 `--state` takes a JSON string (object, array, or plain string) -- whatever content
@@ -60,22 +57,3 @@ dollar cost of that one request, as billed by OpenRouter.
 - **429 / 5xx** -- retried up to 3 times with exponential backoff (1s, 2s, 4s)
   before raising.
 
-## Agent 3 output validator
-
-`agent3_validator.py` validates Agent 3's 5-field pipe-delimited output file
-against every contract in its prompt, repairs what is deterministically
-repairable, and marks the rest:
-
-```
-python3 tools/agent3_validator.py <agent3_results.txt> <agent2_results_file> [backup_path]
-```
-
-- **Repairs (exit 0):** row re-sort by image number; row-shift remap when the
-  part number uniquely identifies the right filename; price format
-  normalisation (strip currency, pad to 2dp); price floor to 19.99; round-up
-  to .99; failure-row field cleanup.
-- **Marks (exit 2):** count mismatch, unknown failure string, invented or
-  altered part number, unparseable price, ambiguous remaps — investigate
-  before sending to a customer.
-- Original file is atomically replaced only when a repair happened; give a
-  third argument to keep a backup. Self-tests: `python3 tests/test_agent3_validator.py`.

@@ -20,9 +20,9 @@ import json, os, re, subprocess, sys, urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "pipeline"))
 import jev_client  # noqa: E402  (the .env reader BEAR itself uses; stdlib only, so no venv needed)
-import look  # noqa: E402  (no discord.py needed for the post itself)
+import discord_posts  # noqa: E402  (no discord.py needed for the post itself)
 
 UPDATE_CH = "update-log"
 MAX_CHANGES = 15   # newest first; older ones become "... and N older changes"
@@ -155,7 +155,7 @@ def update_log(state):
     channel = update_channel()
     if not channel:
         return False
-    post = look.update_log(found[:MAX_CHANGES], version(), max(0, len(found) - MAX_CHANGES))
+    post = discord_posts.update_log(found[:MAX_CHANGES], version(), max(0, len(found) - MAX_CHANGES))
     ok = _discord(f"/channels/{channel}/messages", {**post, "allowed_mentions": {"parse": []}})
     if ok:
         try:

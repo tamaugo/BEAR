@@ -12,8 +12,8 @@ matched a gold watch before the category filter).
 import itertools, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import common as c
-import stage2_numbers as s2
+import ebay_and_ai as c
+import stage2_check_on_ebay as s2
 
 STRONG = 3
 MAX_VARIANTS = 60
