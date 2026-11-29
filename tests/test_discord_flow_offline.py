@@ -2,8 +2,8 @@
 """Offline end-to-end checks of the Discord bot (no Discord, no network, no credits). Needs
 discord.py (the server's .venv has it).
 
-Plays /run through the real bot code against a fake car channel, with BEAR's dev mode
-(bear2/simulate.py) as the run: the spreadsheet posted for a good folder, every BEAR-D error a
+Plays /run through the real bot code against a fake car channel, with BEAR's test mode
+(run_steps/fake_run.py) as the run: the spreadsheet posted for a good folder, every BEAR-D error a
 person can cause, the name model failures (N01-N03) and a crash (R01) landing in the error
 channel, and three folders at once with two slots (one waits in the queue). Then the renaming
 (/run's offer is off unless BEAR_RENAME_OFFER is on): the SKU typed in that offer, the zip of
@@ -23,14 +23,15 @@ TMP = Path(tempfile.mkdtemp(prefix="bear-discord-test-"))
 os.environ.update({"DISCORD_GUILD_ID": "1", "ERROR_CHANNEL_ID": "99", "BEAR_STORAGE": str(TMP),
                    "BEAR_UPLOAD_WAIT": "1", "BEAR_MAX_RUNS": "2", "BEAR_SIM_PAUSE": "0.02"})
 os.environ.pop("CARS_CATEGORY_ID", None)
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "run_steps"))
 import jev_client  # noqa: E402
 jev_client.ENV_FILE = TMP / "no.env"   # the server's .env (PASTE_HERE lines, real IDs) must not change the test
 sys.path.insert(0, str(ROOT / "discordbot"))
+sys.path.append(str(ROOT / "partid"))
 import bot as B  # noqa: E402
 import folders as fo  # noqa: E402
-import look  # noqa: E402
-import renames as rn  # noqa: E402
+import discord_posts  # noqa: E402
+import rename_photos as rn  # noqa: E402
 from PIL import Image  # noqa: E402
 
 ME, PERSON = NS(id=7, bot=True), NS(id=8, bot=False)
@@ -181,11 +182,11 @@ def last_error():
 
 def card(ch):
     """The latest run card (the rename card and zips carry the 🏷️ tag)."""
-    return [s for s in ch.sent if look.TAG not in s[0]][-1]
+    return [s for s in ch.sent if discord_posts.TAG not in s[0]][-1]
 
 
 def rename_card(ch):
-    return [s for s in ch.sent if look.TAG in s[0] and not s[0].lstrip().startswith(look.TAG + " **")][-1]
+    return [s for s in ch.sent if discord_posts.TAG in s[0] and not s[0].lstrip().startswith(discord_posts.TAG + " **")][-1]
 
 
 async def type_sku(ch, sku, late=False):
@@ -400,7 +401,7 @@ async def main():
     ]
     for what, ch, code in cases:
         await run(ch)
-        check(what, f"`{code}`" in last_error() and look.TITLES[code] in card(ch)[0], True)
+        check(what, f"`{code}`" in last_error() and discord_posts.TITLES[code] in card(ch)[0], True)
 
     # Name model failures and a crash, from the simulated run's log.
     for i, (sim, code) in enumerate([("rate-limit", "BEAR-N01"), ("no-response", "BEAR-N02"),
@@ -504,13 +505,13 @@ async def main():
     check("list maps names back", (job / "renamed.tsv").read_text().splitlines()[0].split("\t")[:2], ["MYSKU-1.jpg", "IMG_1.jpg"])
     check("BEAR's photos untouched", sorted(p.name for p in (next((TMP / "car-80-80").iterdir()) / "photos").iterdir()),
           ["001.jpg", "002.jpg", "003.jpg", "004.webp", "005.png", "006.jpg"])
-    logged = (TMP / "renames" / "renames.log").read_text()
+    logged = (TMP / "renames" / "rename_photos.log").read_text()
     check("rename logged", "\tQ184\tMYSKU\tposted\t6\t1\t" in logged, True)
 
     # The rename doesn't need BEAR: a HEIC BEAR can't read still gets the zip (after the error card).
     ch = folder(81, parts=2, extra=[dict(files=["IMG_5.HEIC"])])
     await run_with_sku(ch, "NOBEAR")
-    check("BEAR fails D05", look.TITLES["BEAR-D05"] in card(ch)[0], True)
+    check("BEAR fails D05", discord_posts.TITLES["BEAR-D05"] in card(ch)[0], True)
     check("zip without BEAR", ch.zips.get("NOBEAR-1.zip"), ["NOBEAR-1.jpg", "NOBEAR-2.jpg", "NOBEAR-3.heic"])
 
     # A bad SKU is refused (the button stays); a SKU after the minute is too late.
@@ -544,7 +545,7 @@ async def main():
     check("/rename bad SKU", any("letters, numbers" in r for r in i.replies), True)
     ch = Channel(85)
     await B.rename.callback(Inter(ch), "NOPE")
-    check("/rename no folder", look.TITLES["BEAR-D02"] in ch.sent[-1][0], True)
+    check("/rename no folder", discord_posts.TITLES["BEAR-D02"] in ch.sent[-1][0], True)
 
     # /quit: stops BEAR while it runs, and the rename waiting for it; nothing more is posted.
     os.environ["BEAR_SIM_PAUSE"] = "1"
@@ -692,7 +693,7 @@ async def main():
     check("usage log: no photos is not a run", len(B.up.read_lines(B.up.usage_dir(TMP) / "usage.jsonl")), before + sum(
         1 for r in B.up.read_lines(B.up.usage_dir(TMP) / "usage.jsonl") if r["kind"] != "run"))
 
-    # /health and /summary (dev mode: no keys checked, no network), posted in the channel for everyone to see.
+    # /health and /summary (test mode: no keys checked, no network), posted in the channel for everyone to see.
     class Deferred(Inter):
         def __init__(self, ch):
             super().__init__(ch)
@@ -796,7 +797,7 @@ async def main():
     check("restart: started message still posted", len(ERRORS.sent), errors_before + 1)
     check("restart: other channels untouched", gone_msg.sent, [])
 
-    # Shadow test: off unless BEAR_SHADOW=1, never in dev mode; switched on here with the Decisions
+    # Shadow test: off unless BEAR_SHADOW=1, never in test mode; switched on here with the Decisions
     # models faked (no network).
     shadow_log = TMP / "shadow" / "shadow.jsonl"
     check("no shadow test in dev mode", shadow_log.exists(), False)

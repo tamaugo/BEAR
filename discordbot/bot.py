@@ -6,20 +6,20 @@ BEAR_MAX_RUNS folders (default 2) run at once; more wait in a queue. Errors go t
 channel with a code and a fix (folders.ERRORS). /status lists what is running. Every 10 minutes
 the bot checks in with an outside monitor that says in the error channel when BEAR is down, and after
 an update it lists what changed in #update-log (heartbeat.py).
-Renaming (renames.py) is separate from BEAR: /rename renames every photo in the folder to
+Renaming (rename_photos.py) is separate from BEAR: /rename renames every photo in the folder to
 SKU-1, SKU-2 ... and posts them as zips. /run's offer to do the same is dormant (BEAR_RENAME_OFFER).
 /quit stops everything /run or /rename is doing in the channel.
 The shadow test (shadow.py) is switched off since 2026-11-13; its code and data are kept. With
 BEAR_SHADOW=1, after each /run it quietly asks Decisions models to read the location on every photo
 in the folder and logs the answers; nothing is posted until there is enough data to look at.
-#part-id (partid_bot.py) is apart from all of this: a photo posted there is read by Agent 1, Jev scores
+#part-id (partid_channel.py) is apart from all of this: a photo posted there is read by the photo reader, Jev scores
 the readings, and the top 3 come back to pick from, or type your own, plus the location. /sheet there
 posts every part number since the last /sheet as a spreadsheet.
 Anywhere that is not a car channel, any message from a person gets a brick wall picture back, deleted 4 seconds later.
-How every post looks and reads is in look.py (discordbot/FRONTEND.md): each /run is one card,
+How every post looks and reads is in discord_posts.py (docs/discord-posts.md): each /run is one card,
 edited as it goes, that ends green with the spreadsheet or red with what to do.
 
-Settings come from the environment, then .env at the repo root (discordbot/SETUP.md):
+Settings come from the environment, then .env at the repo root (docs/server-setup.md):
   DISCORD_TOKEN, DISCORD_GUILD_ID, ERROR_CHANNEL_ID   required
   CARS_CATEGORY_ID     car channels live in this category
   BEAR_MAX_RUNS        folders running at once (2)
@@ -30,8 +30,8 @@ Settings come from the environment, then .env at the repo root (discordbot/SETUP
   BEAR_RENAME_WAIT     seconds that offer gives people to type a SKU (60); read at each /run, no restart
   BEAR_RENAME_DOWNLOADS  photos downloaded at once by /run and /rename, across all channels (6)
   BEAR_ZIP_MB          biggest zip posted, in MiB (10: Discord's limit without server boosts)
-  BEAR_SIM             dev mode: run bear2/simulate.py with this scenario, no credits spent
-  BEAR_SHADOW          1 turns the shadow test back on (off since 2026-11-13, never in dev mode); read at each /run
+  BEAR_SIM             test mode: run run_steps/fake_run.py with this scenario, no credits spent
+  BEAR_SHADOW          1 turns the shadow test back on (off since 2026-11-13, never in test mode); read at each /run
   BEAR_SHADOW_PING_PARTS  the error channel is told to look at the shadow data every this many part photos (300)
   BEAR_SHADOW_PING_USER   a Discord user ID to @mention in that note (blank: no mention)
   BEAR_HEARTBEAT_URL   the healthchecks.io ping URL checked in with every 10 minutes (blank: off)
@@ -40,7 +40,7 @@ Settings come from the environment, then .env at the repo root (discordbot/SETUP
   BEAR_KEEP_DAYS       days a run's photos stay on the server (4; 0 = for good). They stay in Discord
   BEAR_EBAY_DAILY_LIMIT  eBay's daily call allowance (5000); the error channel hears at 80% of it
   BEAR_NO_NUMBER       off stops pricing parts with no part number by what they are (on); read at each /run
-  BEAR_NO_NUMBER_NAMER a vision model that names those parts (blank: stage 1's description, no extra cost)
+  BEAR_NO_NUMBER_NAMER a vision model that names those parts (blank: the photo read's description, no extra cost)
 Looking after itself (upkeep.py): every /run is added to the usage log; once a day old photos are
 cleared and the keys, credit and disk are checked (the error channel hears only about problems);
 each Monday the error channel gets the week's summary. /health and /summary show both at any time,
@@ -56,26 +56,27 @@ from pathlib import Path, PurePath
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "run_steps"))
+sys.path.append(str(REPO / "partid"))   # #part-id lives in its own folder (partid_channel.py)
 import jev_client  # noqa: E402  (the .env reader BEAR itself uses)
 import discord  # noqa: E402
 from discord import app_commands  # noqa: E402
 import folders as fo  # noqa: E402
 import heartbeat as hb  # noqa: E402
-import look  # noqa: E402
-import partid_bot  # noqa: E402
-import renames as rn  # noqa: E402
+import discord_posts  # noqa: E402
+import partid_channel  # noqa: E402
+import rename_photos as rn  # noqa: E402
 import shadow as sh  # noqa: E402
 import upkeep as up  # noqa: E402
 
 log = logging.getLogger("bear-bot")
-RUN_PY = REPO / "bear2" / "run.py"
-SIM_PY = REPO / "bear2" / "simulate.py"
+RUN_PY = REPO / "run_steps" / "run.py"
+SIM_PY = REPO / "run_steps" / "fake_run.py"
 HISTORY_LIMIT = 5000      # messages read back looking for the folder marker
 NAME_RETRY_WAITS = (60, 180)   # a name-model failure: retry only the names after these many seconds
 MAX_UPLOAD_WAIT = 600     # /run gives up waiting for uploads to stop after this many seconds
 CHORES_EVERY = 600        # seconds between looks at the daily and weekly jobs (chores)
-EBAY_CACHE = REPO / "bear2" / "cache"   # where bear2/common.py counts today's eBay calls
+EBAY_CACHE = REPO / "run_steps" / "cache"   # where run_steps/ebay_and_ai.py counts today's eBay calls
 UPDATE_STALE = 45 * 60    # an /update note older than this was never picked up (an update takes 30 minutes at most)
 BRICK_WALL = Path(__file__).resolve().parent / "assets" / "brick-wall.jpg"
 BRICK_WALL_SECONDS = 4    # the brick wall picture deletes itself after this long
@@ -104,7 +105,7 @@ def number(name, default=None):
     v = setting(name)
     if v is None:
         if default is None:
-            config_error(f"{name} is not filled in, in /opt/bear/.env (see discordbot/SETUP.md)")
+            config_error(f"{name} is not filled in, in /opt/bear/.env (see docs/server-setup.md)")
         return default
     if not v.isdigit():
         config_error(f"{name} in .env must be a number only (no spaces or comments after it), not {v!r}")
@@ -166,7 +167,7 @@ def version():
 
 
 class Card:
-    """The one live message for a /run (look.run_card), edited at each step. A normal channel
+    """The one live message for a /run (discord_posts.run_card), edited at each step. A normal channel
     message, not the reply to /run: replies stop being editable after 15 minutes."""
 
     def __init__(self, ch, on_post=None):
@@ -181,11 +182,11 @@ class Card:
         try:
             if self.msg is not None:
                 extra = {"attachments": [file()]} if file else {}
-                return await self.msg.edit(**look.kwargs(post), **extra, **buttons)
+                return await self.msg.edit(**discord_posts.kwargs(post), **extra, **buttons)
         except discord.DiscordException:
             log.warning("can't edit the card in %s, posting a new one", self.ch, exc_info=True)
         extra = {"file": file()} if file else {}
-        self.msg = await self.ch.send(**look.kwargs(post), **extra, **({"view": view} if view else {}))
+        self.msg = await self.ch.send(**discord_posts.kwargs(post), **extra, **({"view": view} if view else {}))
         if self.on_post:
             self.on_post()
 
@@ -208,8 +209,8 @@ class Bot(discord.Client):
         self.started = False
 
     async def setup_hook(self):
-        partid_bot.setup(STORAGE, run_env)   # run_env: the eBay keys and BEAR_SIM for #part-id's photo search
-        self.add_view(partid_bot.Buttons())   # #part-id cards' buttons, also on cards from before a restart
+        partid_channel.setup(STORAGE, run_env)   # run_env: the eBay keys and BEAR_SIM for #part-id's photo search
+        self.add_view(partid_channel.Buttons())   # #part-id cards' buttons, also on cards from before a restart
         guild = discord.Object(GUILD_ID)
         self.tree.copy_global_to(guild=guild)
         await self.tree.sync(guild=guild)   # this server only, so commands appear at once
@@ -220,7 +221,7 @@ class Bot(discord.Client):
             return
         self.started = True
         self.heartbeat = asyncio.create_task(heartbeat())
-        await self.to_errors(look.bot_started(setting("BEAR_SIM"), version()))
+        await self.to_errors(discord_posts.bot_started(setting("BEAR_SIM"), version()))
         # First start on new code: say what changed in #update-log (nothing when the code is the same)
         try:
             await asyncio.to_thread(hb.update_log, STORAGE / "update-log.last")
@@ -237,13 +238,13 @@ class Bot(discord.Client):
         extra = {"allowed_mentions": discord.AllowedMentions(users=True)} if mention else {}
         try:
             try:
-                return await (await self.error_channel()).send(**look.kwargs(post), files=files or [], **extra)
+                return await (await self.error_channel()).send(**discord_posts.kwargs(post), files=files or [], **extra)
             except (discord.DiscordException, OSError, ValueError):
                 if not files:
                     raise
                 # The report matters more than its log (too big for Discord, or unreadable): send it alone.
                 log.warning("can't attach the log to the error report, posting it without", exc_info=True)
-            await (await self.error_channel()).send(**look.kwargs(post), **extra)
+            await (await self.error_channel()).send(**discord_posts.kwargs(post), **extra)
         except (discord.DiscordException, OSError, ValueError):
             log.exception("can't post to the error channel %s", ERROR_CHANNEL_ID)
 
@@ -254,10 +255,10 @@ class Bot(discord.Client):
         log.warning("%s %s %s: %s", ch, label, code, detail[:300])
         files = [discord.File(logfile, filename=f"{label}-log.txt")] if logfile and Path(logfile).exists() else []
         meaning, fix = fo.ERRORS[code]
-        await self.to_errors(look.error_report(label, code, meaning, fix, ch.id, car_of(ch) or None,
+        await self.to_errors(discord_posts.error_report(label, code, meaning, fix, ch.id, car_of(ch) or None,
                                                detail, jump_url, dev()), files)
         links = LINK.findall(detail) if code in ("BEAR-D05", "BEAR-D06", "BEAR-D07") else []
-        post = look.problem_card(folder, code, ERROR_CHANNEL_ID, links, dev(), partial)
+        post = discord_posts.problem_card(folder, code, ERROR_CHANNEL_ID, links, dev(), partial)
         try:
             await (card or Card(ch)).show(post)
         except discord.DiscordException:
@@ -266,13 +267,13 @@ class Bot(discord.Client):
     async def on_message(self, msg):
         """Only #part-id photos are handled here. Text in car channels is left alone: notes
         people type are never read, so they can't change a folder or the sheet. Photos in
-        #part-id go to its own Agent 1 (partid_bot.py). A message anywhere else (not a car
+        #part-id go to its own photo reader (partid_channel.py). A message anywhere else (not a car
         channel) gets the brick wall picture, which deletes itself a few seconds later."""
         if wants_brick_wall(msg):
             await brick_wall(msg)
         if (msg.attachments and not msg.author.bot and msg.guild
-                and partid_bot.is_partid(msg.channel, PART_ID_CHANNEL_ID)):
-            return await partid_bot.handle(msg, run_env())
+                and partid_channel.is_partid(msg.channel, PART_ID_CHANNEL_ID)):
+            return await partid_channel.handle(msg, run_env())
 
 
 bot = Bot()
@@ -306,9 +307,9 @@ def car_of(ch):
 
 def car_channel_problem(ch):
     if not isinstance(ch, discord.TextChannel):
-        return look.reply("not_car_channel")
+        return discord_posts.reply("not_car_channel")
     if CARS_CATEGORY_ID is not None and ch.category_id != CARS_CATEGORY_ID:
-        return look.reply("not_car_channel")
+        return discord_posts.reply("not_car_channel")
     return None
 
 
@@ -320,24 +321,24 @@ def never_run(msgs):
     return has_photos and not has_card
 
 
-@bot.tree.command(name="newfolder", description=look.COMMANDS["newfolder"]["description"])
-@app_commands.describe(**look.COMMANDS["newfolder"]["options"])
+@bot.tree.command(name="newfolder", description=discord_posts.COMMANDS["newfolder"]["description"])
+@app_commands.describe(**discord_posts.COMMANDS["newfolder"]["options"])
 async def newfolder(inter: discord.Interaction, name: str):
     ch = inter.channel
     problem = car_channel_problem(ch)
     if problem:
         return await inter.response.send_message(problem, ephemeral=True)
     if not fo.FOLDER_NAME.fullmatch(name):
-        return await inter.response.send_message(look.reply("bad_name"), ephemeral=True)
+        return await inter.response.send_message(discord_posts.reply("bad_name"), ephemeral=True)
     car = car_of(ch)
     if not car:
-        await inter.response.send_message(look.reply("no_topic", name=name), ephemeral=True)
+        await inter.response.send_message(discord_posts.reply("no_topic", name=name), ephemeral=True)
         return await bot.fail(ch, name, "BEAR-D01")
     # This reply is the marker /run looks for (its first line must stay fo.marker(name)).
-    post = look.folder_card(name, car, dev())
+    post = discord_posts.folder_card(name, car, dev())
     if post["content"] != fo.marker(name):
         post = {**post, "content": fo.marker(name)}
-    await inter.response.send_message(**look.kwargs(post))
+    await inter.response.send_message(**discord_posts.kwargs(post))
     # Then look at the folder before this one: skip back past the new marker to the previous one.
     previous, msgs = None, []
     try:
@@ -349,10 +350,10 @@ async def newfolder(inter: discord.Interaction, name: str):
         pass
     notes = []
     if previous and never_run(msgs):
-        notes.append(look.open_folder_warning(previous))
+        notes.append(discord_posts.open_folder_warning(previous))
     first = car.split()[0]
     if first.isdigit():
-        notes.append(look.reply("topic_order", first=first))
+        notes.append(discord_posts.reply("topic_order", first=first))
     if notes:
         try:
             await inter.followup.send("\n\n".join(notes), ephemeral=True)
@@ -360,7 +361,7 @@ async def newfolder(inter: discord.Interaction, name: str):
             pass
 
 
-@bot.tree.command(name="run", description=look.COMMANDS["run"]["description"])
+@bot.tree.command(name="run", description=discord_posts.COMMANDS["run"]["description"])
 async def run(inter: discord.Interaction):
     ch = inter.channel
     problem = car_channel_problem(ch)
@@ -368,7 +369,7 @@ async def run(inter: discord.Interaction):
         return await inter.response.send_message(problem, ephemeral=True)
     if ch.id in ACTIVE:
         a = ACTIVE[ch.id]
-        return await inter.response.send_message(look.reply("busy", folder=a["folder"] or "(checking)", state=a["state"]),
+        return await inter.response.send_message(discord_posts.reply("busy", folder=a["folder"] or "(checking)", state=a["state"]),
                                                   ephemeral=True)
     # Claimed before the first await, so a second /run straight after this one is refused.
     a = ACTIVE[ch.id] = {"folder": None, "state": "being checked", "parts": 0, "since": time.time(),
@@ -376,7 +377,7 @@ async def run(inter: discord.Interaction):
     card = Card(ch, on_post=lambda: remember_run(ch, card, a))
     stopping = False
     try:
-        await inter.response.send_message(look.reply("on_it"), ephemeral=True)
+        await inter.response.send_message(discord_posts.reply("on_it"), ephemeral=True)
         if not a.get("quit"):
             a["task"] = asyncio.create_task(whole_run(ch, card, a))   # /quit cancels this
             await a["task"]
@@ -390,7 +391,7 @@ async def run(inter: discord.Interaction):
             forget_run(ch)
     if a.get("quit") and not a.get("bear_finished"):   # a finished spreadsheet card stays as it is
         try:
-            await card.show(look.stopped_card(a["folder"], dev()))
+            await card.show(discord_posts.stopped_card(a["folder"], dev()))
         except discord.DiscordException:
             log.exception("can't post in %s", ch)
     log.info("run %s in %s (%s)", "stopped" if a.get("quit") else "finished", ch, a["folder"])
@@ -401,7 +402,7 @@ async def whole_run(ch, card, a):
     the offer to rename every photo in the folder, whose zip is posted after the spreadsheet. The
     two don't depend on each other: either can fail on its own. Cancelling this task (/quit) stops both."""
     car = car_of(ch)
-    await card.show(look.run_card("checking", None, car or NO_CAR, dev=dev()))
+    await card.show(discord_posts.run_card("checking", None, car or NO_CAR, dev=dev()))
     ready, bear_done = asyncio.get_running_loop().create_future(), asyncio.Event()
     renaming = asyncio.create_task(offer_rename(ch, ready, bear_done)) if rename_offer_on() else None
     try:
@@ -464,14 +465,14 @@ def note_update():
         log.warning("can't note the update in the usage log", exc_info=True)
 
 
-@bot.tree.command(name="quit", description=look.COMMANDS["quit"]["description"])
+@bot.tree.command(name="quit", description=discord_posts.COMMANDS["quit"]["description"])
 async def quit_cmd(inter: discord.Interaction):
     """Stops the /run in this channel (BEAR, its queue place, the rename offer and zip) and any /rename."""
     ch = inter.channel
     a = ACTIVE.get(ch.id)
     renaming = [t for t in RENAMES.get(ch.id, ()) if not t.done()]
     if not a and not renaming:
-        return await inter.response.send_message(look.reply("quit_none"), ephemeral=True)
+        return await inter.response.send_message(discord_posts.reply("quit_none"), ephemeral=True)
     what = []
     if a:
         a["quit"] = True
@@ -483,11 +484,11 @@ async def quit_cmd(inter: discord.Interaction):
     if renaming:
         what.append("the renaming")
     log.info("/quit in %s by %s", ch, inter.user)
-    await inter.response.send_message(look.reply("quit_done", what=" and ".join(what)), ephemeral=True)
+    await inter.response.send_message(discord_posts.reply("quit_done", what=" and ".join(what)), ephemeral=True)
 
 
-@bot.tree.command(name="rename", description=look.COMMANDS["rename"]["description"])
-@app_commands.describe(**look.COMMANDS["rename"]["options"])
+@bot.tree.command(name="rename", description=discord_posts.COMMANDS["rename"]["description"])
+@app_commands.describe(**discord_posts.COMMANDS["rename"]["options"])
 async def rename(inter: discord.Interaction, sku: str):
     """Only the renaming: every photo in the folder, as SKU-1, SKU-2 ... in zips. No BEAR run, so
     it runs next to a /run or another /rename."""
@@ -497,8 +498,8 @@ async def rename(inter: discord.Interaction, sku: str):
         return await inter.response.send_message(problem, ephemeral=True)
     sku = sku.strip()
     if not rn.SKU.fullmatch(sku):
-        return await inter.response.send_message(look.reply("bad_sku"), ephemeral=True)
-    await inter.response.send_message(look.reply("rename_on_it", sku=sku), ephemeral=True)
+        return await inter.response.send_message(discord_posts.reply("bad_sku"), ephemeral=True)
+    await inter.response.send_message(discord_posts.reply("rename_on_it", sku=sku), ephemeral=True)
     rcard = Card(ch)
     task = asyncio.create_task(rename_alone(ch, rcard, sku))
     RENAMES.setdefault(ch.id, set()).add(task)
@@ -521,48 +522,48 @@ async def rename_alone(ch, rcard, sku):
         folder = name
 
     async def work():
-        await rcard.show(look.rename_card("waiting", sku, dev=dev()))
+        await rcard.show(discord_posts.rename_card("waiting", sku, dev=dev()))
         _, msgs, _ = await settled_folder(ch, seen)
         await rename_folder(ch, rcard, folder, msgs, sku)
     await guard_rename(ch, rcard, lambda: folder, sku, work())
 
 
-@bot.tree.command(name="status", description=look.COMMANDS["status"]["description"])
+@bot.tree.command(name="status", description=discord_posts.COMMANDS["status"]["description"])
 async def status(inter: discord.Interaction):
     active = [{**a, "folder": a["folder"] or "(checking)", "channel_id": cid} for cid, a in ACTIVE.items()]
-    await inter.response.send_message(**look.kwargs(look.status_card(active, MAX_RUNS, time.time(), dev())),
+    await inter.response.send_message(**discord_posts.kwargs(discord_posts.status_card(active, MAX_RUNS, time.time(), dev())),
                                       ephemeral=True)
 
 
-@bot.tree.command(name="sheet", description=look.COMMANDS["sheet"]["description"])
+@bot.tree.command(name="sheet", description=discord_posts.COMMANDS["sheet"]["description"])
 async def sheet(inter: discord.Interaction):
-    if not partid_bot.is_partid(inter.channel, PART_ID_CHANNEL_ID):
+    if not partid_channel.is_partid(inter.channel, PART_ID_CHANNEL_ID):
         return await inter.response.send_message("Use /sheet in #part-id.", ephemeral=True)
-    await partid_bot.sheet(inter)
+    await partid_channel.sheet(inter)
 
 
-@bot.tree.command(name="update", description=look.COMMANDS["update"]["description"])
-@app_commands.describe(**look.COMMANDS["update"]["options"])
+@bot.tree.command(name="update", description=discord_posts.COMMANDS["update"]["description"])
+@app_commands.describe(**discord_posts.COMMANDS["update"]["options"])
 async def update(inter: discord.Interaction, force: bool = False):
     """Anyone can ask. The bot can't update itself (it is the unprivileged bear user, and the update
     restarts it), so it leaves a note: systemd's bear-update.path sees it and runs setup.sh as root."""
     if not UPDATE_UNIT.exists():
-        return await inter.response.send_message(look.reply("update_off"), ephemeral=True)
+        return await inter.response.send_message(discord_posts.reply("update_off"), ephemeral=True)
     if update_waiting():
-        return await inter.response.send_message(look.reply("update_queued"), ephemeral=True)
+        return await inter.response.send_message(discord_posts.reply("update_queued"), ephemeral=True)
     working = set(ACTIVE) | {cid for cid, tasks in RENAMES.items() if any(not t.done() for t in tasks)}
     if working and not force:
         n = f"{len(working)} folder" + ("" if len(working) == 1 else "s")
-        return await inter.response.send_message(look.reply("update_busy", n=n), ephemeral=True)
+        return await inter.response.send_message(discord_posts.reply("update_busy", n=n), ephemeral=True)
     try:
         UPDATE_REQUEST.parent.mkdir(parents=True, exist_ok=True)
         UPDATE_REQUEST.write_text(f"{inter.user} {datetime.now(timezone.utc).isoformat()}\n")
     except OSError:
         log.exception("can't write %s", UPDATE_REQUEST)
-        return await inter.response.send_message(look.reply("oops"), ephemeral=True)
+        return await inter.response.send_message(discord_posts.reply("oops"), ephemeral=True)
     log.info("/update by %s (force=%s)", inter.user, force)
-    await inter.response.send_message(look.reply("update_started"), ephemeral=True)
-    await bot.to_errors(look.update_requested(inter.user, bool(working)))
+    await inter.response.send_message(discord_posts.reply("update_started"), ephemeral=True)
+    await bot.to_errors(discord_posts.update_requested(inter.user, bool(working)))
 
 
 def update_waiting():
@@ -625,11 +626,11 @@ async def run_folder(ch, card, a, ready):
         first = a["folder"] is None
         a.update(folder=folder, marker_url=getattr(marker, "jump_url", None), marker_id=getattr(marker, "id", None))
         if first:
-            await card.show(look.run_card("checking", folder, car or NO_CAR, dev=dev()))
+            await card.show(discord_posts.run_card("checking", folder, car or NO_CAR, dev=dev()))
             remember_run(ch, card, a)   # the folder's name, for the card a restart leaves
 
     async def waiting(folder):
-        await card.show(look.run_card("waiting", folder, car or NO_CAR, wait_seconds=UPLOAD_WAIT, dev=dev()))
+        await card.show(discord_posts.run_card("waiting", folder, car or NO_CAR, wait_seconds=UPLOAD_WAIT, dev=dev()))
 
     folder, msgs, marker = await settled_folder(ch, seen, waiting)
     ready.set_result((folder, msgs))
@@ -645,11 +646,11 @@ async def run_folder(ch, card, a, ready):
     a["run_dir"] = run_dir
     picks = await unpack_zips(uploads, run_dir / "zips")   # [(message, attachment, photo in its zip or None)]
     a.update(parts=len(picks))
-    await card.show(look.run_card("downloading", folder, car, parts=len(picks), got=0, dev=dev()))
+    await card.show(discord_posts.run_card("downloading", folder, car, parts=len(picks), got=0, dev=dev()))
     names = [fo.photo_name(i, member or att.filename) for i, (_, att, member) in enumerate(picks, 1)]
 
     async def progress(got):
-        await card.show(look.run_card("downloading", folder, car, parts=len(picks), got=got, dev=dev()))
+        await card.show(discord_posts.run_card("downloading", folder, car, parts=len(picks), got=got, dev=dev()))
     await download_all([(m, att, photos / n) for n, (m, att, member) in zip(names, picks) if member is None],
                        "BEAR-D06", progress, every=5)
     for n, (m, att, member) in zip(names, picks):
@@ -664,11 +665,11 @@ async def run_folder(ch, card, a, ready):
         a.update(state="queued", queued_at=time.time())
         ahead = sum(1 for o in ACTIVE.values() if o is not a and o["state"] == "queued"
                     and o.get("queued_at", 0) < a["queued_at"])
-        await card.show(look.run_card("queued", folder, car, parts=len(picks), queue_ahead=ahead,
+        await card.show(discord_posts.run_card("queued", folder, car, parts=len(picks), queue_ahead=ahead,
                                       max_runs=MAX_RUNS, dev=dev()))
     async with SLOTS:
         a.update(state="running", since=time.time())
-        await card.show(look.run_card("running", folder, car, parts=len(picks), since=a["since"], dev=dev()))
+        await card.show(discord_posts.run_card("running", folder, car, parts=len(picks), since=a["since"], dev=dev()))
         rc = await run_bear(photos, car, results, run_dir / "bear.log")
     rc, log_from = await retry_names(a, photos, car, results, run_dir / "bear.log", rc)
     late = await late_uploads(ch, marker, msgs)
@@ -757,7 +758,7 @@ async def stopped_by_restart():
                 continue
             ch = bot.get_channel(cid) or await bot.fetch_channel(cid)
             msg = await ch.fetch_message(int(note["message_id"]))
-            await msg.edit(**look.kwargs(look.stopped_card(note.get("folder"), dev(), restarted=True)), view=None)
+            await msg.edit(**discord_posts.kwargs(discord_posts.stopped_card(note.get("folder"), dev(), restarted=True)), view=None)
             log.info("run card in %s marked stopped by the restart (%s)", ch, note.get("folder"))
         except Exception:
             log.warning("can't mark the run card from %s stopped", path.name, exc_info=True)
@@ -875,10 +876,10 @@ class SkuAsk(discord.ui.View):
             self.answer.cancel()
         self.stop()
 
-    @discord.ui.button(label="Rename photos", emoji=look.TAG, style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="Rename photos", emoji=discord_posts.TAG, style=discord.ButtonStyle.primary)
     async def rename_photos(self, inter: discord.Interaction, button):
         if not self.open():
-            return await inter.response.send_message(look.reply("too_late", wait=self.wait), ephemeral=True)
+            return await inter.response.send_message(discord_posts.reply("too_late", wait=self.wait), ephemeral=True)
         await inter.response.send_modal(SkuBox(self))
 
 
@@ -893,12 +894,12 @@ class SkuBox(discord.ui.Modal, title="Rename the photos"):
     async def on_submit(self, inter: discord.Interaction):
         sku = self.sku.value.strip()
         if not self.ask.open():
-            return await inter.response.send_message(look.reply("too_late", wait=self.ask.wait), ephemeral=True)
+            return await inter.response.send_message(discord_posts.reply("too_late", wait=self.ask.wait), ephemeral=True)
         if not rn.SKU.fullmatch(sku):   # the button is still there to try again
-            return await inter.response.send_message(look.reply("bad_sku"), ephemeral=True)
+            return await inter.response.send_message(discord_posts.reply("bad_sku"), ephemeral=True)
         self.ask.answer.set_result(sku)
         log.info("SKU %s given by %s in %s", sku, inter.user, inter.channel)
-        await inter.response.send_message(look.reply("sku_ok", sku=sku), ephemeral=True)
+        await inter.response.send_message(discord_posts.reply("sku_ok", sku=sku), ephemeral=True)
 
 
 async def ask_sku(rcard, wait, ready):
@@ -911,7 +912,7 @@ async def ask_sku(rcard, wait, ready):
         if f.result() is None and not ask.answer.done():
             ask.answer.set_result(None)
     ready.add_done_callback(no_folder)
-    await rcard.show(look.rename_card("offer", deadline=deadline, dev=dev()), view=ask)
+    await rcard.show(discord_posts.rename_card("offer", deadline=deadline, dev=dev()), view=ask)
     try:
         return await asyncio.wait_for(asyncio.shield(ask.answer), wait)
     except asyncio.TimeoutError:
@@ -930,15 +931,15 @@ async def offer_rename(ch, ready, bear_done):
         sku = await ask_sku(rcard, rename_wait(), ready)
         if not sku and ready.done() and ready.result() is None:   # no folder: the run card says so
             rename_log(ch, None, None, "no folder")
-            return await rcard.show(look.rename_card("nothing", dev=dev()), view=None)
+            return await rcard.show(discord_posts.rename_card("nothing", dev=dev()), view=None)
         if not sku:
             rename_log(ch, None, None, "no SKU given")
-            return await rcard.show(look.rename_card("skipped", dev=dev()), view=None)
-        await rcard.show(look.rename_card("waiting", sku, dev=dev()), view=None)
+            return await rcard.show(discord_posts.rename_card("skipped", dev=dev()), view=None)
+        await rcard.show(discord_posts.rename_card("waiting", sku, dev=dev()), view=None)
         got = await ready
         if not got:   # no folder: the run card already says so
             rename_log(ch, None, sku, "no folder")
-            return await rcard.show(look.rename_card("nothing", sku, dev=dev()))
+            return await rcard.show(discord_posts.rename_card("nothing", sku, dev=dev()))
         folder = got[0]
         await rename_folder(ch, rcard, folder, got[1], sku, bear_done.wait)
     await guard_rename(ch, rcard, lambda: folder, lambda: sku, work())
@@ -953,7 +954,7 @@ async def guard_rename(ch, rcard, folder, sku, work):
     except asyncio.CancelledError:
         rename_log(ch, get(folder), get(sku), "stopped with /quit")
         try:
-            await rcard.show(look.rename_card("stopped", get(sku), dev=dev()), view=None)
+            await rcard.show(discord_posts.rename_card("stopped", get(sku), dev=dev()), view=None)
         except discord.DiscordException:
             pass
         raise
@@ -974,7 +975,7 @@ async def rename_folder(ch, rcard, folder, msgs, sku, before_post=None):
     picks, others = rn.all_photos(msgs)
     if not picks:
         rename_log(ch, folder, sku, "no photos")
-        return await rcard.show(look.rename_card("nothing", sku, folder, dev=dev()))
+        return await rcard.show(discord_posts.rename_card("nothing", sku, folder, dev=dev()))
     job = new_dir(RENAMES_DIR / f"{fo.slug(ch.name)}-{ch.id}", sku)
     photos, zips = job / "photos", job / "zips"
     photos.mkdir(parents=True)
@@ -984,10 +985,10 @@ async def rename_folder(ch, rcard, folder, msgs, sku, before_post=None):
     (job / "renamed.tsv").write_text("".join(f"{n}\t{att.filename}\t{m.jump_url}\n"
                                              for n, (m, att) in zip(names, picks)))
     try:
-        await rcard.show(look.rename_card("saving", sku, folder, photos=len(picks), got=0, dev=dev()))
+        await rcard.show(discord_posts.rename_card("saving", sku, folder, photos=len(picks), got=0, dev=dev()))
 
         async def progress(got):
-            await rcard.show(look.rename_card("saving", sku, folder, photos=len(picks), got=got, dev=dev()))
+            await rcard.show(discord_posts.rename_card("saving", sku, folder, photos=len(picks), got=got, dev=dev()))
         await download_all([(m, att, photos / n) for n, (m, att) in zip(names, picks)], "BEAR-D07", progress)
 
         plan, too_big = rn.plan_zips([(n, (photos / n).stat().st_size) for n in names], ZIP_MB * 1024 * 1024)
@@ -997,18 +998,18 @@ async def rename_folder(ch, rcard, folder, msgs, sku, before_post=None):
             async with ZIPPING:
                 await asyncio.to_thread(rn.write_zip, path, [(photos / names[i], names[i]) for i in part])
             made.append((path, names[part[0]], names[part[-1]]))
-        await rcard.show(look.rename_card("posting", sku, folder, photos=len(picks), alone=before_post is None,
+        await rcard.show(discord_posts.rename_card("posting", sku, folder, photos=len(picks), alone=before_post is None,
                                           dev=dev()))
         if before_post:
             await before_post()
         for k, (path, first, last) in enumerate(made, 1):
             try:
-                await ch.send(**look.kwargs(look.zip_post(sku, k, len(made), first, last)),
+                await ch.send(**discord_posts.kwargs(discord_posts.zip_post(sku, k, len(made), first, last)),
                               file=discord.File(path, filename=path.name))
             except discord.DiscordException as e:
                 raise fo.FolderError("BEAR-D07", f"{path.name} ({path.stat().st_size} bytes) wasn't posted: "
                                                  f"{type(e).__name__}: {e}")
-        await rcard.show(look.rename_card("done", sku, folder, photos=len(picks), zips=len(made), first=names[0],
+        await rcard.show(discord_posts.rename_card("done", sku, folder, photos=len(picks), zips=len(made), first=names[0],
                                           last=names[-1], others=others, too_big=[names[i] for i in too_big],
                                           dev=dev()))
         rename_log(ch, folder, sku, "posted", len(picks), len(made), job)
@@ -1028,7 +1029,7 @@ def rename_log(ch, folder, sku, outcome, photos=0, zips=0, where=""):
     log.info("rename in %s: %s %s %s (%s photos, %s zips)", ch, folder, sku, outcome, photos, zips)
     try:
         RENAMES_DIR.mkdir(parents=True, exist_ok=True)
-        with open(RENAMES_DIR / "renames.log", "a") as f:
+        with open(RENAMES_DIR / "rename_photos.log", "a") as f:
             f.write(rn.log_line(f"{ch.name}-{ch.id}", folder, sku, outcome, photos, zips, where))
     except OSError:
         log.exception("can't write the rename log")
@@ -1047,7 +1048,7 @@ async def report(ch, card, folder, car, rc, run_dir, results, started, jump_url=
     a2 = results / "agent2_results.md"
     photos, priced = fo.count_results(a2.read_text() if a2.exists() else "")
     name = fo.xlsx_name(folder, car)
-    await card.show(look.done_card(folder, car, photos, priced, name, round((time.time() - started) / 60), dev(),
+    await card.show(discord_posts.done_card(folder, car, photos, priced, name, round((time.time() - started) / 60), dev(),
                                    late),
                     file=lambda: discord.File(xlsx, filename=name))
     trace = results / "trace.json"
@@ -1060,7 +1061,7 @@ async def report(ch, card, folder, car, rc, run_dir, results, started, jump_url=
     if code:   # for the owner only: the uploader's card stays green
         meaning, fix = fo.ERRORS[code]
         log.warning("%s %s %s: %s", ch, folder, code, flagged[:300])
-        await bot.to_errors(look.error_report(folder, code, meaning, fix, ch.id, car, flagged, jump_url, dev()),
+        await bot.to_errors(discord_posts.error_report(folder, code, meaning, fix, ch.id, car, flagged, jump_url, dev()),
                             [discord.File(logfile, filename=f"{folder}-log.txt")] if logfile.exists() else [])
     return True
 
@@ -1069,7 +1070,7 @@ async def report(ch, card, folder, car, rc, run_dir, results, started, jump_url=
 
 def shadow_on():
     """Read at each /run. Off unless BEAR_SHADOW=1 (switched off 2026-11-13, data kept), and never
-    in dev mode: it would spend credit."""
+    in test mode: it would spend credit."""
     return not dev() and setting("BEAR_SHADOW", "0").lower() in ("1", "on", "yes", "true")
 
 
@@ -1133,7 +1134,7 @@ async def shadow_ping(path):
     marker.write_text(f"{due}\n")
     user = setting("BEAR_SHADOW_PING_USER")
     user = user if user and user.isdigit() else None
-    await bot.to_errors(look.shadow_ping(folders, parts, path, user), mention=bool(user))
+    await bot.to_errors(discord_posts.shadow_ping(folders, parts, path, user), mention=bool(user))
 
 
 def whole_number(name, default):
@@ -1151,26 +1152,26 @@ def health_rows():
     return up.health(STORAGE, EBAY_CACHE, dev(), whole_number("BEAR_EBAY_DAILY_LIMIT", up.EBAY_DAILY_LIMIT))
 
 
-@bot.tree.command(name="health", description=look.COMMANDS["health"]["description"])
+@bot.tree.command(name="health", description=discord_posts.COMMANDS["health"]["description"])
 async def health(inter: discord.Interaction):
     """Posted in the channel, for everyone to see (owner, 2026-11-16)."""
     await inter.response.defer(thinking=True)   # the key checks can take longer than Discord's 3 s
     rows = await asyncio.to_thread(health_rows)
-    await inter.followup.send(**look.kwargs(look.health_card(rows, dev())))
+    await inter.followup.send(**discord_posts.kwargs(discord_posts.health_card(rows, dev())))
 
 
-@bot.tree.command(name="summary", description=look.COMMANDS["summary"]["description"])
+@bot.tree.command(name="summary", description=discord_posts.COMMANDS["summary"]["description"])
 async def summary(inter: discord.Interaction):
     """This week so far (since Monday), against last week up to the same day. Posted in the channel,
     for everyone to see (owner, 2026-11-16). Changes nothing: the weekly post still goes out on Monday."""
     await inter.response.defer(thinking=True)
-    await inter.followup.send(**look.kwargs(await summary_post(False)))
+    await inter.followup.send(**discord_posts.kwargs(await summary_post(False)))
 
 
 async def summary_post(whole_week, now=None):
     s = await asyncio.to_thread(up.summary, STORAGE, now, whole_week)
     spent = None if dev() else (await asyncio.to_thread(up.openrouter))["spent"]
-    return look.summary_card(s, spent, dev())
+    return discord_posts.summary_card(s, spent, dev())
 
 
 async def chores():
@@ -1196,7 +1197,7 @@ async def chores_once(now=None):
     calls = up.ebay_calls(EBAY_CACHE)
     if calls >= limit * up.EBAY_WARN_AT and state.get("ebay_warned") != utc_day:
         state["ebay_warned"] = utc_day
-        await bot.to_errors(look.ebay_warning(calls, limit))
+        await bot.to_errors(discord_posts.ebay_warning(calls, limit))
     if state.get("daily") != today:
         state["daily"] = today
         up.save_state(STORAGE, state)   # first, so a job that fails isn't tried again every ten minutes
@@ -1209,10 +1210,10 @@ async def chores_once(now=None):
         rows = await asyncio.to_thread(health_rows)
         free, percent = up.disk(STORAGE)
         if free is not None and percent < up.DISK_WARN_PERCENT:
-            await bot.to_errors(look.disk_warning(free, percent))
+            await bot.to_errors(discord_posts.disk_warning(free, percent))
         problems = [r for r in rows if r[1] is False and r[0] not in ("Disk", "eBay calls today")]   # those two have their own posts
         if problems:
-            await bot.to_errors(look.health_card(problems, dev(), daily=True))
+            await bot.to_errors(discord_posts.health_card(problems, dev(), daily=True))
     week = up.week_start(now).strftime("%Y-%m-%d")
     if state.get("weekly") != week:
         first = "weekly" not in state   # the first start: nothing to sum up yet
@@ -1234,7 +1235,7 @@ async def heartbeat():
 @bot.tree.error
 async def on_command_error(inter: discord.Interaction, error):
     log.error("command error: %s", error, exc_info=error)
-    msg = look.reply("oops")
+    msg = discord_posts.reply("oops")
     try:
         if inter.response.is_done():
             await inter.followup.send(msg, ephemeral=True)
@@ -1247,14 +1248,14 @@ async def on_command_error(inter: discord.Interaction, error):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if not TOKEN:
-        config_error("DISCORD_TOKEN is not filled in, in /opt/bear/.env (see discordbot/SETUP.md)")
+        config_error("DISCORD_TOKEN is not filled in, in /opt/bear/.env (see docs/server-setup.md)")
     STORAGE.mkdir(parents=True, exist_ok=True)
     try:
         bot.run(TOKEN, log_handler=None)
     except discord.LoginFailure:
-        config_error("Discord refused DISCORD_TOKEN: paste the current token from the Bot page into .env (SETUP.md part 2)")
+        config_error("Discord refused DISCORD_TOKEN: paste the current token from the Bot page into .env (docs/server-setup.md part 2)")
     except discord.PrivilegedIntentsRequired:
-        config_error("Turn on Message Content Intent on the Discord Bot page (SETUP.md part 2), then restart")
+        config_error("Turn on Message Content Intent on the Discord Bot page (docs/server-setup.md part 2), then restart")
 
 
 if __name__ == "__main__":

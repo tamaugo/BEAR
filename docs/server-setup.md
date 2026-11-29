@@ -1,0 +1,348 @@
+# Setting up and looking after the BEAR server
+
+How to go from nothing to a working BEAR bot on a Debian 13 VM in Proxmox. The bot and both
+BEAR runs live on the VM; the Mac is not involved. Takes about 30 minutes.
+
+1. Make the VM (Proxmox)
+2. Make the Discord bot and channels
+3. Install BEAR on the VM (one script)
+4. Rehearse in test mode (no credits spent)
+5. Go live
+6. Everyday jobs and fixing problems
+7. Is BEAR up? (down/up messages in the error channel)
+8. Update log (#update-log)
+9. Say something from the terminal (`bear-send:`)
+10. Part ID (#part-id, a framework for testing)
+
+---
+
+## 1. Make the VM
+
+| Setting | Value |
+|---|---|
+| OS | Debian 13 (trixie) netinst ISO, amd64, uploaded to the Proxmox `local` storage |
+| CPU | 2 cores, type `host` |
+| RAM | 4 GB (2 GB minimum) |
+| Disk | 32 GB, VirtIO SCSI |
+| Network | VirtIO, bridge `vmbr0`, DHCP |
+| Options | Start at boot: **Yes**; QEMU Guest Agent: **on** |
+
+Why that size: BEAR mostly waits on OpenRouter and eBay, so CPU barely matters. Each run opens
+up to 6 photos at once (~300 MB peak), two runs plus the bot fit easily in 4 GB. Every photo in a
+folder is kept (~3 MB each) for 4 days (`BEAR_KEEP_DAYS`), then BEAR deletes it from the server (§6).
+
+The VM only connects **out** (to Discord, OpenRouter, eBay): no port forwarding, no public IP.
+
+Installing Debian: pick a hostname like `bear-bot`, **set a root password**, create your normal
+user, and at "Software selection" untick the desktop; tick only **SSH server** and **standard
+system utilities**. After the install, in Proxmox: VM > Hardware > CD/DVD > "Do not use any media".
+
+Optional but handy: give the VM a fixed IP (a DHCP reservation on the router) so you can
+`ssh <you>@<ip>` from the Mac instead of using the Proxmox console.
+
+---
+
+## 2. Make the Discord bot and channels
+
+1. <https://discord.com/developers/applications> > **New Application**, name it `BEAR`.
+2. **Bot** page:
+   - **Reset Token** and copy it. This is `DISCORD_TOKEN`. Never paste it in chat, only in the
+     VM's `.env` (§3). If it ever leaks, Reset Token again.
+   - Turn on **Message Content Intent** (needed to see the photos on people's messages).
+   - Turn off **Public Bot** (only you can invite it).
+3. **General Information** page: copy the **Application ID**.
+4. Invite the bot. Open this link with your Application ID in place of `APP_ID`:
+   ```
+   https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=2251802229730384
+   ```
+   That gives it: View Channels, Send Messages, Read Message History, Attach Files,
+   **Embed Links** (the bot's cards don't show without it), Add Reactions, Manage Messages (to
+   tidy up), **Pin Messages** (to pin the guide; Discord split it from Manage
+   Messages), Use Application Commands, plus **Manage
+   Channels** and **Manage Roles**, which only the one-off layout script in §3 uses. You can take
+   those two away afterwards (Server Settings > Roles > BEAR).
+5. Copy the server ID: Discord settings > Advanced > turn on **Developer Mode**, then right-click
+   the server icon > **Copy Server ID** → `DISCORD_GUILD_ID`.
+6. The channels are made for you in §3 (`setup_discord_server.py`):
+   - **🐻 BEAR** with `#how-to-bear` (the guide, pinned) and `#bear-errors` (the error channel),
+     both read-only for everyone but the bot.
+   - **🚗 Cars**: every car gets a text channel here; the channel **topic** is the exact vehicle
+     text, make first, e.g. `FORD FIESTA MK7 2012 HATCHBACK 1.4 DIESEL`.
+   - **🗄️ Done**: drag finished cars here; it's read-only and commands are refused.
+
+   The layout and how every message looks are explained in [discord-posts.md](discord-posts.md).
+   To make them by hand instead, copy the IDs with right-click: the error channel > **Copy
+   Channel ID** → `ERROR_CHANNEL_ID`, the Cars category > **Copy Category ID** → `CARS_CATEGORY_ID`.
+
+---
+
+## 3. Install BEAR on the VM
+
+Log in on the VM (Proxmox console or SSH), become root, and run the setup script:
+
+```
+su -
+wget -qO setup.sh https://raw.githubusercontent.com/tamaugo/BEAR/discord-bear/discordbot/deploy/setup.sh && bash setup.sh
+```
+
+The bot always installs from the `discord-bear` branch, so that branch must stay on GitHub
+(never delete it; it is the server edition and isn't merged into `main`).
+
+It installs git and Python, makes a `bear` user, puts the code in `/opt/bear` (branch
+`discord-bear`), installs the Python packages, runs the offline tests (no network, no credits)
+and installs the `bear-bot` service. It ends with "Almost done. Fill in the PASTE_HERE lines".
+
+Fill in the settings:
+
+```
+nano /opt/bear/.env
+```
+
+Paste the OpenRouter key and eBay keys (the same ones the Mac uses), the Discord token and the
+server ID from §2. Leave `BEAR_SIM=ok` for now. Save with Ctrl+O, Enter, Ctrl+X. Then lay out
+the server. This makes the channels, pins the guide and writes the other two IDs into `.env`.
+It's safe to run again; it only adds what's missing:
+
+```
+/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env
+systemctl restart bear-bot
+systemctl status bear-bot        # should say "active (running)"
+```
+
+Within a few seconds `#bear-errors` shows a green **🟢 BEAR is up** card with the version, that mentions test mode.
+If not, see §6.
+
+`.env` is only readable by root and the `bear` user and never leaves the VM.
+
+---
+
+## 4. Rehearse in test mode (no credits spent)
+
+With `BEAR_SIM=ok` every run is BEAR's simulation (`run_steps/fake_run.py`): the Discord side is
+real (folders, downloads, queue, errors) but the photo reads, eBay results and names are fake
+(a Mitsubishi Shogun), so it costs nothing.
+
+1. In Cars, make a channel `test-car` with topic `MITSUBISHI SHOGUN 2007 3.2 DI-D`.
+2. `/newfolder name: T1` → the bot posts **📁 Folder T1**.
+3. Upload two photos. Type some text: it stays, and BEAR ignores it.
+4. `/run` → one card that changes as it goes: "Checking the folder", "Running 2 parts", then green
+   "Done" with the spreadsheet `T1-mitsubishi-shogun-2007.xlsx` attached. The footer says TEST MODE.
+5. Try the mistakes: `/run` in a new folder with no photos (→ `BEAR-D03`), an iPhone HEIC photo
+   (→ `BEAR-D05`), a channel with no topic (→ `BEAR-D01`). Each one turns the card red with what to
+   do (D05 links to the photo), and the error channel gets the code, the fix and the details.
+6. Two at once: make a second car channel, start a folder in each, `/run` both, then `/status`.
+   With three channels, the third says "queued" and starts when one finishes.
+7. Error scenarios: in `.env` change `BEAR_SIM=ok` to `rate-limit`, `no-response`, `unusable` or
+   `crash` (no restart needed) and `/run` again → `BEAR-N01`, `N02`, `N03`, `R01`.
+
+---
+
+## 5. Go live
+
+1. `nano /opt/bear/.env`, put `#` in front of `BEAR_SIM=ok`, save, `systemctl restart bear-bot`.
+   The "BEAR is up" card no longer mentions test mode, and the cards lose the TEST MODE footer.
+2. **Photo quality check first** (PLAN §8): Discord's phone app may shrink photos. Upload a few
+   test-set photos from the phone, run a small folder, and compare the part numbers with the
+   Mac run of the same photos. Only switch over once they match.
+3. First real folder: a small box, checked by hand.
+
+Cost: about 0.42p per part (28 Nov 2026 estimate, see `docs/how-bear-works.md`). `BEAR_RUN_CAP_USD` (default 3 in `.env`) stops a single folder from
+spending more than that; the OpenRouter key's own cap is the real limit (`BEAR-K01` when hit).
+
+---
+
+## 6. Everyday jobs and fixing problems
+
+| Job | Command (as root on the VM) |
+|---|---|
+| Is it running? | `systemctl status bear-bot` |
+| Live log | `journalctl -u bear-bot -f` (Ctrl+C to stop watching) |
+| Restart | `systemctl restart bear-bot` (a running folder is lost; `/run` it again) |
+| Update to the latest `discord-bear` | Type **/update** in Discord (anyone can; it refuses while folders are running unless `force:True`), or `/status` first and then `sudo bash /opt/bear/discordbot/deploy/setup.sh` on the VM. `/update` works once `setup.sh` has been run by hand after this change (it installs `bear-update.path`, which runs `setup.sh` as root when the bot leaves a note). Its output: `journalctl -u bear-update`. **You don't have to:** every night at 3am the server checks `discord-bear` and, if there are new commits and no folder is running, does the same update by itself (a busy night waits for the next one). What it decided: `journalctl -u bear-autoupdate`; when it next runs: `systemctl list-timers bear-autoupdate`; to turn it off: `BEAR_AUTO_UPDATE=off` in `.env`. With §7 set up the error channel says 🔴 down, then 🟢 up; a failed update says which step failed. |
+| Change a setting | `nano /opt/bear/.env`. `BEAR_RUN_CAP_USD`, `BEAR_NAME_MODEL`, `BEAR_NO_NUMBER`, `BEAR_NO_NUMBER_NAMER`, `BEAR_SIM`, `BEAR_RENAME_OFFER`, `BEAR_RENAME_WAIT` apply to the next `/run`; anything else needs a restart. |
+| Bring back `/run`'s rename offer (off since 2026-10-25) | In `.env`: `BEAR_RENAME_OFFER=1`. No restart. `/rename` works either way. |
+| Give people longer to type a SKU | In `.env`: `BEAR_RENAME_WAIT=120` (seconds; default 60; only with the offer on). No restart. |
+| What was renamed | `cat /var/lib/bear/runs/renames/renames.log` (one line per rename: when, channel, folder, SKU, what happened, photos, zips) |
+| Shadow test results | `/opt/bear/.venv/bin/python /opt/bear/discordbot/shadow_report.py /var/lib/bear/runs/shadow/shadow.jsonl`. Add `--review /tmp/review.csv` for a sheet of 💸 photos to fill in the right location, then `--truth /tmp/review.csv` to score the models. |
+| Shadow test on/off | **Off since 2026-11-13**; the code and data are kept. To turn it back on: in `.env`, `BEAR_SHADOW=1`. No restart. `BEAR_SHADOW_PING_PARTS=300` sets how often it reminds you; `BEAR_SHADOW_PING_USER=<your user ID>` @mentions you. |
+| Swap the name model (Qwen keeps failing, `BEAR-N01`–`N03`) | In `.env`: `BEAR_NAME_MODEL=google/gemini-3.1-flash-lite` (or `anthropic/claude-haiku-5.5`) |
+| Disk space | `df -h /var/lib/bear/runs` and `du -sh /var/lib/bear/runs/*` |
+| Delete runs older than 60 days | `find /var/lib/bear/runs -mindepth 2 -maxdepth 2 -type d -mtime +60 -exec rm -rf {} +` |
+
+**Where things are:** each run is in
+`/var/lib/bear/runs/<channel>-<id>/<folder>-<date-time>/`: `photos/` (every photo in the folder,
+each one a part, `001.jpg`, … in upload order; a zip's photos sit at the zip's place, in their name
+order inside it), `zips/` (every zip uploaded to the folder, as it was, kept to look into later),
+`photos.tsv` (which Discord message each photo came from, and for a zip the photo's name inside it,
+so a spreadsheet row can be traced back), `results/` (`results.xlsx`, `agent2_results.md`, `trace.json`, …), `bear.log` and
+`spend.jsonl` (what that folder cost).
+
+Renames are in `/var/lib/bear/runs/renames/<channel>-<id>/<SKU>-<date-time>/`, on the same disk
+as the runs (the SSD). Once the zips are posted the photos and zips are deleted; `renamed.tsv`
+stays (new name, Discord name, message link), and so does the line in `renames/renames.log`.
+A photo too big for Discord stays in `photos/` so it can be handed over by hand.
+
+The shadow test logs to `/var/lib/bear/runs/shadow/shadow.jsonl` (one line per photo per model,
+with a link to its message) and counts its reminders in `shadow/pinged`. It is switched off
+(since 2026-11-13; 214 photos logged, kept). With `BEAR_SHADOW=1` it runs only when live (never in
+test mode), after the spreadsheet is posted, and nothing it does can fail a `/run`.
+
+| Problem | Fix |
+|---|---|
+| Status says `inactive` / `status=78` | A setting in `.env` is not filled in or wrong; the last log line says which. Fix it, then `systemctl restart bear-bot` (it won't retry by itself). |
+| `/run` says "The application did not respond" | The bot is down or the VM has no internet: `systemctl status bear-bot`, then the log. |
+| `/newfolder` and `/run` don't appear | Wrong `DISCORD_GUILD_ID`, or the bot was invited without `applications.commands`: re-open the invite link (§2.4). Then restart. |
+| Log says `PrivilegedIntentsRequired` | Turn on Message Content Intent (§2.2), restart. |
+| Log says `Improper token` / `LoginFailure` | Token wrong or reset: paste the new one in `.env`, restart. |
+| Nothing arrives in the error channel | Wrong `ERROR_CHANNEL_ID`, or the bot can't see/post there (channel permissions). |
+| Setup stops at "flow test failed" | The last lines show why; the full output is in `/var/lib/bear/flow-test.log`. |
+
+Error codes in the error channel (fixes are in each message):
+`D01` no topic · `D02` no folder · `D03` no photos · `D05` photo BEAR can't
+read (HEIC) · `D06` download failed · `D07` renaming failed (a photo or zip) · `D08` an uploaded zip couldn't be opened or is too big · `N01`/`N02`/`N03` name model rate limited / not responding /
+unusable names · `K01` OpenRouter out of credit · `K02` BEAR's per-folder cap · `V01` the final check flagged rows in a posted spreadsheet (check them before listing) · `E01` most parts failed because eBay, Jev or a model was down (the spreadsheet is still posted) · `T01` run took over
+2 hours · `R01` anything else (log attached).
+
+---
+
+### BEAR looks after itself
+
+- **Old photos:** once a day BEAR deletes the photos (and zips) of runs older than `BEAR_KEEP_DAYS`
+  days (4) from the server. They stay in Discord and `/run` downloads them again. Spreadsheets, logs
+  and reads are kept. `BEAR_KEEP_DAYS=0` keeps photos for good.
+- **Daily check:** once a day BEAR checks that the OpenRouter and eBay keys still work, how much
+  credit is left and how full the disk is. The error channel hears only when something is wrong.
+  `/health` shows all of it at any time, in the channel for everyone to see.
+- **eBay calls:** eBay allows about 5,000 calls a day (`BEAR_EBAY_DAILY_LIMIT`). The error channel
+  hears once when BEAR has used 80% of them; past the limit parts come back *eBay Lookup Unavailable*.
+  BEAR counts by the UTC day, which may not be exactly when eBay starts its own count again.
+- **Weekly summary:** every Monday the error channel gets last week's cost (weeks run Monday to Sunday), runs, the change on the
+  week before, and how many updates there were, day by day. `/summary` shows this week so far (since
+  Monday) at any time, in the channel for everyone to see, compared with the same days of last week. The numbers come from BEAR's own
+  log, `/var/lib/bear/runs/usage/usage.jsonl` (one line per `/run`, kept for good), in US dollars.
+
+## 7. Is BEAR up? (down/up messages in the error channel)
+
+A VM that is down can't say so itself, so a free outside monitor (healthchecks.io) watches it.
+The bot checks in every 10 minutes. If a check-in is missed, healthchecks posts 🔴 **down** in
+the error channel, and 🟢 **up** once check-ins start again. Updates use it too: `setup.sh` says
+down just before it restarts the bot, and the bot's first check-in says up. Nothing is posted
+while all is well. (`discordbot/heartbeat.py`)
+
+One-time setup, about 5 minutes:
+
+1. Sign up at https://healthchecks.io (free).
+2. **Add Check.** Name: `BEAR`. Period: **10 minutes**. Grace: **5 minutes** (so "down" means no
+   check-in for 15 minutes; a slow minute never sets it off).
+3. **Integrations > Add Integration > Discord.** Discord asks for a server and channel: pick
+   your server and the error channel (`#bear-errors`), then Authorize.
+4. Open the `BEAR` check. Under **Notification Methods** turn Discord **on** and Email **off**,
+   so every down/up message goes to the error channel and nowhere else.
+5. Copy the check's ping URL (`https://hc-ping.com/...`) and on the VM:
+
+   ```
+   nano /opt/bear/.env          # add:  BEAR_HEARTBEAT_URL=https://hc-ping.com/...
+   systemctl restart bear-bot
+   ```
+
+   Within a minute the check turns green on healthchecks.io.
+6. Try it: `python3 /opt/bear/discordbot/heartbeat.py down` posts 🔴 down in the error channel,
+   then `systemctl restart bear-bot` posts 🟢 up.
+
+| What you see in the error channel | Meaning |
+|---|---|
+| 🔴 BEAR is down, right after you ran `setup.sh` | The update is restarting the bot. 🟢 up follows within a minute. |
+| 🔴 BEAR is down, out of the blue | No check-in for 15 minutes: the VM, its internet or the bot stopped. `systemctl status bear-bot` on the VM, or check the VM in Proxmox. |
+| 🟢 BEAR is up | Check-ins started again. |
+| 🔴 Update failed at: *step* | `setup.sh` stopped part way. The bot wasn't restarted and still runs the version from before. The full output is in the terminal that ran it, or `journalctl -u bear-update` if it was `/update`. |
+
+To turn it off, delete the `BEAR_HEARTBEAT_URL` line and restart the bot (pause the check on
+healthchecks.io, or it will say down).
+
+---
+
+## 8. Update log (#update-log)
+
+The first time the bot starts on new code (after `setup.sh`), it posts **🐻 BEAR updated to
+0.4.13** in `#update-log` with the pull requests that came in, each linked to GitHub. A restart
+with no new code posts nothing there.
+
+The version is automatic: the number in `VERSION` plus how many changes were merged since it was
+last changed (0.4.13 = the 13th merge after 0.4). Bump `VERSION` to 0.5 and it starts again at 0.5.0.
+The **🟢 BEAR is up** card in the error channel shows the same number.
+
+The channel: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env`
+once (it adds `#update-log` next to `#bear-errors`, read-only, and writes `UPDATE_CHANNEL_ID`),
+or make a text channel called exactly `update-log` by hand. With neither, nothing is posted and
+the changes wait for the next start that has somewhere to post them.
+
+---
+
+## 9. Say something from the terminal (`bear-send:`)
+
+On the VM, type the message, then the channel's name with an `@`:
+
+```
+bear-send: my message here @example-channel
+```
+
+The BEAR bot posts "my message here" in `#example-channel` (any text channel in the server; the
+last word is the channel). It posts plain text, so nobody is @mentioned, and works even when the
+bot is stopped. `setup.sh` installs the command; it asks for `su -` if you are not root and have no
+`sudo`, because only the `bear` user can read the token in `.env`.
+
+If the message has `'` `"` `!` `(` `)` `;` `&` `<` or `>` in it, put it in quotes, because the
+shell reads those first: `bear-send: 'all done! (really)' @general` (single quotes; a `'` inside the
+message can't go in single quotes, so write it with double quotes and no `!`). `bear-send` without the colon does
+the same. A wrong channel name lists the real ones.
+
+---
+
+## 10. Part ID (#part-id, a framework for testing)
+
+Post a part-number photo in `#part-id` and the bot replies to it with a card of up to 3 part numbers.
+How they're chosen: **The photo reader** (Gemini) reads the photo for every possible part number and every
+possible reading of it, then **Jev** scores all of them from most to least likely. The card shows Jev's
+top 3, best first, each with Jev's score. The order is always Jev's, never Gemini's. If Jev fails, the
+card says to send the photo again.
+
+Buttons **1**, **2**, **3**, **✏️ Type your own** and **🚫 No part number**. Until someone picks or
+types, the answer is **1**. A blank ✏️ box also means 1. Answers can be changed; the last one counts and
+the card shows who gave it. One card per photo, as soon as it is read (about 2 s). Text is left alone.
+
+**🚫 No part number** is for a part with no number on it. The answer becomes *No part number* and the
+same photo is sent to eBay's search-by-image (car parts, UK sellers, used first). The 3 closest-looking
+listings appear on the card with their price, to check by eye. They are never a BEAR price. If the photo reader
+finds no number at all, the card starts as *No part number* and searches straight away. Clicking 🚫 again goes back
+to option 1; picking 1-3 or typing a number replaces it. The search is free (eBay's API only); if it
+fails, the card says so and `/sheet` tries it again.
+
+Under them, four location buttons: **Near side rear**, **Near side front**, **Off side rear**,
+**Off side front**. Nothing picked leaves the location blank; clicking the picked one again clears it.
+
+**/sheet** (in `#part-id`) posts a spreadsheet of every part since the last `/sheet`, the first
+posted at the top: date & time posted, the number, its **ebay ID Category:** (the same column as the
+main sheet: the eBay category most listings with that number are filed under, blank if eBay has none),
+who got it (`jev option 1/2/3`, or `human` if typed
+with ✏️ or marked 🚫; nothing picked = `jev option 1`; `agent 1` if it found no number and nobody changed
+that), the location, and the photo (its name, a link to it in `#part-id`). A part with no number says
+`NO PART NUMBER` and has the eBay look-alikes as shaded rows right under it
+(`↳ POSSIBLE MATCH 1 (check by eye) - title - listed £x`, each with its own eBay category, the listing
+linked in the photo column), the
+same layout `/run` uses for photos it couldn't price. Run it once every photo is right: answers
+changed after a `/sheet` don't go in a later one. The first `/sheet` takes every card ever saved.
+
+Nothing here touches `/run`: `partid/read_numbers.py` is its own copy of the photo reader (one head-on read),
+`partid/score_readings.py` the scoring, `partid/find_part_number.py` runs the two, `partid/photo_search.py` is the eBay
+photo search (it uses `run_steps/possible_matches.py`'s eBay call as it is), `partid/ebay_category.py` looks a
+number's category up (with `run_steps/ebay_and_ai.py`'s eBay search, as it is). A number is looked up as soon as it
+becomes the answer, so `/sheet` is quick; any lookup that failed is done again at `/sheet`. Free. The card's look is `card_text()` in
+`partid/partid_channel.py`.
+
+The channel: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env`
+once (it adds `#part-id` under BEAR, open to everyone, and writes `PART_ID_CHANNEL_ID`), then
+`systemctl restart bear-bot`. Or make a text channel called exactly `part-id` by hand.
+
+Photos are kept in `/var/lib/bear/runs/part-id/`, each card's answer and the whole read (the photo reader's raw answer, Jev's scores) in its
+`cards/` (one file per card), a copy of each `/sheet` in its `sheets/`, spend in its `spend.jsonl`. Test mode
+(`BEAR_SIM`) gives a made-up read and made-up look-alikes, no credit spent.

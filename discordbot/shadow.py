@@ -41,7 +41,7 @@ def questions(with_label):
 
 
 def data_uri(raw, max_side=MAX_SIDE):
-    """A photo's bytes as a JPEG data URI, upright and at most max_side pixels (as bear2/common.img_data_uri)."""
+    """A photo's bytes as a JPEG data URI, upright and at most max_side pixels (as run_steps/common.img_data_uri)."""
     from PIL import Image, ImageOps
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
     im.thumbnail((max_side, max_side))
@@ -51,7 +51,7 @@ def data_uri(raw, max_side=MAX_SIDE):
 
 
 def state(uri):
-    # A chat-style image_url part is read as a picture (bear2/stage2b_rescue.py).
+    # A chat-style image_url part is read as a picture (run_steps/retry_hard_reads.py).
     return [{"type": "text", "text": "Photo of one used car part."},
             {"type": "image_url", "image_url": {"url": uri}}]
 
