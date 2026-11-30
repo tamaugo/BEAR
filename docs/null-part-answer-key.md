@@ -41,7 +41,9 @@ sudo /opt/bear/.venv/bin/python /opt/bear/run_steps/score_null_parts.py /opt/bea
 
 For each photo it says **right**, **wrong**, **fallback** (no line: BEAR wasn't sure), **error** (a service
 was down) or **missing** (the photo is in none of the runs), and for right, wrong and fallback whether
-the right listing was among the listings BEAR found. The summary at the top can be pasted into an issue.
+the right listing was among the listings BEAR found. Possible matches are matched by their title only
+for now (their run notes don't keep the listing number), so for a fallback whose answer is only right
+listings, "found" can be missed. The summary at the top can be pasted into an issue.
 The target is at least 95% of filled lines right.
 
 ## Answers

@@ -219,13 +219,13 @@ def photo_search(photo_path, car, desc, skip, vehicle=""):
     if not for_car:
         return [], tr
     scored = same_kind(photo_path, desc, for_car)
-    tr["judged"] = judged(scored)
+    tr["judged"] = judged_listings(scored)
     kept = [(it, p) for it, p in scored if p >= KEEP_FROM]
     tr["kept"] = len(kept)
     return kept, tr
 
 
-def judged(scored):
+def judged_listings(scored):
     """[[listing id, title, Jev's yes]] for the run notes, so a scoring of the run can tell whether
     the right listing was found (score_null_parts.py)."""
     return [[_id(it), it.get("title"), round(p, 2)] for it, p in scored]
@@ -271,7 +271,7 @@ def price(name, s1, vehicle, photo_path=None):
     tr["searches"] = tried
     scored = same_kind(photo_path, desc, items) if items else []
     kept = [(it, p) for it, p in scored if p >= KEEP_FROM]
-    tr["judged"] = judged(scored)
+    tr["judged"] = judged_listings(scored)
     tr["kept"] = len(kept)
     tr["of"] = len(scored)
     tr["ladder"] = "text"

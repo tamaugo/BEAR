@@ -2,7 +2,9 @@
 
 Not a /run step: a tool run by hand on the server, read-only. It reads each run's notes
 (`results/agent2_results.md`, `results/trace.json`, `results/possible_matches.json`) and `photos.tsv`,
-and changes nothing.
+and changes nothing. It doesn't open results.xlsx: each spreadsheet line is made from agent2_results.md,
+and the eBay title there still has the car and generation words the rule needs (the sheet's cleaned
+name has them taken out).
 
 A line is right when the listing is the same kind of part for the same car model (owner, 29 Nov 2026);
 side and front/rear don't matter. The answer key says, for each null part photo, which listings count:
@@ -11,11 +13,12 @@ see docs/null-part-answer-key.md for its layout.
 For each photo in the answer key it gives one result:
   right     the photo got a line and its listing is right
   wrong     the photo got a line and its listing is not right
-  fallback  no line (null part ID or no-number pricing wasn't sure): the row is FAILED with look-alike rows
+  fallback  no line (null part ID or no-number pricing wasn't sure): the row is FAILED with possible matches
   error     no line because a service was down (eBay, Jev, a model): not a hard part, just a broken service
   missing   the photo is in none of the runs given
 and, for right, wrong and fallback, whether the right listing was among the listings BEAR found (judged
-by the search, or shown as a look-alike row): this splits "never found it" from "found it, picked wrong".
+by the search, or shown as a possible match; possible matches are matched by title only, as their
+run notes don't keep the listing number yet): this splits "never found it" from "found it, picked wrong".
 
 usage (on the server, where the runs are):
   sudo /opt/bear/.venv/bin/python /opt/bear/run_steps/score_null_parts.py <answer key> <run folder> [<run folder> ...]
@@ -54,7 +57,7 @@ def load_answer_key(path):
              "right_listings": re.findall(r"\d+", d["right listings"]),
              "right_words": [g.split() for g in d["right words"].split(";") if g.strip()],
              "wrong_words": [w.strip() for w in d["wrong words"].split(",") if w.strip()],
-             "confirmed": d["confirmed"].lower() in ("yes", "y", "✅", "true")}
+             "confirmed": d["confirmed"].lower() == "yes"}
         if not a["right_listings"] and not a["right_words"]:
             raise ValueError(f"answer key row {a['photo']}: give right listings or right words, or it can't be scored")
         rows.append(a)
@@ -98,26 +101,23 @@ def _run_folders(path):
     return (p.parent, p) if (p / "agent2_results.md").exists() else (p, p / "results")
 
 
-def _read_run(path):
-    """{photo name: (run name, results folder)}: each photo by its name in the run (001.jpg) and by the
-    name it was uploaded with (photos.tsv; a photo from a zip by its own name in the zip)."""
-    run, results = _run_folders(path)
-    names = {}
-    for line in (results / "agent2_results.md").read_text().splitlines():
-        f = [x.strip() for x in line.split("|")]
-        if len(f) >= 2 and f[0]:
-            names[f[0]] = (f[0], results)
+def _photo_names(run, rows):
+    """{photo name: its name in the run}: each photo by its name in the run (001.jpg) and by the name it
+    was uploaded with (photos.tsv; a photo from a zip by its own name in the zip)."""
+    names = {n: n for n in rows}
     tsv = run / "photos.tsv"
     if tsv.exists():
         for line in tsv.read_text().splitlines():
             f = line.split("\t")
-            if len(f) >= 2 and f[0] in names:
-                names.setdefault(f[1].rsplit("/", 1)[-1], names[f[0]])
+            if len(f) >= 2 and f[0] in rows:
+                names.setdefault(f[1].rsplit("/", 1)[-1], f[0])
     return names
 
 
 def _load(results):
-    """(agent-2 rows by photo, run notes by photo, look-alike rows by photo) for one results folder."""
+    """(pricing rows by photo, run notes by photo, possible matches by photo) for one results folder. A
+    pricing row is a line of agent2_results.md split at |: photo, part number, title, category, price, link
+    (or photo, FAILED, step, reason)."""
     rows = {}
     for line in (results / "agent2_results.md").read_text().splitlines():
         f = [x.strip() for x in line.split("|")]
@@ -131,7 +131,7 @@ def _load(results):
 
 def found_listings(tr, hints):
     """[(listing id or None, title)] BEAR found for a photo: every listing no-number pricing judged (text
-    search and search by photo), the number steps' listings, and the look-alike rows (title only)."""
+    search and search by photo), the number steps' listings, and the possible matches (title only)."""
     nn = tr.get("no_number") or {}
     out = [(x[0], x[1]) for x in nn.get("judged") or []]
     out += [(x[0], x[1]) for x in (nn.get("photo_search") or {}).get("judged") or []]
@@ -170,10 +170,14 @@ def _channel_is(path, car):
 
 def score(answers, run_paths):
     """One result for each answer key row, from the runs given (see the module's notes)."""
-    runs = [(_read_run(p), _load(_run_folders(p)[1])) for p in run_paths]
+    runs = []
+    for p in run_paths:
+        run, results = _run_folders(p)
+        notes = _load(results)
+        runs.append((_photo_names(run, notes[0]), notes))
     results = []
     for a in answers:
-        hits = [(names[a["photo"]][0], notes, path) for (names, notes), path in zip(runs, run_paths)
+        hits = [(names[a["photo"]], notes, path) for (names, notes), path in zip(runs, run_paths)
                 if a["photo"] in names]
         same_car = [h for h in hits if _channel_is(h[2], a["car"])]
         hits = [h[:2] for h in same_car or hits]
@@ -201,12 +205,12 @@ def summary(results):
     """A short plain-English summary (Markdown, so it can be pasted into an issue), then one line per photo."""
     results = list(results)
     n = counts(results)
-    filled, in_runs = n["right"] + n["wrong"], n["photos"] - n["missing"]
+    filled, scored = n["right"] + n["wrong"], n["photos"] - n["missing"] - n["error"]
     share = f"{100 * n['right'] / filled:.0f}%" if filled else "no lines"
     unconfirmed = n["photos"] - n["confirmed"]
     out = ["**Null part score**", "",
            f"- **{n['right']} of {filled} filled lines right ({share})**: target at least {TARGET}%",
-           f"- {filled} of {in_runs} null parts in the runs got a line",
+           f"- {filled} of {scored} null parts in the runs got a line (not counting errors)",
            f"- Right line: {n['right']}",
            f"- Wrong line: {n['wrong']} (right listing was found for {n['wrong_found']}: picked wrong)",
            f"- Fallback: {n['fallback']} (right listing was found for {n['fallback_found']}, "

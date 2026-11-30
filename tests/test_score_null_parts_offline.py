@@ -109,6 +109,8 @@ def score_checks():
     key.write_text(KEY)
     answers = S.load_answer_key(key)
     check("answer key rows", len(answers), 11)
+    check("null part reasons are run.py's", [f"FAILED | Agent {n} | {r}" for n, r in zip((1, 2), S.NULL_REASONS)],
+          [R.FAIL1, R.FAIL_NF])
     check("answer key: right words split", answers[0]["right_words"], [["door", "handle"], ["door", "pull"]])
     check("answer key: wrong words", answers[0]["wrong_words"], ["MK3", "pair"])
     check("answer key: confirmed", [a["confirmed"] for a in answers[2:5]], [True, False, True])
@@ -135,7 +137,7 @@ def score_checks():
     text = S.summary(got.values())
     check("summary: share of filled lines right", "3 of 5 filled lines right (60%)" in text, True)
     check("summary: against the target", "target at least 95%" in text, True)
-    check("summary: null parts that got a line", "5 of 9 null parts in the runs got a line" in text, True)
+    check("summary: null parts that got a line", "5 of 7 null parts in the runs got a line" in text, True)
     check("summary: unconfirmed answers said", "1 answer not yet confirmed by the owner" in text, True)
 
     # a photo in two runs is scored from the first, and said
