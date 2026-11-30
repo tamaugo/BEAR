@@ -328,8 +328,7 @@ with ✏️ or marked 🚫; nothing picked = `jev option 1`; `agent 1` if it fou
 that), the location, and the photo (its name, a link to it in `#part-id`). A part with no number says
 `NO PART NUMBER` and has the eBay look-alikes as shaded rows right under it
 (`↳ POSSIBLE MATCH 1 (check by eye) - title - listed £x`, each with its own eBay category, the listing
-linked in the photo column), the
-same layout `/run` uses for photos it couldn't price. Run it once every photo is right: answers
+linked in the photo column). Run it once every photo is right: answers
 changed after a `/sheet` don't go in a later one. The first `/sheet` takes every card ever saved.
 
 Nothing here touches `/run`: `partid/read_numbers.py` is its own copy of the photo reader (one head-on read),

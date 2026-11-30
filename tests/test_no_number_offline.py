@@ -368,18 +368,50 @@ def fallback_checks():
         c.chat = saved_chat
 
     check("possible matches: 2 hints added", added, 2)
-    sheet_txt = (run / "results_sheet.txt").read_text()
+    sheet_lines = (run / "results_sheet.txt").read_text().splitlines()
+    sheet_txt = "\n".join(sheet_lines)
     check("possible matches: cleaned name used", "Exterior Door Handle" in sheet_txt and "Door Lock Catch" in sheet_txt, True)
     check("possible matches: no raw eBay title in sheet", "GS1D58410" in sheet_txt or "GENUINE" in sheet_txt, False)
+    # owner, 30 Nov 2026: one line is a part or what a part could be. The look-alikes take the
+    # FAILED line's place, written like a normal line, price on the x.99 rule; no gaps.
+    check("look-alikes: lines in order, FAILED lines replaced", sheet_lines[2:], [
+        f"\u21b3 {V} - Exterior Door Handle | 19.99 | 33716 | https://www.ebay.co.uk/itm/501 | 003.jpg",
+        f"\u21b3 {V} - Door Lock Catch | 21.99 | 33716 | https://www.ebay.co.uk/itm/502 | 003.jpg",
+        "\u21b3 POSSIBLE MATCH - none found by image search | | | | 004.jpg",
+        "FAILED - Agent 2 - eBay Lookup Unavailable | | | | 005.jpg",
+        "\u21b3 POSSIBLE MATCH - none found by image search | | | | 006.jpg",
+        "\u21b3 POSSIBLE MATCH - none found by image search | | | | 007.jpg",
+    ])
+    check("look-alikes: no 'check by eye' or 'listed' wording", ("check by eye" in sheet_txt, "listed" in sheet_txt), (False, False))
 
     xlsx_rows = read_xlsx_rows(run / "results.xlsx")
-    # row 2: 001.jpg numbered, row 3: 002.jpg light blue, row 4: 003.jpg fallback, rows 5-6: orange look-alikes
+    # row 2: 001.jpg numbered, row 3: 002.jpg light blue, rows 4-5: 003.jpg's look-alikes (orange),
+    # row 6: 004.jpg none found (orange), row 7: 005.jpg outage, still FAILED and unshaded
     check("sheet: numbered unshaded", set(xlsx_rows[2][1].values()), {None})
     check("sheet: null part still light blue after hints", set(xlsx_rows[3][1].values()), {"FFD9E1F2"})
-    check("sheet: fallback row unshaded", set(xlsx_rows[4][1].values()), {None})
-    check("sheet: look-alike row 1 orange", set(xlsx_rows[5][1].values()), {"FFFFF2CC"})
-    check("sheet: look-alike row 1 cleaned name",
-          xlsx_rows[5][0]["A"], "\u21b3 POSSIBLE MATCH 1 (check by eye) - Exterior Door Handle")
+    check("sheet: look-alike row 1 orange", set(xlsx_rows[4][1].values()), {"FFFFF2CC"})
+    check("sheet: look-alike row 1 shows only car - name", xlsx_rows[4][0]["A"], f"{V} - Exterior Door Handle")
+    check("sheet: look-alike price is a number, not text", xlsx_rows[4][0]["B"], "")
+    check("sheet: none found keeps its wording, shaded",
+          (xlsx_rows[6][0]["A"], set(xlsx_rows[6][1].values())),
+          ("\u21b3 POSSIBLE MATCH - none found by image search", {"FFFFF2CC"}))
+    check("sheet: outage FAILED line unshaded", (xlsx_rows[7][0]["A"], set(xlsx_rows[7][1].values())),
+          ("FAILED - Agent 2 - eBay Lookup Unavailable", {None}))
+    check("sheet: no blank rows", sorted(xlsx_rows), list(range(1, 10)))
+
+    # the name model failing on the look-alikes leaves them out (never a raw title) and the run finishes
+    def broken_chat(model, messages, **kw):
+        raise RuntimeError("name model down")
+    h.search_by_image, c.chat = fake_sbi, broken_chat
+    try:
+        added = h.main(run, TMP, V)
+    finally:
+        h.search_by_image = saved_sbi
+        c.chat = saved_chat
+    sheet_txt = (run / "results_sheet.txt").read_text()
+    check("names down: no look-alikes added", added, 0)
+    check("names down: 003.jpg says none found",
+          "\u21b3 POSSIBLE MATCH - none found by image search | | | | 003.jpg" in sheet_txt, True)
 
 
 def jev_assets_check():

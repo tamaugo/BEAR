@@ -95,9 +95,13 @@ STYLE_HINT_LINK = 5
 STYLE_NULL_PART = 6       # priced null part rows: light blue across the whole line
 STYLE_NULL_PART_PRICE = 7
 STYLE_NULL_PART_LINK = 8
+STYLE_HINT_PRICE = 9      # look-alike price: 0.00, italic grey on light orange
 
-# Rows whose part info starts with this are eBay image-search suggestions placed
-# directly under the unpriced photo they belong to (BEAR 0.2). Not BEAR prices.
+# Rows whose part info starts with this mark are look-alikes from eBay's search by photo
+# (run_steps/possible_matches.py), in place of a part BEAR couldn't price. They are shaded so
+# they are checked by eye. The mark itself is dropped, except on the "none found" line, which
+# is shown as it is.
+LOOK_ALIKE_MARK = "\u21b3 "
 HINT_PREFIX = "\u21b3 POSSIBLE MATCH"
 
 # XML namespaces. Spelled out once here rather than inline, because a typo
@@ -329,7 +333,7 @@ def styles_xml() -> str:
         "</fills>"
         '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        '<cellXfs count="9">'
+        '<cellXfs count="10">'
         '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
         '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
         '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
@@ -339,6 +343,7 @@ def styles_xml() -> str:
         '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
         '<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>'
         '<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        '<xf numFmtId="164" fontId="3" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>'
         "</cellXfs>"
         '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
         "</styleSheet>"
@@ -432,11 +437,15 @@ def build_sheet(rows: list, null_part_images: set | None = None):
 
         parts.append(f'<row r="{row_number}">')
 
-        if part_info.startswith(HINT_PREFIX):
-            # Suggestion row: every cell shaded, price shown as text ("listed at"),
-            # never as a BEAR sell price.
-            parts.append(text_cell(f"A{row_number}", part_info, STYLE_HINT))
-            parts.append(text_cell(f"B{row_number}", price, STYLE_HINT))
+        if part_info.startswith(LOOK_ALIKE_MARK):
+            # Look-alike row: every cell shaded, so it is never mistaken for a checked line.
+            shown = part_info if part_info.startswith(HINT_PREFIX) else part_info[len(LOOK_ALIKE_MARK):]
+            parts.append(text_cell(f"A{row_number}", shown, STYLE_HINT))
+            price_value = parse_price(price)
+            if isinstance(price_value, float):
+                parts.append(number_cell(f"B{row_number}", price_value, STYLE_HINT_PRICE))
+            else:
+                parts.append(text_cell(f"B{row_number}", price, STYLE_HINT))
             parts.append(text_cell(f"C{row_number}", category, STYLE_HINT))
             if is_http_url(url):
                 ref = f"D{row_number}"
