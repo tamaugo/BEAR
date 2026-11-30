@@ -88,10 +88,13 @@ SHEET_NAME = "Parts"
 # formatting with s="<index>", so these two must stay in step.
 STYLE_DEFAULT = 0
 STYLE_BOLD = 1
-STYLE_NUMBER = 2   # 0.00
-STYLE_LINK = 3     # blue + underlined
-STYLE_HINT = 4     # possible-match rows: italic grey on light yellow
+STYLE_NUMBER = 2          # 0.00
+STYLE_LINK = 3            # blue + underlined
+STYLE_HINT = 4            # possible-match rows: italic grey on light orange
 STYLE_HINT_LINK = 5
+STYLE_NULL_PART = 6       # priced null part rows: light blue across the whole line
+STYLE_NULL_PART_PRICE = 7
+STYLE_NULL_PART_LINK = 8
 
 # Rows whose part info starts with this are eBay image-search suggestions placed
 # directly under the unpriced photo they belong to (BEAR 0.2). Not BEAR prices.
@@ -199,6 +202,25 @@ def parse_line(raw: str):
     return [marker] + [""] * (FIELD_COUNT - 1), True
 
 
+def read_null_part_images(input_path: str) -> set[str]:
+    """Image filenames priced as null parts, from the sibling agent2_results.md if present.
+
+    In agent2_results.md, a priced null part row has an empty part-number field (field 1 == ""),
+    whereas a numbered row has its part number and an unpriced row has FAILED."""
+    a2_path = os.path.join(os.path.dirname(os.path.abspath(input_path)), "agent2_results.md")
+    if not os.path.isfile(a2_path):
+        return set()
+    images = set()
+    with open(a2_path, encoding="utf-8") as f:
+        for raw in f:
+            if not raw.strip():
+                continue
+            fields = [clean(p) for p in raw.split("|")]
+            if len(fields) >= 2 and fields[1] == "":
+                images.add(fields[0])
+    return images
+
+
 def read_rows(path: str):
     """Read the input file into a list of (line_number, fields, malformed)."""
     rows = []
@@ -283,13 +305,12 @@ def workbook_rels_xml() -> str:
 
 
 def styles_xml() -> str:
-    """Four cell formats, in the order the STYLE_* constants name them.
+    """Cell formats, in the order the STYLE_* constants name them.
 
     Colours are given as explicit RGB rather than theme references, because
     a theme reference needs an xl/theme/theme1.xml part that this file
-    deliberately does not ship. Two fills and one border are present
-    because Excel expects those lists to exist and to start with the
-    standard "none"/"gray125" pair, even when nothing uses them."""
+    deliberately does not ship. The none/gray125 fills and one empty border
+    are present because Excel expects those lists to start that way."""
     return (
         f"{XML_DECL}"
         f'<styleSheet xmlns="{NS_MAIN}">'
@@ -300,20 +321,24 @@ def styles_xml() -> str:
         '<font><u/><sz val="11"/><color rgb="FF0563C1"/><name val="Calibri"/><family val="2"/></font>'
         '<font><i/><sz val="11"/><color rgb="FF595959"/><name val="Calibri"/><family val="2"/></font>'
         "</fonts>"
-        '<fills count="3">'
+        '<fills count="4">'
         '<fill><patternFill patternType="none"/></fill>'
         '<fill><patternFill patternType="gray125"/></fill>'
         '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill>'
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill>'
         "</fills>"
         '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        '<cellXfs count="6">'
+        '<cellXfs count="9">'
         '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
         '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
         '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
         '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
         '<xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
         '<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
+        '<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>'
+        '<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
         "</cellXfs>"
         '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
         "</styleSheet>"
@@ -352,7 +377,7 @@ def is_http_url(text: str) -> bool:
     return text.startswith("http://") or text.startswith("https://")
 
 
-def build_sheet(rows: list):
+def build_sheet(rows: list, null_part_images: set | None = None):
     """Build sheet1.xml.
 
     Returns (sheet_xml, hyperlinks) where hyperlinks is a list of
@@ -400,7 +425,8 @@ def build_sheet(rows: list):
 
     hyperlinks = []
 
-    for offset, (_line_number, fields, _malformed) in enumerate(rows):
+    null_parts = null_part_images or set()
+    for offset, (_line_number, fields, malformed) in enumerate(rows):
         row_number = offset + 2
         part_info, price, category, url, image = fields
 
@@ -423,37 +449,46 @@ def build_sheet(rows: list):
             parts.append("</row>")
             continue
 
+        is_null_part = (
+            not malformed
+            and image in null_parts
+            and not part_info.startswith(("FAILED", "NO PART NUMBER"))
+        )
+        text_style = STYLE_NULL_PART if is_null_part else STYLE_DEFAULT
+        num_style = STYLE_NULL_PART_PRICE if is_null_part else STYLE_NUMBER
+        link_style = STYLE_NULL_PART_LINK if is_null_part else STYLE_LINK
+
         # Column A — part info, or the MALFORMED marker plus the raw line.
-        if part_info:
-            parts.append(text_cell(f"A{row_number}", part_info))
+        if part_info or is_null_part:
+            parts.append(text_cell(f"A{row_number}", part_info, text_style))
 
         # Column B — a number where float() accepts it, text otherwise.
-        # Empty prices (failure rows) produce no cell at all, which is how
-        # a spreadsheet spells "blank"; writing an empty string instead
-        # would make the cell non-empty to COUNTA and friends.
+        # Empty prices (failure rows) produce no cell at all on unshaded rows,
+        # which is how a spreadsheet spells "blank". Shaded null part rows emit
+        # every cell so the light blue fill runs across the whole line.
         price_value = parse_price(price)
         if isinstance(price_value, float):
-            parts.append(number_cell(f"B{row_number}", price_value))
-        elif price_value:
-            parts.append(text_cell(f"B{row_number}", price_value))
+            parts.append(number_cell(f"B{row_number}", price_value, num_style))
+        elif price_value or is_null_part:
+            parts.append(text_cell(f"B{row_number}", price_value, text_style))
 
         # Column C — the eBay category ID, as text so it stays exactly as eBay gave it.
-        if category:
-            parts.append(text_cell(f"C{row_number}", category))
+        if category or is_null_part:
+            parts.append(text_cell(f"C{row_number}", category, text_style))
 
         # Column D — url, blue and underlined and clickable when it is one.
-        if url:
+        if url or is_null_part:
             if is_http_url(url):
                 ref = f"D{row_number}"
                 rel_id = f"rId{len(hyperlinks) + 1}"
                 hyperlinks.append((ref, rel_id, url))
-                parts.append(text_cell(ref, url, STYLE_LINK))
+                parts.append(text_cell(ref, url, link_style))
             else:
-                parts.append(text_cell(f"D{row_number}", url))
+                parts.append(text_cell(f"D{row_number}", url, text_style))
 
         # Column E — image filename.
-        if image:
-            parts.append(text_cell(f"E{row_number}", image))
+        if image or is_null_part:
+            parts.append(text_cell(f"E{row_number}", image, text_style))
 
         parts.append("</row>")
 
@@ -489,7 +524,7 @@ def sheet_rels_xml(hyperlinks: list) -> str:
     return "".join(parts)
 
 
-def build_xlsx_bytes(rows: list) -> bytes:
+def build_xlsx_bytes(rows: list, null_part_images: set | None = None) -> bytes:
     """Assemble the whole archive in memory.
 
     In memory rather than straight to disk so that a failure part-way
@@ -501,7 +536,7 @@ def build_xlsx_bytes(rows: list) -> bytes:
     identify the package, and some are picky about finding it at the front
     of the archive rather than hunting the central directory for it.
     """
-    sheet, hyperlinks = build_sheet(rows)
+    sheet, hyperlinks = build_sheet(rows, null_part_images=null_part_images)
 
     members = [
         ("[Content_Types].xml", content_types_xml()),
@@ -558,7 +593,8 @@ def main() -> None:
             file=sys.stderr,
         )
 
-    data = build_xlsx_bytes(rows)
+    null_part_images = read_null_part_images(input_path)
+    data = build_xlsx_bytes(rows, null_part_images=null_part_images)
     try:
         with open(output_path, "wb") as f:
             f.write(data)

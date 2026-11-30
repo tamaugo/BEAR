@@ -211,28 +211,53 @@ def title_item(f, others=None):
     return item
 
 
-def market_titles(run):
-    """{photo name: every UK title BEAR saw for its part number} from the run's trace.json, or {}
-    for a run saved without one (the names are then made from the chosen title alone, as before)."""
+def _read_trace(run):
+    """The run's trace.json dict, or {} when absent or unreadable."""
     try:
-        trace = json.loads((Path(run) / "trace.json").read_text())
+        data = json.loads((Path(run) / "trace.json").read_text())
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
-    return {img: t.get("market_titles") or [] for img, t in trace.items() if isinstance(t, dict)}
+
+
+def market_titles(run, trace=None):
+    """{photo name: every UK title BEAR saw for its part number} from the run's trace.json, or {}
+    for a run saved without one (the names are then made from the chosen title alone, as before)."""
+    tr = _read_trace(run) if trace is None else trace
+    return {img: t.get("market_titles") or [] for img, t in tr.items() if isinstance(t, dict)}
 
 
 POSITION_WORDS = {"front", "rear", "left", "right", "near", "off", "side", "nearside", "offside", "n/s", "o/s",
                   "ns", "os", "nsf", "osf", "nsr", "osr", "lh", "rh", "driver", "passenger"}
 
 
-def no_number_sides(run):
+def no_number_sides(run, trace=None):
     """{photo name: side code or None} for the parts no-number pricing priced with no part number (trace.json)."""
-    try:
-        trace = json.loads((Path(run) / "trace.json").read_text())
-    except (OSError, ValueError):
-        return {}
-    return {img: (t.get("no_number") or {}).get("side") for img, t in trace.items()
+    tr = _read_trace(run) if trace is None else trace
+    return {img: (t.get("no_number") or {}).get("side") for img, t in tr.items()
             if isinstance(t, dict) and isinstance(t.get("no_number"), dict)}
+
+
+NULL_PART_FAILURES = {
+    ("Agent 1", "Could Not Produce Clear Part Number"): "no usable part number",
+    ("Agent 2", "No eBay Listing Found"): "no eBay listing found",
+}
+
+
+def failed_info(f, trace):
+    """Part-info text for an unpriced row: an unpriced null part says it failed and that the
+    fallback follows, with the reason; outages and switched-off runs keep their FAILED message."""
+    img, who, why = f[0], f[2], f[3]
+    if (who, why) not in NULL_PART_FAILURES:
+        return f"FAILED - {who} - {why}"
+    entry = trace.get(img) if isinstance(trace, dict) else None
+    nn = entry.get("no_number") if isinstance(entry, dict) else None
+    if not isinstance(nn, dict) or nn.get("error") or not nn.get("not_sure"):
+        return f"FAILED - {who} - {why}"
+    clean_reason = " ".join(str(nn["not_sure"]).replace("|", " ").split())
+    if not clean_reason:
+        return f"FAILED - {who} - {why}"
+    return f"FAILED - Null part ID failed (fallback below) - {clean_reason}"
 
 
 def no_number_name(name, side):
@@ -279,7 +304,8 @@ def main(run_dir, vehicle):
     run = Path(run_dir)
     rows = [f for f in map(parse_row, (run / "agent2_results.md").read_text().splitlines()) if f]
     priced = {f"i{k}": f for k, f in enumerate(rows) if f[1] != "FAILED"}
-    seen = market_titles(run)
+    trace = _read_trace(run)
+    seen = market_titles(run, trace)
     others = {k: seen.get(f[0], []) for k, f in priced.items()}
     model = start_model()
     print(f"Cleaning part names ({label(model)}) ...", file=sys.stderr, flush=True)
@@ -287,12 +313,12 @@ def main(run_dir, vehicle):
         names = clean_names(priced, model, others=others)
     except NamesFailed as e:
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
-    sides = no_number_sides(run)
+    sides = no_number_sides(run, trace)
     out = []
     for k, f in enumerate(rows):
         img = f[0]
         if f[1] == "FAILED":
-            out.append((image_no(img), f"FAILED - {f[2]} - {f[3]} | | | | {img}"))
+            out.append((image_no(img), f"{failed_info(f, trace)} | | | | {img}"))
             continue
         name = names[f"i{k}"]
         if not f[1] and img in sides:

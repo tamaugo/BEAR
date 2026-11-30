@@ -209,8 +209,32 @@ def pipeline_checks():
             os.environ["BEAR_NO_NUMBER"] = saved[3]
 
 
+def read_xlsx_rows(xlsx_path):
+    """Read {row_number: (cell_values, cell_fills)} from results.xlsx for offline spreadsheet checks."""
+    import zipfile, xml.etree.ElementTree as ET
+    with zipfile.ZipFile(xlsx_path) as z:
+        styles = ET.fromstring(z.read("xl/styles.xml"))
+        sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+    ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    fills = styles.findall("s:fills/s:fill", ns)
+    xfs = styles.findall("s:cellXfs/s:xf", ns)
+    out = {}
+    for r in sheet.findall(".//s:row", ns):
+        vals, cell_fills = {}, {}
+        for cell in r.findall("s:c", ns):
+            col = cell.attrib["r"][0]
+            t = cell.find("s:is/s:t", ns)
+            vals[col] = t.text if t is not None else ""
+            s_idx = int(cell.attrib.get("s", "0"))
+            f_idx = int(xfs[s_idx].attrib.get("fillId", "0"))
+            fg = fills[f_idx].find(".//s:fgColor", ns)
+            cell_fills[col] = fg.attrib.get("rgb") if fg is not None else None
+        out[int(r.attrib["r"])] = (vals, cell_fills)
+    return out
+
+
 def sheet_checks():
-    """The finished line of a no-number part, through assemble and the final check."""
+    """The finished line of a null part, through build_lines, the final check, and results.xlsx."""
     run = TMP / "run"
     run.mkdir()
     a2 = ["001.jpg | 9657144580 | FORD INJECTOR 9657144580 | 33553 | 44.99 | https://www.ebay.co.uk/itm/10",
@@ -226,11 +250,131 @@ def sheet_checks():
     out = [a.part_line(V, a.parse_row(a2[0]), "Fuel Injector"), line, f"FAILED - Agent 1 - Could Not Produce Clear Part Number | | | | 003.jpg"]
     (run / "agent3_results.txt").write_text("\n".join(out) + "\n")
     report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
-    check("final check passes a no-number row", marked, False)
-    # and a number appearing on a no-number row is still caught
+    check("final check passes a null part row", marked, False)
+    # results.xlsx: priced null part line is shaded light blue across all 5 cells; numbered and failed rows stay unshaded
+    import subprocess
+    subprocess.run([sys.executable, str(ROOT / "run_steps/write_spreadsheet.py"),
+                    str(run / "agent3_results.txt"), str(run / "results.xlsx")], check=True, capture_output=True)
+    xlsx_rows = read_xlsx_rows(run / "results.xlsx")
+    check("xlsx: numbered row unshaded", set(xlsx_rows[2][1].values()), {None})
+    check("xlsx: null part row spans A..E", sorted(xlsx_rows[3][1]), ["A", "B", "C", "D", "E"])
+    check("xlsx: null part row shaded light blue", set(xlsx_rows[3][1].values()), {"FFD9E1F2"})
+    check("xlsx: failed row unshaded", set(xlsx_rows[4][1].values()), {None})
+    # and a number appearing on a null part row is still caught
     (run / "agent3_results.txt").write_text(line.replace("Handle |", "Handle GS1D58410 |") + "\n")
     report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
     check("final check catches an invented number", marked, True)
+
+
+def fallback_checks():
+    """Unpriced null parts say failed + fallback + reason; outages and Discord counts still work."""
+    import re
+    sys.path.insert(0, str(ROOT / "discordbot"))
+    import folders as fo
+    run = TMP / "fallback-run"
+    run.mkdir()
+    a2 = [
+        "001.jpg | 9657144580 | FORD INJECTOR 9657144580 | 33553 | 44.99 | https://www.ebay.co.uk/itm/10",
+        "002.jpg |  | MAZDA 6 DOOR HANDLE | 33716 | 24.99 | https://www.ebay.co.uk/itm/1",
+        f"003.jpg | {R.FAIL1}",
+        f"004.jpg | {R.FAIL_NF}",
+        f"005.jpg | {R.FAIL_UN}",
+        f"006.jpg | {R.FAIL1}",
+        f"007.jpg | {R.FAIL_NF}",
+    ]
+    a2_text = "\n".join(a2) + "\n"
+    (run / "agent2_results.md").write_text(a2_text)
+    (run / "trace.json").write_text(json.dumps({
+        "002.jpg": {"no_number": {"side": "NSF"}},
+        "003.jpg": {"no_number": {"not_sure": "no listing for this car is this kind of part"}},
+        "004.jpg": {"no_number": {"not_sure": "no listing picked"}},
+        "005.jpg": {},
+        "006.jpg": {"no_number": {"error": "RuntimeError: eBay 503"}},
+        "007.jpg": {},
+    }))
+
+    # Discord card counters and outage detection read agent2_results.md and keep working
+    check("discord card counts priced null parts", fo.count_results(a2_text), (7, 2))
+    check("discord outage check ignores single outage", fo.outage_problem(a2_text), None)
+
+    saved_chat = c.chat
+
+    def fake_chat(model, messages, **kw):
+        if kw.get("tag") == "title_language":
+            return json.dumps({"not_english": []}), {}
+        items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
+        return json.dumps({"names": {k: "Door Handle" for k in items}}), {}
+
+    c.chat = fake_chat
+    try:
+        out_text = a.main(run, V)
+    finally:
+        c.chat = saved_chat
+
+    by_img = {l.split("|")[-1].strip(): l for l in out_text.splitlines() if l.strip()}
+    check("fallback: not_sure reason",
+          by_img["003.jpg"],
+          "FAILED - Null part ID failed (fallback below) - no listing for this car is this kind of part | | | | 003.jpg")
+    check("fallback: clear number not priced",
+          by_img["004.jpg"],
+          "FAILED - Null part ID failed (fallback below) - no listing picked | | | | 004.jpg")
+    check("outage: keeps eBay unavailable error",
+          by_img["005.jpg"],
+          "FAILED - Agent 2 - eBay Lookup Unavailable | | | | 005.jpg")
+    check("outage: null part service error keeps FAILED",
+          by_img["006.jpg"],
+          "FAILED - Agent 1 - Could Not Produce Clear Part Number | | | | 006.jpg")
+    check("switched off: keeps FAILED without fallback label",
+          by_img["007.jpg"],
+          "FAILED - Agent 2 - No eBay Listing Found | | | | 007.jpg")
+    report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
+    check("validator passes fallback and outage rows", marked, False)
+
+    # possible_matches cleans look-alike titles with the name model and keeps orange shading alongside light-blue null part rows
+    import possible_matches as h
+    saved_sbi = h.search_by_image
+
+    def fake_sbi(path, limit=50):
+        if Path(path).name == "003.jpg":
+            return [
+                {"title": "MAZDA 6 MK2 2008 O/S EXTERIOR DOOR HANDLE GS1D58410 GENUINE",
+                 "price": {"value": "18.50"}, "condition": "Used",
+                 "itemWebUrl": "https://www.ebay.co.uk/itm/501", "leafCategoryIds": ["33716"]},
+                {"title": "MAZDA 6 GH FRONT DOOR LOCK CATCH",
+                 "price": {"value": "22.00"}, "condition": "Used",
+                 "itemWebUrl": "https://www.ebay.co.uk/itm/502", "leafCategoryIds": ["33716"]},
+            ]
+        return []
+
+    def fake_hint_chat(model, messages, **kw):
+        if kw.get("tag") == "title_language":
+            return json.dumps({"not_english": []}), {}
+        items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
+        out_names = {k: ("Exterior Door Handle" if "HANDLE" in v["title"] else "Door Lock Catch")
+                     for k, v in items.items()}
+        return json.dumps({"names": out_names}), {}
+
+    h.search_by_image = fake_sbi
+    c.chat = fake_hint_chat
+    try:
+        added = h.main(run, TMP, V)
+    finally:
+        h.search_by_image = saved_sbi
+        c.chat = saved_chat
+
+    check("possible matches: 2 hints added", added, 2)
+    sheet_txt = (run / "results_sheet.txt").read_text()
+    check("possible matches: cleaned name used", "Exterior Door Handle" in sheet_txt and "Door Lock Catch" in sheet_txt, True)
+    check("possible matches: no raw eBay title in sheet", "GS1D58410" in sheet_txt or "GENUINE" in sheet_txt, False)
+
+    xlsx_rows = read_xlsx_rows(run / "results.xlsx")
+    # row 2: 001.jpg numbered, row 3: 002.jpg light blue, row 4: 003.jpg fallback, rows 5-6: orange look-alikes
+    check("sheet: numbered unshaded", set(xlsx_rows[2][1].values()), {None})
+    check("sheet: null part still light blue after hints", set(xlsx_rows[3][1].values()), {"FFD9E1F2"})
+    check("sheet: fallback row unshaded", set(xlsx_rows[4][1].values()), {None})
+    check("sheet: look-alike row 1 orange", set(xlsx_rows[5][1].values()), {"FFFFF2CC"})
+    check("sheet: look-alike row 1 cleaned name",
+          xlsx_rows[5][0]["A"], "\u21b3 POSSIBLE MATCH 1 (check by eye) - Exterior Door Handle")
 
 
 def jev_assets_check():
@@ -257,6 +401,7 @@ if __name__ == "__main__":
     unit_checks()
     pipeline_checks()
     sheet_checks()
+    fallback_checks()
     jev_assets_check()
     if FAILS:
         print("\n".join(FAILS))
