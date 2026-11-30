@@ -235,6 +235,25 @@ def test_punctuated_part_number_not_marked(tmpdir):
     check("punctuated part numbers: a real change is still marked", any_marks is True and "4F0820511B" in report, report)
 
 
+# ---------------------------------------------------------------------------
+# 12. Null part ID fallback rows: accepted, stray fields cleared, malformed marked.
+# ---------------------------------------------------------------------------
+def test_null_part_fallback_row(tmpdir):
+    input_path = os.path.join(tmpdir, "input.md")
+    output_path = os.path.join(tmpdir, "output.md")
+    write(input_path, "img_1.jpg | FAILED | Agent 1 | Could Not Produce Clear Part Number\n")
+    write(output_path,
+          "FAILED - Null part ID failed (fallback below) - no listing for this car is this kind of part | 19.99 | 9886 | http://x | img_1.jpg\n")
+    report, any_marks = run_validator(output_path, input_path)
+    check("fallback row: not marked", any_marks is False, report)
+    check("fallback row: stray fields cleared",
+          read(output_path) == "FAILED - Null part ID failed (fallback below) - no listing for this car is this kind of part | | | | img_1.jpg\n",
+          read(output_path))
+    write(output_path, "FAILED - Null part ID failed (fallback below) -  | | | | img_1.jpg\n")
+    report, any_marks = run_validator(output_path, input_path)
+    check("fallback row without reason: marked", any_marks is True, report)
+
+
 TESTS = [
     test_sorted_pass_through,
     test_out_of_order_repair,
@@ -247,6 +266,7 @@ TESTS = [
     test_count_mismatch_mark,
     test_invented_part_number_mark,
     test_punctuated_part_number_not_marked,
+    test_null_part_fallback_row,
 ]
 
 
