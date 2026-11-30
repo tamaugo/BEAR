@@ -60,6 +60,7 @@ explain things in plain English.
 |---|---|---|
 | `run_steps/` | The `/run` steps, in order: `run.py` (runs every step), `read_photos.py`, `check_on_ebay.py`, `retry_hard_reads.py`, `pick_and_price.py`, `price_without_number.py` (on unless `BEAR_NO_NUMBER=off`), `possible_matches.py` (search by photo for unpriced photos), `build_lines.py` (part names, finished lines), `final_check.py` (checks every line), `write_spreadsheet.py` (`results.xlsx`). Shared: `ebay_and_ai.py` (eBay search, model calls, cost log), `jev_client.py` (Jev), `model_setup.py` (which models) | Live |
 | `run_steps/fake_run.py` | Fake run for test mode (`BEAR_SIM`), no credits | Live (tests) |
+| `run_steps/score_null_parts.py` | Scores runs on null parts against the answer key (run by hand on the server, read-only; not a `/run` step) | Live (testing) |
 | `discordbot/` | The bot: `bot.py` (commands, runs), `discord_posts.py` (every post's look and wording), `folders.py` (folders, error codes), `upkeep.py` (usage log, weekly summary, housekeeping, health), `heartbeat.py` (is BEAR up?), `autoupdate.py` (nightly update), `rename_photos.py`, `bear_send.py` (`bear-send`), `setup_discord_server.py` (lays out the Discord server), `preview_posts.py` (draws the posts as a web page) | Live |
 | `discordbot/shadow.py`, `shadow_report.py` | Location shadow test | Dormant (off) |
 | `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example` = the settings template) | Live, never rename |
@@ -69,6 +70,7 @@ explain things in plain English.
 | `docs/server-setup.md` | Setting up and looking after the server | Live |
 | `docs/discord-posts.md` | How every Discord post looks, and why | Live |
 | `docs/jev-api.md` | How Jev's answers look, and its smoke test | Live |
+| `docs/null-part-answer-key.md` | The right answer for each null part test photo, its layout, and how to score a run | Live (testing) |
 | `docs/agents/` | How agent skills use the issue tracker, labels and glossary | Live |
 | `docs/history/` | Earlier plans, research and checks, dated; may be out of date | History |
 | `GLOSSARY.md` | BEAR's words and what they mean | Live |

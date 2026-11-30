@@ -20,11 +20,11 @@ spreadsheet back. It costs about 0.42p a part.
 
 | Folder or file | What it is |
 |---|---|
-| `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, checks every line, writes the spreadsheet |
+| `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, checks every line, writes the spreadsheet. Also `score_null_parts.py`, run by hand on the server to score runs on null parts |
 | `discordbot/` | The Discord bot, its wording, and the server's install and update files (`deploy/`) |
 | `partid/` | The #part-id channel, all of it (kept separate from `/run` on purpose) |
 | `tests/` | Free offline tests: `python3 tests/run_all.py` |
-| `docs/` | The guides above, Jev's answers (`jev-api.md`), notes for agents (`agents/`) and older, dated plans (`history/`) |
+| `docs/` | The guides above, Jev's answers (`jev-api.md`), the null part answer key (`null-part-answer-key.md`), notes for agents (`agents/`) and older, dated plans (`history/`) |
 | `GLOSSARY.md` | BEAR's words |
 | `AGENTS.md`, `CLAUDE.md` | Rules for anyone working on the repo (`CLAUDE.md` just points to `AGENTS.md`) |
 | `VERSION`, `CHANGELOG.md` | The version number and what changed |
