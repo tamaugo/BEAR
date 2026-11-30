@@ -150,6 +150,9 @@ def pipeline_checks():
         check("priced: pair and other part vetoed", tr["no_number"]["kept"], 4)
         check("priced: other model and generation never reach Jev", tr["no_number"]["of"], 6)
         check("Jev was shown the photo", ("no_number_kind", True) in fake_jev.calls, True)
+        judged = {x[0]: x for x in tr["no_number"].get("judged", [])}   # the run notes say which listings were judged
+        check("notes: every judged listing", sorted(judged), ["1", "2", "3", "4", "5", "6"])
+        check("notes: title and Jev's yes", judged.get("4", [None])[1:], ["MAZDA 6 PAIR OF FRONT DOOR HANDLES", 0.05])
 
         check("priced: text search was enough", tr["no_number"]["ladder"], "text")
 
@@ -165,6 +168,8 @@ def pipeline_checks():
         check("ladder: photo search used", tr["no_number"]["ladder"], "photo")
         check("ladder: only this car, not already judged", tr["no_number"]["photo_search"]["for_this_car"], 2)
         check("ladder: Jev kept the handle", tr["no_number"]["photo_search"]["kept"], 1)
+        check("ladder notes: photo search listings judged", [x[0] for x in tr["no_number"]["photo_search"].get("judged", [])],
+              ["20", "22"])
         check("ladder: priced from the 2 checked listings", f[5] in {"https://www.ebay.co.uk/itm/1",
                                                                     "https://www.ebay.co.uk/itm/20"}, True)
         check("ladder: Jev saw the photo both times", fake_jev.calls.count(("no_number_kind", True)), 2)

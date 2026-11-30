@@ -1,0 +1,237 @@
+"""Scores a run (or several) on null parts against an answer key: how often a filled line is right.
+
+Not a /run step: a tool run by hand on the server, read-only. It reads each run's notes
+(`results/agent2_results.md`, `results/trace.json`, `results/possible_matches.json`) and `photos.tsv`,
+and changes nothing.
+
+A line is right when the listing is the same kind of part for the same car model (owner, 29 Nov 2026);
+side and front/rear don't matter. The answer key says, for each null part photo, which listings count:
+see docs/null-part-answer-key.md for its layout.
+
+For each photo in the answer key it gives one result:
+  right     the photo got a line and its listing is right
+  wrong     the photo got a line and its listing is not right
+  fallback  no line (null part ID or no-number pricing wasn't sure): the row is FAILED with look-alike rows
+  error     no line because a service was down (eBay, Jev, a model): not a hard part, just a broken service
+  missing   the photo is in none of the runs given
+and, for right, wrong and fallback, whether the right listing was among the listings BEAR found (judged
+by the search, or shown as a look-alike row): this splits "never found it" from "found it, picked wrong".
+
+usage (on the server, where the runs are):
+  sudo /opt/bear/.venv/bin/python /opt/bear/run_steps/score_null_parts.py <answer key> <run folder> [<run folder> ...]
+A run folder is /var/lib/bear/runs/<channel>-<id>/<folder>-<date-time>/ (or its results/ folder).
+"""
+import json, re, sys
+from pathlib import Path
+
+# The two FAILED reasons a null part ends with (run.py's FAIL1 and FAIL_NF): no number read, or every
+# number rejected. Any other FAILED reason is a service that was down, or a photo that couldn't be read.
+NULL_REASONS = ("Could Not Produce Clear Part Number", "No eBay Listing Found")
+COLUMNS = ["photo", "car", "part", "right listings", "right words", "wrong words", "confirmed"]
+TARGET = 95   # per cent of filled lines right (owner, 29 Nov 2026)
+
+
+def load_answer_key(path):
+    """The answer key's rows: [{photo, car, part, right_listings, right_words, wrong_words, confirmed}], from
+    the table whose header is COLUMNS (other tables and code blocks are skipped). Raises ValueError for a row that says nothing about what is right (it couldn't be scored)."""
+    rows, header, in_code, seen = [], None, False, False
+    for raw in Path(path).read_text().splitlines():
+        line = raw.strip()
+        if line.startswith("```"):
+            in_code = not in_code
+        if in_code or not line.startswith("|"):
+            header = None   # a table ends at the first line that isn't one of its rows
+            continue
+        cells = [x.strip() for x in line.strip("|").split("|")]
+        if header is None:
+            header = [x.lower() for x in cells]
+            seen = seen or header == COLUMNS
+            continue
+        if header != COLUMNS or all(set(x) <= set("-: ") for x in cells):
+            continue   # another table (the layout's), or the |---|---| line under the header
+        d = dict(zip(header, cells + [""] * len(header)))
+        a = {"photo": d["photo"], "car": d["car"], "part": d["part"],
+             "right_listings": re.findall(r"\d+", d["right listings"]),
+             "right_words": [g.split() for g in d["right words"].split(";") if g.strip()],
+             "wrong_words": [w.strip() for w in d["wrong words"].split(",") if w.strip()],
+             "confirmed": d["confirmed"].lower() in ("yes", "y", "✅", "true")}
+        if not a["right_listings"] and not a["right_words"]:
+            raise ValueError(f"answer key row {a['photo']}: give right listings or right words, or it can't be scored")
+        rows.append(a)
+    if not seen:
+        raise ValueError(f"no table with the answer key's columns: {' | '.join(COLUMNS)}")
+    return rows
+
+
+def _tokens(title):
+    """The title's words, upper case, plus each pair of neighbours joined ("CX 5" also gives "CX5")."""
+    t = re.findall(r"[A-Z0-9]+", (title or "").upper())
+    return set(t) | {a + b for a, b in zip(t, t[1:])}
+
+
+def _has(tokens, word):
+    """Is the word in the title? Spelling with a hyphen or a space doesn't matter, and a word of 4 or
+    more letters also matches its longer forms ("handle" matches HANDLES). A shorter word must be whole."""
+    w = re.sub(r"[^A-Z0-9]", "", word.upper())
+    return bool(w) and any(t == w or (len(w) >= 4 and t.startswith(w)) for t in tokens)
+
+
+def listing_right(answer, listing_id, title):
+    """Is this listing right for the answer? Its eBay number is one of the right listings, or its title
+    has every word of one right-words group and none of the wrong words."""
+    if listing_id and str(listing_id) in answer["right_listings"]:
+        return True
+    tokens = _tokens(title)
+    if any(_has(tokens, w) for w in answer["wrong_words"]):
+        return False
+    return any(all(_has(tokens, w) for w in group) for group in answer["right_words"])
+
+
+def _item_id(url):
+    m = re.search(r"/itm/(?:[^/?]+/)?(\d+)", url or "")
+    return m.group(1) if m else None
+
+
+def _run_folders(path):
+    """(run folder, results folder) for a run folder or its results/ folder."""
+    p = Path(path)
+    return (p.parent, p) if (p / "agent2_results.md").exists() else (p, p / "results")
+
+
+def _read_run(path):
+    """{photo name: (run name, results folder)}: each photo by its name in the run (001.jpg) and by the
+    name it was uploaded with (photos.tsv; a photo from a zip by its own name in the zip)."""
+    run, results = _run_folders(path)
+    names = {}
+    for line in (results / "agent2_results.md").read_text().splitlines():
+        f = [x.strip() for x in line.split("|")]
+        if len(f) >= 2 and f[0]:
+            names[f[0]] = (f[0], results)
+    tsv = run / "photos.tsv"
+    if tsv.exists():
+        for line in tsv.read_text().splitlines():
+            f = line.split("\t")
+            if len(f) >= 2 and f[0] in names:
+                names.setdefault(f[1].rsplit("/", 1)[-1], names[f[0]])
+    return names
+
+
+def _load(results):
+    """(agent-2 rows by photo, run notes by photo, look-alike rows by photo) for one results folder."""
+    rows = {}
+    for line in (results / "agent2_results.md").read_text().splitlines():
+        f = [x.strip() for x in line.split("|")]
+        if len(f) >= 2 and f[0]:
+            rows[f[0]] = f
+    trace_file, hints_file = results / "trace.json", results / "possible_matches.json"
+    trace = json.loads(trace_file.read_text()) if trace_file.exists() else {}
+    hints = json.loads(hints_file.read_text()).get("hints", {}) if hints_file.exists() else {}
+    return rows, trace, hints
+
+
+def found_listings(tr, hints):
+    """[(listing id or None, title)] BEAR found for a photo: every listing no-number pricing judged (text
+    search and search by photo), the number steps' listings, and the look-alike rows (title only)."""
+    nn = tr.get("no_number") or {}
+    out = [(x[0], x[1]) for x in nn.get("judged") or []]
+    out += [(x[0], x[1]) for x in (nn.get("photo_search") or {}).get("judged") or []]
+    out += [(x[0], x[2]) for x in tr.get("scored") or [] if len(x) >= 3]
+    out += [(x[2] if len(x) >= 3 else None, x[0]) for x in hints or []]
+    return out
+
+
+def score_photo(answer, run_name, notes):
+    rows, trace, hints = notes
+    f, tr = rows[run_name], trace.get(run_name) or {}
+    nn = tr.get("no_number") or {}
+    out = {"photo": answer["photo"], "run_photo": run_name, "described_as": nn.get("described_as")}
+    found = any(listing_right(answer, i, t) for i, t in found_listings(tr, hints.get(run_name)))
+    if f[1] == "FAILED":
+        reason = f[3] if len(f) > 3 else ""
+        if reason not in NULL_REASONS:
+            return dict(out, result="error", why=reason or "FAILED")
+        if nn.get("error"):
+            return dict(out, result="error", why=nn["error"])
+        return dict(out, result="fallback", found=found, why=nn.get("not_sure") or reason)
+    title, url = (f[2] if len(f) > 2 else ""), (f[-1] if len(f) > 5 else "")
+    right = listing_right(answer, _item_id(url), title)
+    return dict(out, result="right" if right else "wrong", found=right or found, title=title, url=url,
+                priced_by="number steps" if f[1] else "no-number pricing")
+
+
+def _channel_is(path, car):
+    """Is the run in this car's channel? The channel's folder (<channel>-<id>) starts with the car's make
+    and model ("FORD FOCUS MK3 2012" -> ford-focus...). Photos are named 001.jpg... in every run, so an
+    answer key that names a photo that way is matched to the run for its car."""
+    channel = _run_folders(path)[0].parent.name.lower()
+    words = re.findall(r"[a-z0-9]+", (car or "").lower())[:2]
+    return bool(words) and channel.startswith("-".join(words))
+
+
+def score(answers, run_paths):
+    """One result for each answer key row, from the runs given (see the module's notes)."""
+    runs = [(_read_run(p), _load(_run_folders(p)[1])) for p in run_paths]
+    results = []
+    for a in answers:
+        hits = [(names[a["photo"]][0], notes, path) for (names, notes), path in zip(runs, run_paths)
+                if a["photo"] in names]
+        same_car = [h for h in hits if _channel_is(h[2], a["car"])]
+        hits = [h[:2] for h in same_car or hits]
+        if not hits:
+            results.append({"photo": a["photo"], "result": "missing", "confirmed": a["confirmed"]})
+            continue
+        r = score_photo(a, *hits[0])
+        if len(hits) > 1:
+            r["note"] = f"in more than one run ({len(hits)}): scored from the first given"
+        r["confirmed"] = a["confirmed"]
+        results.append(r)
+    return results
+
+
+def counts(results):
+    results = list(results)
+    n = {k: sum(r["result"] == k for r in results) for k in ("right", "wrong", "fallback", "error", "missing")}
+    n["wrong_found"] = sum(r["result"] == "wrong" and r.get("found") for r in results)
+    n["fallback_found"] = sum(r["result"] == "fallback" and r.get("found") for r in results)
+    n["photos"], n["confirmed"] = len(results), sum(bool(r.get("confirmed")) for r in results)
+    return n
+
+
+def summary(results):
+    """A short plain-English summary (Markdown, so it can be pasted into an issue), then one line per photo."""
+    results = list(results)
+    n = counts(results)
+    filled, in_runs = n["right"] + n["wrong"], n["photos"] - n["missing"]
+    share = f"{100 * n['right'] / filled:.0f}%" if filled else "no lines"
+    unconfirmed = n["photos"] - n["confirmed"]
+    out = ["**Null part score**", "",
+           f"- **{n['right']} of {filled} filled lines right ({share})**: target at least {TARGET}%",
+           f"- {filled} of {in_runs} null parts in the runs got a line",
+           f"- Right line: {n['right']}",
+           f"- Wrong line: {n['wrong']} (right listing was found for {n['wrong_found']}: picked wrong)",
+           f"- Fallback: {n['fallback']} (right listing was found for {n['fallback_found']}, "
+           f"never found for {n['fallback'] - n['fallback_found']})",
+           f"- Error (a service was down): {n['error']}",
+           f"- Missing (photo in none of the runs): {n['missing']}"]
+    if unconfirmed:
+        out.append(f"- {unconfirmed} answer{'s' if unconfirmed != 1 else ''} not yet confirmed by the owner")
+    out += ["", "| Photo | Result | Right listing found | Taken to be | Listing or why |", "|---|---|---|---|---|"]
+    for r in results:
+        found = {True: "yes", False: "no"}.get(r.get("found"), "")
+        detail = r.get("url") or r.get("why") or ""
+        if r.get("priced_by"):
+            detail = f"{r['title']} ({r['priced_by']}) {detail}"
+        if r.get("note"):
+            detail += f" ({r['note']})"
+        out.append(f"| {r['photo']} | {r['result']} | {found} | {r.get('described_as') or ''} | {detail.replace('|', ' ')} |")
+    return "\n".join(out)
+
+
+def main(argv):
+    if len(argv) < 2:
+        sys.exit(__doc__)
+    print(summary(score(load_answer_key(argv[0]), argv[1:])))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
