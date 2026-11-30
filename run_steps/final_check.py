@@ -46,6 +46,7 @@ FAILURE_PATTERNS = {
 # genuine "no part number" row so its price/url fields get the same empty-field rule as
 # a failure row.
 NO_PART_NUMBER_RE = re.compile(r"^NO PART NUMBER( - .+)?$")
+FALLBACK_RE = re.compile(r"^FAILED - Null part ID failed \(fallback below\) - .*\S.*$")
 
 PRICE_FLOOR = 19.99
 
@@ -176,7 +177,11 @@ def extract_trailing_partnumber(part_info):
 
 
 def is_known_failure_shape(part_info):
-    return part_info in FAILURE_PATTERNS or NO_PART_NUMBER_RE.match(part_info) is not None
+    return (
+        part_info in FAILURE_PATTERNS
+        or NO_PART_NUMBER_RE.match(part_info) is not None
+        or FALLBACK_RE.match(part_info) is not None
+    )
 
 
 def looks_like_failure_shape(part_info):

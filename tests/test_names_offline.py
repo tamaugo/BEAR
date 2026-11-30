@@ -308,6 +308,7 @@ def audit_checks():
             {"title": "FORD FOCUS PUMP", "condition": "Used", "itemWebUrl": "https://www.ebay.co.uk/itm/1"},
             {"title": "FORD FOCUS PUMP B", "price": {"value": "12.50"}, "condition": "Used",
              "itemWebUrl": "https://www.ebay.co.uk/itm/2"}]
+        c.chat = fake_chat
         check("hints: both rows added", h.main(run, tmp, "FORD FOCUS"), 2)
         sheet = (run / "results_sheet.txt").read_text()
         check("hints: prices", ("listed \u00a30.00" in sheet, "listed \u00a312.50" in sheet), (True, True))

@@ -12,7 +12,7 @@ engine, model) rank first; eBay's visual order breaks ties. Cost: free (eBay API
 import base64, collections, io, json, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c
+import ebay_and_ai as c, build_lines
 
 PER_PHOTO = 3
 GENERIC = set("""USED GENUINE OEM NEW PART PARTS UNIT FREE POSTAGE FITS FOR WITH AND THE MK1 MK2 MK3 MK4
@@ -78,18 +78,19 @@ def rank(items, ctx):
 
 def main(run_dir, photo_dir, vehicle):
     """Rebuilds results.xlsx with up to 3 possible-match rows directly under each unpriced
-    photo (FAILED / NO PART NUMBER), keeping the scanned order. The validated
-    agent3_results.txt is left untouched; the merged sheet text is results_sheet.txt."""
+    photo (FAILED / NO PART NUMBER), keeping the scanned order. Look-alike titles go through the
+    name model so no raw eBay title reaches the sheet. The validated agent3_results.txt is left
+    untouched; the merged sheet text is results_sheet.txt."""
     run, photo_dir = Path(run_dir), Path(photo_dir)
     a3 = [l for l in (run / "agent3_results.txt").read_text().splitlines() if l.strip()]
     a2 = [l.split("|") for l in (run / "agent2_results.md").read_text().splitlines() if l.strip()]
     matched = [f[2] for f in a2 if len(f) >= 5 and f[1].strip() != "FAILED"]
     ctx = job_context(vehicle, matched)
-    out, trace, n_hints = [], {}, 0
+    entries, trace, hint_rows = [], {}, {}
     for line in a3:
-        out.append(line)
         f = line.split("|")
         if not (len(f) == 5 and f[0].strip().startswith(("FAILED", "NO PART NUMBER"))):
+            entries.append((line, None, None))
             continue
         img = f[4].strip()
         try:
@@ -99,17 +100,29 @@ def main(run_dir, photo_dir, vehicle):
         top = rank(found, ctx)[:PER_PHOTO]
         # (it.get("price") or {}): one listing with no price used to lose every hint in the folder
         trace[img] = [(it.get("title"), (it.get("price") or {}).get("value")) for it in top]
-        if not top:
-            out.append(f"\u21b3 POSSIBLE MATCH - none found by image search | | | | {img}")
-        for k, it in enumerate(top, 1):
+        hints = []
+        for it in top:
             s = c.summarize(it)
             title = (s["title"] or "").replace("|", " ")
-            price = f"listed \u00a3{s['price']:.2f}"
-            out.append(f"\u21b3 POSSIBLE MATCH {k} (check by eye) - {title} | {price} | {s['category']} | {s['url']} | {img}")
-            n_hints += 1
+            hid = f"h{len(hint_rows)}"
+            hint_rows[hid] = [img, "", title]
+            hints.append((hid, s))
+        entries.append((line, img, hints))
     (run / "possible_matches.json").write_text(json.dumps({"context": ctx.most_common(15), "hints": trace}, indent=1))
     if not trace:
         return 0
+    names = build_lines.clean_names(hint_rows, build_lines.start_model()) if hint_rows else {}
+    out, n_hints = [], 0
+    for line, img, hints in entries:
+        out.append(line)
+        if hints is None:
+            continue
+        if not hints:
+            out.append(f"\u21b3 POSSIBLE MATCH - none found by image search | | | | {img}")
+        for k, (hid, s) in enumerate(hints, 1):
+            price = f"listed \u00a3{s['price']:.2f}"
+            out.append(f"\u21b3 POSSIBLE MATCH {k} (check by eye) - {names[hid]} | {price} | {s['category']} | {s['url']} | {img}")
+            n_hints += 1
     (run / "results_sheet.txt").write_text("\n".join(out) + "\n")
     subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"), str(run / "results_sheet.txt"),
                     str(run / "results.xlsx")], capture_output=True, text=True, check=True)
