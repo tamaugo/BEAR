@@ -77,7 +77,7 @@ def person(photos=0, who="Sam", text=None, when="Today at 13:58", note=None, str
 
 def scenes():
     folder = discord_posts.folder_card("Q184", CAR)
-    fname = "Q184-ford-fiesta-mk7.xlsx"
+    fname = "Q184.xlsx"
     s = {}
     s["how-to-bear"] = ("Pinned guide. Read-only for everyone; the bot posts it once and pins it.",
                         bot(discord_posts.guide(ERRORS_ID), note="📌 Pinned"))

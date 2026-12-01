@@ -329,8 +329,9 @@ async def newfolder(inter: discord.Interaction, name: str):
     problem = car_channel_problem(ch)
     if problem:
         return await inter.response.send_message(problem, ephemeral=True)
-    if not fo.FOLDER_NAME.fullmatch(name):
-        return await inter.response.send_message(discord_posts.reply("bad_name"), ephemeral=True)
+    problem = fo.name_problem(name)   # any name goes (owner, 2026-12-01); only empty or too long is refused
+    if problem:
+        return await inter.response.send_message(discord_posts.reply(f"name_{problem}"), ephemeral=True)
     car = car_of(ch)
     if not car:
         await inter.response.send_message(discord_posts.reply("no_topic", name=name), ephemeral=True)
@@ -498,8 +499,9 @@ async def rename(inter: discord.Interaction, sku: str):
     if problem:
         return await inter.response.send_message(problem, ephemeral=True)
     sku = sku.strip()
-    if not rn.SKU.fullmatch(sku):
-        return await inter.response.send_message(discord_posts.reply("bad_sku"), ephemeral=True)
+    problem = rn.name_problem(sku)   # any SKU goes (owner, 2026-12-01); only empty or too long is refused
+    if problem:
+        return await inter.response.send_message(discord_posts.reply(f"sku_{problem}"), ephemeral=True)
     await inter.response.send_message(discord_posts.reply("rename_on_it", sku=sku), ephemeral=True)
     rcard = Card(ch)
     task = asyncio.create_task(rename_alone(ch, rcard, sku))
@@ -641,7 +643,7 @@ async def run_folder(ch, card, a, ready):
     a.update(state="downloading photos")
 
     # Download now: Discord's file links expire after 24 hours.
-    run_dir = new_dir(STORAGE / f"{fo.slug(ch.name)}-{ch.id}", folder)
+    run_dir = new_dir(STORAGE / f"{fo.slug(ch.name)}-{ch.id}", fo.file_name(folder))
     photos, results = run_dir / "photos", run_dir / "results"
     photos.mkdir(parents=True)
     a["run_dir"] = run_dir
@@ -885,8 +887,8 @@ class SkuAsk(discord.ui.View):
 
 
 class SkuBox(discord.ui.Modal, title="Rename the photos"):
-    sku = discord.ui.TextInput(label="SKU (letters, numbers, - and _)", placeholder="e.g. MYSKU",
-                               min_length=1, max_length=40)
+    sku = discord.ui.TextInput(label="SKU (anything you like)", placeholder="e.g. MYSKU",
+                               min_length=1, max_length=rn.NAME_MAX_BYTES)
 
     def __init__(self, ask):
         super().__init__(timeout=max(1, ask.deadline - time.time()) + 300)
@@ -896,8 +898,9 @@ class SkuBox(discord.ui.Modal, title="Rename the photos"):
         sku = self.sku.value.strip()
         if not self.ask.open():
             return await inter.response.send_message(discord_posts.reply("too_late", wait=self.ask.wait), ephemeral=True)
-        if not rn.SKU.fullmatch(sku):   # the button is still there to try again
-            return await inter.response.send_message(discord_posts.reply("bad_sku"), ephemeral=True)
+        problem = rn.name_problem(sku)
+        if problem:   # the button is still there to try again
+            return await inter.response.send_message(discord_posts.reply(f"sku_{problem}"), ephemeral=True)
         self.ask.answer.set_result(sku)
         log.info("SKU %s given by %s in %s", sku, inter.user, inter.channel)
         await inter.response.send_message(discord_posts.reply("sku_ok", sku=sku), ephemeral=True)
@@ -977,7 +980,7 @@ async def rename_folder(ch, rcard, folder, msgs, sku, before_post=None):
     if not picks:
         rename_log(ch, folder, sku, "no photos")
         return await rcard.show(discord_posts.rename_card("nothing", sku, folder, dev=dev()))
-    job = new_dir(RENAMES_DIR / f"{fo.slug(ch.name)}-{ch.id}", sku)
+    job = new_dir(RENAMES_DIR / f"{fo.slug(ch.name)}-{ch.id}", rn.file_name(sku))
     photos, zips = job / "photos", job / "zips"
     photos.mkdir(parents=True)
     zips.mkdir()
@@ -1005,7 +1008,7 @@ async def rename_folder(ch, rcard, folder, msgs, sku, before_post=None):
             await before_post()
         for k, (path, first, last) in enumerate(made, 1):
             try:
-                await ch.send(**discord_posts.kwargs(discord_posts.zip_post(sku, k, len(made), first, last)),
+                await ch.send(**discord_posts.kwargs(discord_posts.zip_post(path.name, k, len(made), first, last)),
                               file=discord.File(path, filename=path.name))
             except discord.DiscordException as e:
                 raise fo.FolderError("BEAR-D07", f"{path.name} ({path.stat().st_size} bytes) wasn't posted: "
@@ -1048,7 +1051,7 @@ async def report(ch, card, folder, car, rc, run_dir, results, started, jump_url=
         return await bot.fail(ch, folder, fo.classify(text), text[-1200:], logfile, card, jump_url=jump_url)
     a2 = results / "agent2_results.md"
     photos, priced = fo.count_results(a2.read_text() if a2.exists() else "")
-    name = fo.xlsx_name(folder, car)
+    name = fo.xlsx_name(folder)
     await card.show(discord_posts.done_card(folder, car, photos, priced, name, round((time.time() - started) / 60), dev(),
                                    late),
                     file=lambda: discord.File(xlsx, filename=name))

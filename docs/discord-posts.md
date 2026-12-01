@@ -53,7 +53,10 @@ BEAR Parts
 - When a car is finished, drag the channel into **🗄️ Done**. Commands there are refused.
   (Discord allows 50 channels per category and 500 per server.)
 
-**Folder names:** the yard's own box label, e.g. `Q184`. Letters, numbers, `-`, `_`.
+**Folder names:** anything the owner types, e.g. `Q184`, kept exactly as typed. The spreadsheet is named
+after it: `Q184.xlsx`. The only refusals are an empty name or one too long for a file name (about 200
+letters). A character no file name can hold (`/ \ : * ? " < > |`) is swapped for its look-alike in the file
+name only (`Q1/2` → `Q1／2.xlsx`). SKUs for `/rename` follow the same rule.
 
 **Emoji:** none needed: only part-number photos are uploaded and every photo is a part (💸
 was dropped on 2026-10-27). Later, maybe: four custom emojis for location (`:nsf:` `:nsr:` `:osf:` `:osr:`). Upload them as server emojis so they look the

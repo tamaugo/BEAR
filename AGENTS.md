@@ -33,6 +33,11 @@ explain things in plain English.
   give options with a recommendation, and wait for the owner to choose.
 - **No version bumps.** Don't change `VERSION` or `CHANGELOG.md`; the owner does that once a
   release is complete.
+- **Folder names and SKUs are whatever the owner types, kept exactly.** Never add rules on which
+  characters are allowed, never shorten or tidy them, and the spreadsheet is always named
+  `<folder name>.xlsx`. The only refusals are an empty name or one too long for a file name; a
+  character no file name can hold becomes its look-alike in the file name only.
+  `tests/test_discord_offline.py` and `tests/test_discord_flow_offline.py` check this.
 - **Keys never appear in chat, logs or code.** Never read or print `.env`.
 - Say **"folder"**, never "box", and **"part photos"**, never "job photos" or "customer photos".
   Part photos are not secret (they're the kind of photo anyone sees on eBay). They stay out of git

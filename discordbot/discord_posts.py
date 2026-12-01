@@ -13,6 +13,10 @@ The feel, in short (docs/discord-posts.md has the full layout and reasoning):
   credit, logs) goes to the error channel, and the car channel just says "the owner has been told".
 - Phone first: short lines, the action in bold, no walls of text.
 """
+import re
+
+from rename_photos import zip_name
+
 # Colours (the web page's palette: --brand, --ok, --error; plus Discord's own amber and grey).
 BRAND = 0x9F3434
 GREEN = 0x3DDC84
@@ -22,6 +26,14 @@ GREY = 0x4E5058
 
 BEAR = "\N{BEAR FACE}"
 FOLDER = "\N{FILE FOLDER}"
+
+
+def shown(name):
+    """A folder name or SKU as it goes in a post: Discord's markdown characters escaped, so Q_1_*
+    shows as Q_1_* and not in italics. folders.marker_name undoes this to read the marker back."""
+    return re.sub(r"([\\*_~`|<>#\[\]()])", r"\\\1", str(name))
+
+
 TAG = "\N{LABEL}\N{VARIATION SELECTOR-16}"
 
 # Slash commands: names are agreed, this is the text people see when they type "/".
@@ -167,12 +179,12 @@ def folder_card(name, car, dev=False):
     how = ("**1.** Upload the **part-number photos**, any way you like\n"
            "**2.** **/run** when the folder is done")
     return _post(_embed(BRAND, description=f"**{car}**\n\n{how}", footer=_footer(dev, "Every photo is one part")),
-                 content=f"{FOLDER} Folder **{name}**")
+                 content=f"{FOLDER} Folder **{shown(name)}**")
 
 
 def open_folder_warning(previous):
     """Ephemeral note on /newfolder when the folder before it was never /run (its photos would be skipped)."""
-    return (f"Heads up: folder **{previous}** was never run. **/run** now uses this new folder. "
+    return (f"Heads up: folder **{shown(previous)}** was never run. **/run** now uses this new folder. "
             f"To price the earlier photos, upload them again below this folder's marker, then **/run**.")
 
 
@@ -186,21 +198,21 @@ def run_card(state, folder, car, parts=None, got=None, queue_ahead=None, since=N
     still looking for it."""
     p = _plural(parts, "part") if parts is not None else None
     if state == "checking":
-        title = f"{FOLDER} {folder} · Checking the folder" if folder else f"{FOLDER} Checking the folder"
+        title = f"{FOLDER} {shown(folder)} · Checking the folder" if folder else f"{FOLDER} Checking the folder"
         colour, line = GREY, "Looking for photos ..."
     elif state == "waiting":
-        title, colour = f"{FOLDER} {folder} · Waiting for uploads", AMBER
+        title, colour = f"{FOLDER} {shown(folder)} · Waiting for uploads", AMBER
         line = (f"Photos are still arriving. BEAR starts once none have come in for "
                 f"{wait_seconds or 30} seconds.")
     elif state == "downloading":
-        title, colour = f"{FOLDER} {folder} · Running {p}", GREY
+        title, colour = f"{FOLDER} {shown(folder)} · Running {p}", GREY
         line = f"Saving the photos ... {got or 0}/{parts}"
     elif state == "queued":
-        title, colour = f"{FOLDER} {folder} · Running {p}", AMBER
+        title, colour = f"{FOLDER} {shown(folder)} · Running {p}", AMBER
         ahead = f"{_plural(queue_ahead, 'folder')} ahead" if queue_ahead else "next in line"
         line = f"Queued: {ahead}. BEAR prices {max_runs or 2} folders at once."
     elif state == "running":
-        title, colour = f"{FOLDER} {folder} · Running {p}", GREY
+        title, colour = f"{FOLDER} {shown(folder)} · Running {p}", GREY
         line = f"{BEAR} BEAR is pricing the parts" + (f" (started {_when(since)})" if since else "") + "."
     else:
         raise ValueError(f"unknown run state {state!r}")
@@ -223,7 +235,7 @@ def done_card(folder, car, parts, priced, filename, minutes=None, dev=False, lat
         lines.append(f"\n\N{WARNING SIGN} **{_plural(late, 'upload')} arrived after /run started** and "
                      f"{'is' if late == 1 else 'are'} not in this spreadsheet. **/run** again to price the whole folder.")
     extra = f"took {minutes} min" if minutes is not None else None
-    return _post(_embed(GREEN, f"\N{WHITE HEAVY CHECK MARK} {folder} · Done", "\n".join(lines),
+    return _post(_embed(GREEN, f"\N{WHITE HEAVY CHECK MARK} {shown(folder)} · Done", "\n".join(lines),
                         footer=_footer(dev, extra)))
 
 
@@ -237,12 +249,12 @@ def problem_card(folder, code, error_channel_id, photo_links=(), dev=False, part
                + ("The rest of the spreadsheet is fine." if partial else "Your photos are saved."))
     desc = fix
     if photo_links:
-        shown = list(photo_links)[:10]
+        first10 = list(photo_links)[:10]
         desc += "\n\n" + "\n".join(f"\N{BLACK RIGHT-POINTING TRIANGLE} [Photo {i}]({u})"
-                                    for i, u in enumerate(shown, 1))
-        if len(photo_links) > len(shown):
-            desc += f"\n... and {len(photo_links) - len(shown)} more (see <#{error_channel_id}>)"
-    name = f"{folder} · " if folder else ""
+                                    for i, u in enumerate(first10, 1))
+        if len(photo_links) > len(first10):
+            desc += f"\n... and {len(photo_links) - len(first10)} more (see <#{error_channel_id}>)"
+    name = f"{shown(folder)} · " if folder else ""
     title = f"\N{CROSS MARK} {name}{TITLES.get(code, 'Problem')}" if not partial else \
         f"\N{WARNING SIGN} {name}Some parts not priced"
     return _post(_embed(RED if not partial else AMBER, title, desc, footer=_footer(dev, code)))
@@ -251,7 +263,7 @@ def problem_card(folder, code, error_channel_id, photo_links=(), dev=False, part
 def stopped_card(folder, dev=False, restarted=False):
     """Last edit of the run card after /quit. restarted=True: the bot was restarted (an update or a
     fix) while the folder was running, and the run went with it."""
-    name = f"{folder} · " if folder else ""
+    name = f"{shown(folder)} · " if folder else ""
     if restarted:
         return _post(_embed(RED, f"\N{BLACK SQUARE FOR STOP} {name}Stopped by a restart",
                             "BEAR was restarted (an update or a fix) while this folder was running, so it "
@@ -269,7 +281,7 @@ def stopped_card(folder, dev=False, restarted=False):
 def rename_card(state, sku=None, folder=None, deadline=None, photos=None, got=None, zips=None,
                 first=None, last=None, others=0, too_big=(), alone=False, dev=False):
     """alone=True for /rename on its own (no spreadsheet to wait for)."""
-    tag = f"{TAG} {sku} · " if sku else f"{TAG} "
+    tag = f"{TAG} {shown(sku)} · " if sku else f"{TAG} "
     if state == "offer":
         return _post(_embed(AMBER, f"{TAG} Rename the photos?",
                             "Tap **Rename photos** and type a SKU. Every photo in this folder comes back "
@@ -282,7 +294,7 @@ def rename_card(state, sku=None, folder=None, deadline=None, photos=None, got=No
         return _post(_embed(RED, f"\N{BLACK SQUARE FOR STOP} {tag}Stopped",
                             "Stopped with **/quit**: no zip will be posted.", footer=_footer(dev)))
     if state == "nothing":
-        where = f"folder **{folder}**" if folder else "this folder"
+        where = f"folder **{shown(folder)}**" if folder else "this folder"
         return _post(_embed(GREY, f"{tag}Nothing to rename", f"There are no photos in {where}.",
                             footer=_footer(dev)))
     if state == "waiting":
@@ -292,16 +304,16 @@ def rename_card(state, sku=None, folder=None, deadline=None, photos=None, got=No
     elif state == "posting":
         line = "Posting the zip ..." if alone else "Zip ready. It's posted after the spreadsheet."
     elif state == "done":
-        lines = [f"Folder **{folder}**: `{first}` to `{last}`." if photos > 1 else f"Folder **{folder}**: `{first}`.",
-                 f"In {_plural(zips, 'zip')} below, from `{sku}-1.zip`." if zips else "No zip: see below."]
+        lines = [f"Folder **{shown(folder)}**: `{first}` to `{last}`." if photos > 1 else f"Folder **{shown(folder)}**: `{first}`.",
+                 f"In {_plural(zips, 'zip')} below, from `{zip_name(sku, 1)}`." if zips else "No zip: see below."]
         if others:
             lines.append(f"{_plural(others, 'file')} that isn't a photo was left out." if others == 1
                          else f"{others} files that aren't photos were left out.")
         if too_big:
-            shown = ", ".join(f"`{n}`" for n in list(too_big)[:10])
-            lines.append(f"Too big for Discord, kept on the server: {shown}"
+            listed = ", ".join(f"`{n}`" for n in list(too_big)[:10])
+            lines.append(f"Too big for Discord, kept on the server: {listed}"
                          + (f" and {len(too_big) - 10} more" if len(too_big) > 10 else "") + ".")
-        return _post(_embed(GREEN, f"{TAG} {sku} · {_plural(photos, 'photo')} renamed",
+        return _post(_embed(GREEN, f"{TAG} {shown(sku)} · {_plural(photos, 'photo')} renamed",
                             "\n".join(lines), footer=_footer(dev)))
     else:
         raise ValueError(f"unknown rename state {state!r}")
@@ -309,10 +321,10 @@ def rename_card(state, sku=None, folder=None, deadline=None, photos=None, got=No
     return _post(_embed(GREY, title, line, footer=_footer(dev)))
 
 
-def zip_post(sku, n, total, first, last):
+def zip_post(zip_file, n, total, first, last):
     """The line on each zip message: MYSKU-1.zip (1 of 2): MYSKU-1.jpg to MYSKU-14.jpg."""
     span = f"`{first}` to `{last}`" if first != last else f"`{first}`"
-    return {"content": _cut(f"{TAG} **{sku}-{n}.zip** ({n} of {total}): {span}", LIMITS["content"]), "embeds": []}
+    return {"content": _cut(f"{TAG} **{shown(zip_file)}** ({n} of {total}): {span}", LIMITS["content"]), "embeds": []}
 
 
 # --- Error channel -------------------------------------------------------------------------------
@@ -321,7 +333,7 @@ def error_report(folder, code, meaning, fix, channel_id, car=None, detail="", ju
     """The error channel post. meaning/fix are the owner-facing text (folders.ERRORS). The content
     line keeps the agreed format so it reads right in notifications and search:
     **Q184** encountered an issue — `BEAR-D05` — fix: ..."""
-    content = f"**{folder}** encountered an issue — `{code}` — fix: {fix}"
+    content = f"**{shown(folder)}** encountered an issue — `{code}` — fix: {fix}"
     fields = [("Car channel", f"<#{channel_id}>" + (f" · [jump to the folder]({jump_url})" if jump_url else ""), True)]
     if car:
         fields.append(("Car", car, True))
@@ -449,7 +461,7 @@ def status_card(active, max_runs, now, dev=False):
     for a in active:
         mins = int((now - a["since"]) // 60)
         parts = f" · {_plural(a['parts'], 'part')}" if a.get("parts") else ""
-        rows.append(f"**{a['folder']}** in <#{a['channel_id']}> · {a['state']}{parts} · {mins} min")
+        rows.append(f"**{shown(a['folder'])}** in <#{a['channel_id']}> · {a['state']}{parts} · {mins} min")
     running = sum(1 for a in active if a["state"] == "running")
     return _post(_embed(GREY, f"{BEAR} {running} of {max_runs} running", "\n".join(rows), footer=_footer(dev)))
 
@@ -459,14 +471,16 @@ def status_card(active, max_runs, now, dev=False):
 
 REPLIES = {
     "not_car_channel": "Use this in a car's channel (the ones under **Cars**).",
-    "bad_name": "Folder names are letters, numbers, `-` and `_` only, up to 40, e.g. `Q184`.",
+    "name_empty": "Type a folder name: anything you like, e.g. `Q184`.",
+    "name_too_long": "That folder name is too long for a file name. Make it shorter (up to about 200 letters).",
     "busy": "Folder **{folder}** here is still {state}. **/run** again once it's done.",
     "no_topic": "Folder **{name}** not started: this channel has no car in its topic yet.",
     "topic_order": "Check this channel's topic: it should start with the make (e.g. `FORD ...`), not "
                    "`{first}`. BEAR uses the first word as the make.",
     "on_it": "On it: the card below shows how it's going.",
     "oops": "Something went wrong on BEAR's side (`BEAR-R01`). The owner can see it in the bot's log.",
-    "bad_sku": "SKUs are letters, numbers, `-` and `_` only, up to 40, e.g. `MYSKU`.",
+    "sku_empty": "Type a SKU: anything you like, e.g. `MYSKU`.",
+    "sku_too_long": "That SKU is too long for a file name. Make it shorter (up to about 200 letters).",
     "too_late": "Too late: renaming closed after {wait} seconds. Use **/rename** to rename the photos.",
     "sku_ok": "Got it: the photos will be named **{sku}-1**, **{sku}-2** ...",
     "rename_on_it": "Renaming the photos as **{sku}-1**, **{sku}-2** ...: the card below shows how it's going.",
@@ -484,7 +498,8 @@ REPLIES = {
 
 
 def reply(key, **values):
-    return REPLIES[key].format(**values)
+    names = {k: shown(v) for k, v in values.items() if k in ("folder", "name", "sku")}
+    return REPLIES[key].format(**{**values, **names})
 
 
 # --- Pinned guide --------------------------------------------------------------------------------

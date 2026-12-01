@@ -119,9 +119,17 @@ check("BEAR names carry no location or NULL codes", [fo.photo_name(i, "IMG_NSF_N
       ["001.jpg", "002.jpg"])
 check("BEAR keeps upload order", sorted([fo.photo_name(i, "x.jpg") for i in (10, 2, 1)], key=build_lines.image_no),
       ["001.jpg", "002.jpg", "010.jpg"])
-check("xlsx name", fo.xlsx_name("Q184", "FORD FIESTA MK7 2012 HATCHBACK 1.4 DIESEL"), "Q184-ford-fiesta-mk7.xlsx")
-check("folder names", [bool(fo.FOLDER_NAME.match(n)) for n in ["Q184", "box_2-b", "", "-x", "a b", "../x", "x" * 41]],
-      [True, True, False, False, False, False, False])
+# Folder names: anything goes, kept exactly (owner, 2026-12-01: never restrict or change them again).
+check("xlsx name is the folder name", fo.xlsx_name("Q184"), "Q184.xlsx")
+check("xlsx name keeps any name", fo.xlsx_name("bay 3 - Ford's *best* #1 \N{BEAR FACE}"), "bay 3 - Ford's ＊best＊ #1 \N{BEAR FACE}.xlsx")
+check("xlsx name can't make folders", fo.xlsx_name("../a/b\\c"), "..／a／b＼c.xlsx")
+check("folder names", [fo.name_problem(n) for n in ["Q184", "a b", "-x", "../x", "x" * 41, "\N{BEAR FACE}*_~`|<>#[]()",
+                                                    "", "  ", "x" * 201]],
+      [None, None, None, None, None, None, "empty", "empty", "too_long"])
+for odd in ["Q184", "Box_7-a", "a *b* _c_ ~~d~~ `e` |f| <g> #h [i](j) \\k", "\N{BEAR FACE} 12/3 ?: \"x\""]:
+    check(f"marker round trip {odd!r}", fo.marker_name(msg(BOT, content=fo.marker(odd)), BOT.id), odd)
+check("marker from before any name went", fo.marker_name(msg(BOT, content="\N{FILE FOLDER} Folder **Box_7-a**"), BOT.id),
+      "Box_7-a")
 
 # Results and error codes.
 a2 = "001.jpg | 1810A001 | T | 45.99 | u\n002.jpg | FAILED | Agent 2 | No eBay Listing Found\n\n"
@@ -302,8 +310,10 @@ check("rename by content type", rn.is_image(NS(filename="photo", content_type="i
 check("rename names", [rn.new_name("MYSKU", i, f) for i, f in [(1, "IMG_4821.JPG"), (12, "x.webp"), (3, "noext")]],
       ["MYSKU-1.jpg", "MYSKU-12.webp", "MYSKU-3.jpg"])
 check("zip names", [rn.zip_name("MYSKU", 1), rn.zip_name("MYSKU", 2)], ["MYSKU-1.zip", "MYSKU-2.zip"])
-check("SKUs", [bool(rn.SKU.match(n)) for n in ["MYSKU", "AB-12_c", "", "-x", "a b", "../x", "x" * 41]],
-      [True, True, False, False, False, False, False])
+check("SKUs", [rn.name_problem(n) for n in ["MYSKU", "AB-12_c", "-x", "a b", "../x", "x" * 41, "", "x" * 201]],
+      [None, None, None, None, None, None, "empty", "too_long"])
+check("any SKU names the photos", [rn.new_name("My SKU: 1/2", 1, "a.JPG"), rn.zip_name("My SKU: 1/2", 1)],
+      ["My SKU： 1／2-1.jpg", "My SKU： 1／2-1.zip"])
 MB = 1024 * 1024
 files = [(f"S-{i}.jpg", 3 * MB) for i in range(1, 8)]
 plan, big = rn.plan_zips(files, 10 * MB)

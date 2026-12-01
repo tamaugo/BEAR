@@ -53,6 +53,7 @@ check("owner problem says nothing to do", "Nothing for you to do" in discord_pos
 check("photo links capped at 10", discord_posts.problem_card("Q1", "BEAR-D05", 9, ["u"] * 14)["embeds"][0]["description"].count("[Photo") == 10)
 
 m = MARKER.match(discord_posts.folder_card("Q184", CAR)["content"])
+check("odd names show as typed", discord_posts.folder_card("Q_1_ *x*", CAR)["content"] == "\N{FILE FOLDER} Folder **Q\\_1\\_ \\*x\\***")
 check("marker exactly matches the backend", discord_posts.folder_card("Q184", CAR)["content"] == marker("Q184"))
 check("marker reads back", m and m.group(1) == "Q184")
 fits("folder", discord_posts.folder_card("Q184", CAR, dev=True))
@@ -69,7 +70,7 @@ try:
     fails.append("unknown state accepted")
 except ValueError:
     pass
-fits("done", discord_posts.done_card("Q184", CAR, 12, 10, "Q184-ford-fiesta-mk7.xlsx", 9, dev=True))
+fits("done", discord_posts.done_card("Q184", CAR, 12, 10, "Q184.xlsx", 9, dev=True))
 check("done says 2 not priced", "2 not priced" in discord_posts.done_card("Q", CAR, 12, 10, "f.xlsx")["embeds"][0]["description"])
 check("done all priced has no 'not priced'", "not priced" not in discord_posts.done_card("Q", CAR, 5, 5, "f.xlsx")["embeds"][0]["description"])
 fits("status empty", discord_posts.status_card([], 2, 1000))
@@ -152,7 +153,7 @@ check("done names the photos", "`MYSKU-1.jpg` to `MYSKU-6.jpg`" in done["descrip
 check("rename cards carry the tag", all(discord_posts.TAG in discord_posts.rename_card(s, "S", "Q", photos=1, zips=1, first="S-1.jpg",
                                                                   last="S-1.jpg")["embeds"][0]["title"]
                                         for s in ("skipped", "stopped", "nothing", "waiting", "saving", "posting", "done")))
-check("zip line", discord_posts.zip_post("MYSKU", 1, 2, "MYSKU-1.jpg", "MYSKU-14.jpg")["content"].endswith(
+check("zip line", discord_posts.zip_post("MYSKU-1.zip", 1, 2, "MYSKU-1.jpg", "MYSKU-14.jpg")["content"].endswith(
     "**MYSKU-1.zip** (1 of 2): `MYSKU-1.jpg` to `MYSKU-14.jpg`"))
 try:
     discord_posts.rename_card("bogus")
