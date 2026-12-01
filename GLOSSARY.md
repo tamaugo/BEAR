@@ -15,10 +15,10 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 | **Spreadsheet** (`results.xlsx`) | What a run posts: one line per part photo. |
 | **Line** (or row) | One part in the spreadsheet: name, part number, price, listing link, photo. The rule is that **every line is right, or it isn't there**: a wrong line is worse than a missing one. |
 | **FAILED row** | A photo BEAR couldn't price. It says why (e.g. "eBay Lookup Unavailable"). |
-| **Possible matches** | Up to 3 shaded rows under an unpriced photo, from eBay's search by photo. Hints to check by eye, never a BEAR price. |
+| **Possible matches** | Up to 3 look-alike lines from eBay's search by photo, in place of a photo BEAR looked at but couldn't price. Each is written like any other line (car, part name, price) and shaded orange, so it is checked by eye. If eBay finds none, the photo's line says "none found". One line is always a part or what a part could be. |
 | **Null part** | A part photo where BEAR ends up with no usable part number: it read none, or every number it read was rejected. Avoid "no-number part", "unnumbered part". |
 | **Null part ID** | The system being built (in testing, 29 Nov 2026) to price a **null part** with no checking by hand: one trusted line, shaded light blue so you know it priced it. A null part line is right when the listing is the same kind of part for the same car model (side and front/rear don't matter). When it isn't sure, the row says so and the **fallback** is shown instead of a guess. It will replace **no-number pricing** and **possible matches** once proved. |
-| **Fallback** | What a **null part** gets when **null part ID** isn't sure: a row saying it failed, with the look-alike eBay listings under it (orange shading), so there is still something to go off. |
+| **Fallback** | What a **null part** gets when **null part ID** isn't sure: the **possible matches** for the photo, in place of a failed line, so there is still something to go off. |
 | **#part-id** | A separate channel: post one photo and get Jev's top 3 part numbers to pick from. Its code is separate from runs (`partid/`). |
 | **#bear-errors** | The error channel. Problems, error codes and the weekly summary go here. |
 

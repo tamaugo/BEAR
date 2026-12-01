@@ -106,7 +106,7 @@ def process(name, s1, vehicle, make, photo_path=None):
     """The eBay check and pick and price on one photo's read. Every line is right or it is not there (owner, 28 Nov 2026): when
     no number survives the checks (none read, none on eBay, or all rejected), the part is treated exactly
     like a part with no number and no-number pricing prices it by what it is (unless BEAR_NO_NUMBER=off). A no-number pricing
-    that finds nothing keeps the FAILED row, with the look-alike hints under it."""
+    that finds nothing keeps the FAILED row, which the look-alike lines replace in the spreadsheet."""
     line, tr = process_number(name, s1, vehicle, make, photo_path)
     if line.endswith(NO_NUMBER_LEFT) and s1 and s4.enabled():
         tr["to_stage4"] = True
@@ -289,7 +289,7 @@ def finish(out_dir, photo_dir, vehicle, spend0, n):
     try:
         added = possible_matches.main(out_dir, photo_dir, vehicle)
         if added:
-            print(f"Added {added} possible-match rows (shaded, check by eye) under unpriced photos in results.xlsx")
+            print(f"Added {added} look-alike lines (shaded, check by eye) in place of unpriced photos in results.xlsx")
     except Exception as e:  # hints are a convenience; never fail the run over them
         print(f"(image hints skipped: {type(e).__name__})")
     cost = c.total_spend() - spend0

@@ -311,7 +311,8 @@ def audit_checks():
         c.chat = fake_chat
         check("hints: both rows added", h.main(run, tmp, "FORD FOCUS"), 2)
         sheet = (run / "results_sheet.txt").read_text()
-        check("hints: prices", ("listed \u00a30.00" in sheet, "listed \u00a312.50" in sheet), (True, True))
+        # no price from eBay: blank, never the 19.99 floor; 12.50 goes on the x.99 rule (floor 19.99)
+        check("hints: prices", [l.split("|")[1].strip() for l in sheet.splitlines()], ["", "19.99"])
     finally:
         c.LEDGER, c._SPEND_AT_IMPORT, c.chat = saved[:3]
         h.search_by_image = saved[4]

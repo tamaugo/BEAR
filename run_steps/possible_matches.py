@@ -2,8 +2,12 @@
 
 eBay's search-by-image returns listings that LOOK like the photo. Measured 2026-10-01:
 right part in the top 50 for 5/9 photos with known answers, and a vision "same part?"
-check on listing photos said SAME for 3/4 wrong parts. So hints never carry a BEAR price:
-they sit as shaded rows ("listed £x") directly under the unpriced photo's row in results.xlsx for the operator to eyeball (one click instead of a Google search).
+check on listing photos said SAME for 3/4 wrong parts. So they are only ever look-alikes to check
+by eye, marked by their orange shading. Owner's layout (30 Nov 2026): one line is either a part or
+what a part could be. A photo BEAR looked at properly but couldn't price loses its FAILED line: the
+look-alikes take its place, written like any other line (car - name, price on the x.99 rule), or
+"none found" if there are none. A photo that failed because a service was down keeps its FAILED
+line with no look-alikes, so it is clear the folder should be run again.
 
 Ranking: the parts in one job come off one car, so listings whose titles share words with
 the vehicle string and with the titles of this job's successfully matched parts (make,
@@ -12,9 +16,18 @@ engine, model) rank first; eBay's visual order breaks ties. Cost: free (eBay API
 import base64, collections, io, json, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, build_lines
+import ebay_and_ai as c, build_lines, pick_and_price
 
 PER_PHOTO = 3
+# Lines BEAR wrote after looking properly and finding nothing: these get look-alikes in their place.
+# Every other FAILED line (a service down, the spend limit, a photo that won't open) stays as it is.
+LOOKED_NOT_FOUND = ("FAILED - Agent 1 - Could Not Produce Clear Part Number",
+                    "FAILED - Agent 2 - No eBay Listing Found",
+                    "FAILED - Null part ID failed",
+                    "NO PART NUMBER")
+# Marks a look-alike line in results_sheet.txt; write_spreadsheet.py shades the line and drops the mark.
+LOOK_ALIKE = "\u21b3 "
+NONE_FOUND = "\u21b3 POSSIBLE MATCH - none found by image search"
 GENERIC = set("""USED GENUINE OEM NEW PART PARTS UNIT FREE POSTAGE FITS FOR WITH AND THE MK1 MK2 MK3 MK4
 FRONT REAR LEFT RIGHT DIESEL PETROL ENGINE SENSOR PUMP MODULE ASSEMBLY X1 1X PCS SET""".split())
 
@@ -76,10 +89,18 @@ def rank(items, ctx):
     return [x[3] for x in scored]
 
 
+def look_alike_line(vehicle, name, s, img):
+    """A look-alike written like any other line: car - name, the price on BEAR's x.99 rule (blank
+    when eBay gave no price), category, link and photo. The LOOK_ALIKE mark shades it."""
+    price = f"{pick_and_price.sell_price(s['price']):.2f}" if s["price"] > 0 else ""
+    return f"{LOOK_ALIKE}{vehicle} - {name} | {price} | {s['category']} | {s['url']} | {img}"
+
+
 def main(run_dir, photo_dir, vehicle):
-    """Rebuilds results.xlsx with up to 3 possible-match rows directly under each unpriced
-    photo (FAILED / NO PART NUMBER), keeping the scanned order. Look-alike titles go through the
-    name model so no raw eBay title reaches the sheet. The validated agent3_results.txt is left
+    """Rebuilds results.xlsx with up to 3 look-alike lines in place of each line BEAR looked at
+    properly but couldn't price (LOOKED_NOT_FOUND), keeping the scanned order. Look-alike titles go
+    through the name model so no raw eBay title reaches the sheet; if the name model fails, those
+    photos say "none found" and the run still finishes. The validated agent3_results.txt is left
     untouched; the merged sheet text is results_sheet.txt."""
     run, photo_dir = Path(run_dir), Path(photo_dir)
     a3 = [l for l in (run / "agent3_results.txt").read_text().splitlines() if l.strip()]
@@ -89,7 +110,7 @@ def main(run_dir, photo_dir, vehicle):
     entries, trace, hint_rows = [], {}, {}
     for line in a3:
         f = line.split("|")
-        if not (len(f) == 5 and f[0].strip().startswith(("FAILED", "NO PART NUMBER"))):
+        if not (len(f) == 5 and f[0].strip().startswith(LOOKED_NOT_FOUND)):
             entries.append((line, None, None))
             continue
         img = f[4].strip()
@@ -111,18 +132,21 @@ def main(run_dir, photo_dir, vehicle):
     (run / "possible_matches.json").write_text(json.dumps({"context": ctx.most_common(15), "hints": trace}, indent=1))
     if not trace:
         return 0
-    names = build_lines.clean_names(hint_rows, build_lines.start_model()) if hint_rows else {}
+    try:
+        names = build_lines.clean_names(hint_rows, build_lines.start_model()) if hint_rows else {}
+    except build_lines.NamesFailed as e:   # never a raw eBay title, never the whole run lost
+        print(f"Look-alikes left out: {e}", file=sys.stderr, flush=True)
+        names = None
     out, n_hints = [], 0
     for line, img, hints in entries:
-        out.append(line)
         if hints is None:
-            continue
-        if not hints:
-            out.append(f"\u21b3 POSSIBLE MATCH - none found by image search | | | | {img}")
-        for k, (hid, s) in enumerate(hints, 1):
-            price = f"listed \u00a3{s['price']:.2f}"
-            out.append(f"\u21b3 POSSIBLE MATCH {k} (check by eye) - {names[hid]} | {price} | {s['category']} | {s['url']} | {img}")
-            n_hints += 1
+            out.append(line)
+        elif not hints or names is None:
+            out.append(f"{NONE_FOUND} | | | | {img}")
+        else:
+            for hid, s in hints:
+                out.append(look_alike_line(vehicle, names[hid], s, img))
+                n_hints += 1
     (run / "results_sheet.txt").write_text("\n".join(out) + "\n")
     subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"), str(run / "results_sheet.txt"),
                     str(run / "results.xlsx")], capture_output=True, text=True, check=True)

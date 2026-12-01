@@ -39,7 +39,9 @@ kept at all leaves the FAILED row. `run_steps/price_without_number.py`; about 0.
 `trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
 `veto_all`, `to_stage4`, `no_number`).
 
-Unpriced photos get up to 3 eBay search-by-image suggestions, shaded, to check by eye.
+A photo BEAR looked at but couldn't price gets up to 3 eBay search-by-image look-alikes in place of its FAILED
+line: written like any other line (car - name, price on the x.99 rule), shaded orange, to check by eye; or one
+"none found" line. A photo that failed because a service was down keeps its FAILED line, so run the folder again.
 `#part-id` is separate: a photo posted there gets Jev's top 3 part numbers to pick from (`partid/`). A part
 with no number is marked 🚫 and looked up on eBay by its photo; `/sheet` lists the look-alikes under it.
 
