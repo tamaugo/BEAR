@@ -3,8 +3,8 @@
 eBay's search-by-image returns listings that LOOK like the photo. Measured 2026-10-01:
 right part in the top 50 for 5/9 photos with known answers, and a vision "same part?"
 check on listing photos said SAME for 3/4 wrong parts. So they are only ever look-alikes to check
-by eye, marked by their orange shading. Owner's layout (30 Nov 2026): one line is either a part or
-what a part could be. A photo BEAR looked at properly but couldn't price loses its FAILED line: the
+by eye, marked by their orange shading. One line is either a part or what a part could be (see
+docs/how-bear-works.md). A photo BEAR looked at properly but couldn't price loses its FAILED line: the
 look-alikes take its place, written like any other line (car - name, price on the x.99 rule), or
 "none found" if there are none. A photo that failed because a service was down keeps its FAILED
 line with no look-alikes, so it is clear the folder should be run again.
