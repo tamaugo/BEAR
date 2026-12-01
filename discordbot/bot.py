@@ -41,6 +41,7 @@ Settings come from the environment, then .env at the repo root (docs/server-setu
   BEAR_EBAY_DAILY_LIMIT  eBay's daily call allowance (5000); the error channel hears at 80% of it
   BEAR_NO_NUMBER       off stops pricing parts with no part number by what they are (on); read at each /run
   BEAR_NO_NUMBER_NAMER a vision model that names those parts (blank: the photo read's description, no extra cost)
+  BEAR_NULL_PART_ID    null part ID mode: off (default), test (side-by-side tab), or on; read at each /run
 Looking after itself (upkeep.py): every /run is added to the usage log; once a day old photos are
 cleared and the keys, credit and disk are checked (the error channel hears only about problems);
 each Monday the error channel gets the week's summary. /health and /summary show both at any time,

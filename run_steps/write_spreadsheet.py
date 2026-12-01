@@ -66,6 +66,7 @@ eBay gave it.
 """
 
 import io
+import json
 import os
 import re
 import sys
@@ -83,6 +84,19 @@ COLUMN_WIDTHS = [70, 10, 18, 46, 22]
 MALFORMED_PREFIX = "MALFORMED ROW"
 
 SHEET_NAME = "Parts"
+TEST_SHEET_NAME = "Null part ID test"
+TEST_HEADERS = [
+    "photo",
+    "today's answer",
+    "today's price",
+    "today's link",
+    "today's cost",
+    "null part ID answer",
+    "null part ID price",
+    "null part ID link",
+    "null part ID cost",
+]
+TEST_COLUMN_WIDTHS = [18, 42, 13, 42, 13, 42, 16, 42, 16]
 
 # Indices into the <cellXfs> list built by styles_xml(). A cell picks its
 # formatting with s="<index>", so these two must stay in step.
@@ -96,6 +110,7 @@ STYLE_NULL_PART = 6       # priced null part rows: light blue across the whole l
 STYLE_NULL_PART_PRICE = 7
 STYLE_NULL_PART_LINK = 8
 STYLE_HINT_PRICE = 9      # look-alike price: 0.00, italic grey on light orange
+STYLE_COST = 10           # USD cost on the test tab: $0.0000
 
 # Rows whose part info starts with this mark are look-alikes from eBay's search by photo
 # (run_steps/possible_matches.py), in place of a part BEAR couldn't price. They are shaded so
@@ -225,6 +240,20 @@ def read_null_part_images(input_path: str) -> set[str]:
     return images
 
 
+def read_test_tab_rows(input_path: str):
+    """Side-by-side null part ID test rows from sibling null_part_id_test.json, or None when absent."""
+    test_path = os.path.join(os.path.dirname(os.path.abspath(input_path)), "null_part_id_test.json")
+    if not os.path.isfile(test_path):
+        return None
+    try:
+        with open(test_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    rows = data.get("rows") if isinstance(data, dict) else None
+    return rows if isinstance(rows, list) else None
+
+
 def read_rows(path: str):
     """Read the input file into a list of (line_number, fields, malformed)."""
     rows = []
@@ -267,7 +296,12 @@ def read_rows(path: str):
 # scale, where a run is tens of rows.
 # --------------------------------------------------------------------------
 
-def content_types_xml() -> str:
+def content_types_xml(has_test_tab: bool = False) -> str:
+    extra = (
+        '<Override PartName="/xl/worksheets/sheet2.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        if has_test_tab else ""
+    )
     return (
         f"{XML_DECL}"
         f'<Types xmlns="{NS_CONTENT_TYPES}">'
@@ -275,6 +309,7 @@ def content_types_xml() -> str:
         '<Default Extension="xml" ContentType="application/xml"/>'
         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
         '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        f"{extra}"
         '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
         "</Types>"
     )
@@ -289,16 +324,29 @@ def package_rels_xml() -> str:
     )
 
 
-def workbook_xml() -> str:
+def workbook_xml(has_test_tab: bool = False) -> str:
+    extra = (
+        f'<sheet name="{escape_attr(TEST_SHEET_NAME)}" sheetId="2" r:id="rId2"/>'
+        if has_test_tab else ""
+    )
     return (
         f"{XML_DECL}"
         f'<workbook xmlns="{NS_MAIN}" xmlns:r="{NS_REL_DOC}">'
-        f'<sheets><sheet name="{escape_attr(SHEET_NAME)}" sheetId="1" r:id="rId1"/></sheets>'
+        f'<sheets><sheet name="{escape_attr(SHEET_NAME)}" sheetId="1" r:id="rId1"/>{extra}</sheets>'
         "</workbook>"
     )
 
 
-def workbook_rels_xml() -> str:
+def workbook_rels_xml(has_test_tab: bool = False) -> str:
+    if has_test_tab:
+        return (
+            f"{XML_DECL}"
+            f'<Relationships xmlns="{NS_REL_PKG}">'
+            f'<Relationship Id="rId1" Type="{NS_REL_DOC}/worksheet" Target="worksheets/sheet1.xml"/>'
+            f'<Relationship Id="rId2" Type="{NS_REL_DOC}/worksheet" Target="worksheets/sheet2.xml"/>'
+            f'<Relationship Id="rId3" Type="{NS_REL_DOC}/styles" Target="styles.xml"/>'
+            "</Relationships>"
+        )
     return (
         f"{XML_DECL}"
         f'<Relationships xmlns="{NS_REL_PKG}">'
@@ -318,7 +366,10 @@ def styles_xml() -> str:
     return (
         f"{XML_DECL}"
         f'<styleSheet xmlns="{NS_MAIN}">'
-        '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts>'
+        '<numFmts count="2">'
+        '<numFmt numFmtId="164" formatCode="0.00"/>'
+        '<numFmt numFmtId="165" formatCode="$0.0000"/>'
+        "</numFmts>"
         '<fonts count="4">'
         '<font><sz val="11"/><color rgb="FF000000"/><name val="Calibri"/><family val="2"/></font>'
         '<font><b/><sz val="11"/><color rgb="FF000000"/><name val="Calibri"/><family val="2"/></font>'
@@ -333,7 +384,7 @@ def styles_xml() -> str:
         "</fills>"
         '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        '<cellXfs count="10">'
+        '<cellXfs count="11">'
         '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
         '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
         '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
@@ -344,6 +395,7 @@ def styles_xml() -> str:
         '<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>'
         '<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
         '<xf numFmtId="164" fontId="3" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>'
+        '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
         "</cellXfs>"
         '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
         "</styleSheet>"
@@ -533,7 +585,100 @@ def sheet_rels_xml(hyperlinks: list) -> str:
     return "".join(parts)
 
 
-def build_xlsx_bytes(rows: list, null_part_images: set | None = None) -> bytes:
+def build_test_sheet(test_rows: list):
+    """Build sheet2.xml for the side-by-side 'Null part ID test' tab."""
+    parts = [
+        XML_DECL,
+        f'<worksheet xmlns="{NS_MAIN}" xmlns:r="{NS_REL_DOC}">',
+    ]
+    last_row = len(test_rows) + 1
+    parts.append(
+        f'<dimension ref="A1:{column_letter(len(TEST_HEADERS))}{last_row}"/>'
+    )
+    parts.append(
+        '<sheetViews><sheetView workbookViewId="0">'
+        '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+        '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/>'
+        "</sheetView></sheetViews>"
+    )
+    parts.append("<cols>")
+    for index, width in enumerate(TEST_COLUMN_WIDTHS, start=1):
+        parts.append(
+            f'<col min="{index}" max="{index}" width="{width}" customWidth="1"/>'
+        )
+    parts.append("</cols>")
+    parts.append("<sheetData>")
+    parts.append('<row r="1">')
+    for index, header in enumerate(TEST_HEADERS, start=1):
+        parts.append(text_cell(f"{column_letter(index)}1", header, STYLE_BOLD))
+    parts.append("</row>")
+
+    hyperlinks = []
+
+    def add_link(col: str, row_number: int, url: str):
+        if not url:
+            return
+        if is_http_url(url):
+            ref = f"{col}{row_number}"
+            rel_id = f"rId{len(hyperlinks) + 1}"
+            hyperlinks.append((ref, rel_id, url))
+            parts.append(text_cell(ref, url, STYLE_LINK))
+        else:
+            parts.append(text_cell(f"{col}{row_number}", url, STYLE_DEFAULT))
+
+    def add_price(col: str, row_number: int, raw_price):
+        text = clean(str(raw_price)) if raw_price not in (None, "") else ""
+        if not text:
+            return
+        val = parse_price(text)
+        if isinstance(val, float):
+            parts.append(number_cell(f"{col}{row_number}", val, STYLE_NUMBER))
+        else:
+            parts.append(text_cell(f"{col}{row_number}", val, STYLE_DEFAULT))
+
+    def add_cost(col: str, row_number: int, raw_cost):
+        text = clean(str(raw_cost)) if raw_cost not in (None, "") else ""
+        if not text:
+            return
+        val = parse_price(text)
+        if isinstance(val, float):
+            parts.append(number_cell(f"{col}{row_number}", val, STYLE_COST))
+        else:
+            parts.append(text_cell(f"{col}{row_number}", val, STYLE_DEFAULT))
+
+    for offset, row in enumerate(test_rows):
+        row_number = offset + 2
+        parts.append(f'<row r="{row_number}">')
+        photo = clean(str(row.get("photo") or ""))
+        t_ans = clean(str(row.get("today_answer") or ""))
+        t_link = clean(str(row.get("today_link") or ""))
+        np_ans = clean(str(row.get("null_part_id_answer") or ""))
+        np_link = clean(str(row.get("null_part_id_link") or ""))
+        if photo:
+            parts.append(text_cell(f"A{row_number}", photo, STYLE_DEFAULT))
+        if t_ans:
+            parts.append(text_cell(f"B{row_number}", t_ans, STYLE_DEFAULT))
+        add_price("C", row_number, row.get("today_price"))
+        add_link("D", row_number, t_link)
+        add_cost("E", row_number, row.get("today_cost"))
+        if np_ans:
+            parts.append(text_cell(f"F{row_number}", np_ans, STYLE_DEFAULT))
+        add_price("G", row_number, row.get("null_part_id_price"))
+        add_link("H", row_number, np_link)
+        add_cost("I", row_number, row.get("null_part_id_cost"))
+        parts.append("</row>")
+
+    parts.append("</sheetData>")
+    if hyperlinks:
+        parts.append("<hyperlinks>")
+        for ref, rel_id, _target in hyperlinks:
+            parts.append(f'<hyperlink ref="{ref}" r:id="{rel_id}"/>')
+        parts.append("</hyperlinks>")
+    parts.append("</worksheet>")
+    return "".join(parts), hyperlinks
+
+
+def build_xlsx_bytes(rows: list, null_part_images: set | None = None, test_rows: list | None = None) -> bytes:
     """Assemble the whole archive in memory.
 
     In memory rather than straight to disk so that a failure part-way
@@ -545,13 +690,14 @@ def build_xlsx_bytes(rows: list, null_part_images: set | None = None) -> bytes:
     identify the package, and some are picky about finding it at the front
     of the archive rather than hunting the central directory for it.
     """
+    has_test_tab = test_rows is not None
     sheet, hyperlinks = build_sheet(rows, null_part_images=null_part_images)
 
     members = [
-        ("[Content_Types].xml", content_types_xml()),
+        ("[Content_Types].xml", content_types_xml(has_test_tab=has_test_tab)),
         ("_rels/.rels", package_rels_xml()),
-        ("xl/workbook.xml", workbook_xml()),
-        ("xl/_rels/workbook.xml.rels", workbook_rels_xml()),
+        ("xl/workbook.xml", workbook_xml(has_test_tab=has_test_tab)),
+        ("xl/_rels/workbook.xml.rels", workbook_rels_xml(has_test_tab=has_test_tab)),
         ("xl/styles.xml", styles_xml()),
         ("xl/worksheets/sheet1.xml", sheet),
     ]
@@ -559,6 +705,13 @@ def build_xlsx_bytes(rows: list, null_part_images: set | None = None) -> bytes:
         members.append(
             ("xl/worksheets/_rels/sheet1.xml.rels", sheet_rels_xml(hyperlinks))
         )
+    if has_test_tab:
+        sheet2, hyperlinks2 = build_test_sheet(test_rows)
+        members.append(("xl/worksheets/sheet2.xml", sheet2))
+        if hyperlinks2:
+            members.append(
+                ("xl/worksheets/_rels/sheet2.xml.rels", sheet_rels_xml(hyperlinks2))
+            )
 
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -603,7 +756,8 @@ def main() -> None:
         )
 
     null_part_images = read_null_part_images(input_path)
-    data = build_xlsx_bytes(rows, null_part_images=null_part_images)
+    test_rows = read_test_tab_rows(input_path)
+    data = build_xlsx_bytes(rows, null_part_images=null_part_images, test_rows=test_rows)
     try:
         with open(output_path, "wb") as f:
             f.write(data)

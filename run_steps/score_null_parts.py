@@ -130,11 +130,13 @@ def _load(results):
 
 
 def found_listings(tr, hints):
-    """[(listing id or None, title)] BEAR found for a photo: every listing no-number pricing judged (text
-    search and search by photo), the number steps' listings, and the possible matches (title only)."""
-    nn = tr.get("no_number") or {}
+    """[(listing id or None, title)] BEAR found for a photo: every listing no-number pricing or null
+    part ID judged (text search and search by photo), the number steps' listings, and the fallback
+    or possible-match look-alikes."""
+    nn = tr.get("no_number") or tr.get("null_part_id") or {}
     out = [(x[0], x[1]) for x in nn.get("judged") or []]
     out += [(x[0], x[1]) for x in (nn.get("photo_search") or {}).get("judged") or []]
+    out += [(x.get("id"), x.get("title")) for x in nn.get("fallback_listings") or [] if isinstance(x, dict)]
     out += [(x[0], x[2]) for x in tr.get("scored") or [] if len(x) >= 3]
     out += [(x[2] if len(x) >= 3 else None, x[0]) for x in hints or []]
     return out
@@ -143,20 +145,23 @@ def found_listings(tr, hints):
 def score_photo(answer, run_name, notes):
     rows, trace, hints = notes
     f, tr = rows[run_name], trace.get(run_name) or {}
-    nn = tr.get("no_number") or {}
+    np = tr.get("null_part_id")
+    using_np = not tr.get("no_number") and isinstance(np, dict) and np.get("mode") != "test"
+    nn = np if using_np else (tr.get("no_number") or {})
     out = {"photo": answer["photo"], "run_photo": run_name, "described_as": nn.get("described_as")}
     found = any(listing_right(answer, i, t) for i, t in found_listings(tr, hints.get(run_name)))
     if f[1] == "FAILED":
         reason = f[3] if len(f) > 3 else ""
         if reason not in NULL_REASONS:
             return dict(out, result="error", why=reason or "FAILED")
-        if nn.get("error"):
-            return dict(out, result="error", why=nn["error"])
-        return dict(out, result="fallback", found=found, why=nn.get("not_sure") or reason)
+        if nn.get("error") or nn.get("outcome") == "error":
+            return dict(out, result="error", why=nn.get("error") or nn.get("reason") or reason)
+        return dict(out, result="fallback", found=found, why=nn.get("not_sure") or nn.get("reason") or reason)
     title, url = (f[2] if len(f) > 2 else ""), (f[-1] if len(f) > 5 else "")
     right = listing_right(answer, _item_id(url), title)
+    system = "number steps" if f[1] else ("null part ID" if using_np else "no-number pricing")
     return dict(out, result="right" if right else "wrong", found=right or found, title=title, url=url,
-                priced_by="number steps" if f[1] else "no-number pricing")
+                priced_by=system)
 
 
 def _channel_is(path, car):

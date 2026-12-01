@@ -42,6 +42,16 @@ kept at all leaves the FAILED row. `run_steps/price_without_number.py`; about 0.
 A photo BEAR looked at but couldn't price gets up to 3 eBay search-by-image look-alikes in place of its FAILED
 line: written like any other line (car - name, price on the x.99 rule), shaded orange, to check by eye; or one
 "none found" line. A photo that failed because a service was down keeps its FAILED line, so run the folder again.
+
+**Null part ID** (`run_steps/null_part_id.py`, in testing) is the new `/run` step for null parts (parts where
+the number steps ended with no usable part number: none read, or every reading rejected). It is controlled by
+`BEAR_NULL_PART_ID` in `.env` (read at each `/run`, no restart): `off` (default: today's system only),
+`test` (today's system still fills the main `Parts` tab, and null part ID also runs and fills a second
+`Null part ID test` tab comparing both answers and their costs side by side), or `on` (null part ID fills the
+main tab with light blue lines when sure and cleaned orange fallback look-alikes when not sure, and today's
+no-number pricing and possible matches do not run). Every null part ID model call is logged under its own
+`null_part_id_*` tag in `spend.jsonl`, and the folder's spend cap still applies.
+
 `#part-id` is separate: a photo posted there gets Jev's top 3 part numbers to pick from (`partid/`). A part
 with no number is marked 🚫 and looked up on eBay by its photo; `/sheet` lists the look-alikes under it.
 
