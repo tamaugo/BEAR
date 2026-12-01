@@ -66,7 +66,6 @@ The target is at least 95% of filled lines right.
 | IMG_3251.JPEG | HONDA CR-V MK3 2008 2.2 DIESEL 6 SPEED MANUAL GEARBOX | interior heater flap motor actuator | 177848903820 | CR-V heater actuator; CR-V flap actuator; CR-V heater motor | MK1, MK2, MK4, blower, pair, set | yes |
 | IMG_3260.JPEG | HONDA CR-V MK3 2008 2.2 DIESEL 6 SPEED MANUAL GEARBOX | parking sensor switch | 800929397151 | CR-V parking switch; CR-V parking sensor switch | MK1, MK2, MK4, pair, set | yes |
 | IMG_3278.JPEG | HONDA CR-V MK3 2008 2.2 DIESEL 6 SPEED MANUAL GEARBOX | headlight washer relay fuse box cover | 278373705776 | CR-V fuse box cover; CR-V relay cover | MK1, MK2, MK4, pair, set | yes |
-| IMG_0732.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | roof interior reading courtesy light | 267765787659 | i40 courtesy light; i40 reading light; i40 roof light; i40 interior light | rear, boot, pair, set | yes |
 | IMG_0745.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | seat belt stalk buckle | 206530732775 | i40 seat belt buckle; i40 seatbelt buckle; i40 belt stalk; i40 seat belt stalk | pair, set | yes |
 | IMG_0765.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | electric window switch | 117538166471 | i40 window switch | pair, set | yes |
 | IMG_0781.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | seat belt stalk buckle | 206530732775 | i40 seat belt buckle; i40 seatbelt buckle; i40 belt stalk; i40 seat belt stalk | pair, set | yes |
@@ -108,7 +107,7 @@ Source folders on the owner's Mac (to be uploaded to Discord into one folder per
 | Car | Source folder(s) on Mac | Photos in key |
 |---|---|---|
 | Honda CR-V Mk3 | `~/Downloads/discord-2026-11-30-1712` | 16 (confirmed) |
-| Hyundai i40 | `~/Downloads/discord-2026-12-01-1148` | 18 (confirmed) |
+| Hyundai i40 | `~/Downloads/discord-2026-12-01-1148` | 17 (confirmed) |
 | Ford Focus Mk3 | `~/Documents/BEAR/Q184 FFOCUSMK3-3 09-10-20261013-220645` | 4 |
 | Ford S-Max Mk1 | `~/Documents/eBay/Q232 FSMAX-1 19-09` | 4 |
 | Mazda 6 Mk2 | `~/Documents/eBay/TEST MATERIAL /Q244 M6MK2-2 03-09` | 4 |
