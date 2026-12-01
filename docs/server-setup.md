@@ -126,7 +126,7 @@ real (folders, downloads, queue, errors) but the photo reads, eBay results and n
 2. `/newfolder name: T1` → the bot posts **📁 Folder T1**.
 3. Upload two photos. Type some text: it stays, and BEAR ignores it.
 4. `/run` → one card that changes as it goes: "Checking the folder", "Running 2 parts", then green
-   "Done" with the spreadsheet `T1-mitsubishi-shogun-2007.xlsx` attached. The footer says TEST MODE.
+   "Done" with the spreadsheet `T1.xlsx` attached. The footer says TEST MODE.
 5. Try the mistakes: `/run` in a new folder with no photos (→ `BEAR-D03`), an iPhone HEIC photo
    (→ `BEAR-D05`), a channel with no topic (→ `BEAR-D01`). Each one turns the card red with what to
    do (D05 links to the photo), and the error channel gets the code, the fix and the details.

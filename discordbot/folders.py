@@ -8,10 +8,12 @@ import re, zipfile
 from datetime import datetime, timezone
 from pathlib import PurePath
 
-from rename_photos import IMAGE_EXT, is_image
+from discord_posts import shown
+from rename_photos import IMAGE_EXT, file_name, is_image, name_problem  # noqa: F401  (name_problem: bot.py)
 
-MARKER = re.compile(r"^\N{FILE FOLDER} Folder \*\*([A-Za-z0-9][A-Za-z0-9_-]{0,39})\*\*")
-FOLDER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
+# Any folder name (see rename_photos.NAME_MAX_BYTES), written with its markdown characters escaped
+# (discord_posts.shown) so it shows exactly as typed; read back by undoing that.
+MARKER = re.compile(r"^\N{FILE FOLDER} Folder \*\*(.+)\*\*$")
 PHOTO_EXT = (".jpg", ".jpeg", ".png", ".webp")   # same as run_steps/ebay_and_ai.py PHOTO_EXT
 ZIP_EXT = (".zip",)
 # Limits on what one uploaded zip may unpack to, so a broken or hostile zip can't fill the disk.
@@ -65,7 +67,7 @@ class FolderError(Exception):
 
 
 def marker(name):
-    return f"\N{FILE FOLDER} Folder **{name}**"
+    return f"\N{FILE FOLDER} Folder **{shown(name)}**"
 
 
 def marker_name(msg, bot_id):
@@ -73,7 +75,7 @@ def marker_name(msg, bot_id):
     if msg.author.id != bot_id:
         return None
     m = MARKER.match(msg.content or "")
-    return m.group(1) if m else None
+    return re.sub(r"\\(.)", r"\1", m.group(1)) if m else None
 
 
 def split_folder(newest_first, bot_id):
@@ -183,9 +185,9 @@ def slug(text, words=None):
     return "-".join(parts[:words] if words else parts) or "car"
 
 
-def xlsx_name(folder, car):
-    """Q184-ford-fiesta-mk7.xlsx"""
-    return f"{folder}-{slug(car, 3)}.xlsx"
+def xlsx_name(folder):
+    """The folder's name exactly as typed, then .xlsx: Q184.xlsx (owner, 2026-12-01: never change this)."""
+    return f"{file_name(folder)}.xlsx"
 
 
 def count_results(agent2_text):

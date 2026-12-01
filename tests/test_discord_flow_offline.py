@@ -217,7 +217,7 @@ async def main():
     # simulated spreadsheet posted, and no rename offer.
     ch = await run(folder(10))
     text, fname = card(ch)
-    check("spreadsheet posted", fname, "Q184-mitsubishi-shogun-2007.xlsx")
+    check("spreadsheet posted", fname, "Q184.xlsx")
     check("parts counted", "priced **6 of 7** parts" in text, True)
     check("running shown", any("Running 4 parts" in t for t in ch.shown), True)
     check("one card per run, no rename offer", len(ch.sent), 1)
@@ -417,20 +417,20 @@ async def main():
     # The name model fails once, then the names-only retry works: the spreadsheet is posted.
     errors_before = len(ERRORS.sent)
     ch = await run(folder(28), "names-once")
-    check("names-once: spreadsheet posted after retrying the names", card(ch)[1], "Q184-mitsubishi-shogun-2007.xlsx")
+    check("names-once: spreadsheet posted after retrying the names", card(ch)[1], "Q184.xlsx")
     check("names-once: no error posted", len(ERRORS.sent), errors_before)
 
     # The final check flags a row: the owner hears (BEAR-V01, the row), the uploader's card stays green.
     ERRORS.sent.clear()
     ch = await run(folder(27), "flagged")
-    check("flagged: spreadsheet posted", card(ch)[1], "Q184-mitsubishi-shogun-2007.xlsx")
+    check("flagged: spreadsheet posted", card(ch)[1], "Q184.xlsx")
     check("flagged: card stays green", "Done" in card(ch)[0], True)
     check("flagged: V01 to the owner", "`BEAR-V01`" in last_error() and "price unparseable" in last_error(), True)
     check("flagged: one error post", len(ERRORS.sent), 1)
 
     # eBay down for most of the run: the spreadsheet is still posted, plus BEAR-E01 in amber.
     ch = await run(folder(26), "outage")
-    check("outage: spreadsheet still posted", any(f == "Q184-mitsubishi-shogun-2007.xlsx" for _, f in ch.sent), True)
+    check("outage: spreadsheet still posted", any(f == "Q184.xlsx" for _, f in ch.sent), True)
     check("outage: E01 in the error channel", "`BEAR-E01`" in last_error(), True)
     check("outage: amber note under the card", "Some parts not priced" in card(ch)[0], True)
 
@@ -439,7 +439,7 @@ async def main():
     ch.add(files=["IMG_99.jpg"], ago=0)
     await run(ch)
     check("waited for uploads", any("Waiting for uploads" in t for t in ch.shown), True)
-    check("ran after waiting", card(ch)[1], "Q184-mitsubishi-shogun-2007.xlsx")
+    check("ran after waiting", card(ch)[1], "Q184.xlsx")
 
     # Three folders at once with two slots: one is queued, all three finish.
     chans = [folder(40 + i, name=f"BOX{i}") for i in range(3)]
@@ -447,7 +447,7 @@ async def main():
     await asyncio.gather(*(B.run.callback(Inter(c)) for c in chans))
     check("one queued", sum(any("Queued" in t for t in c.shown) for c in chans), 1)
     check("all three posted", [card(c)[1] for c in chans],
-          [f"BOX{i}-mitsubishi-shogun-2007.xlsx" for i in range(3)])
+          [f"BOX{i}.xlsx" for i in range(3)])
     check("nothing left running", B.ACTIVE, {})
 
     # /run twice at once in one channel (double click, two people): the second is refused.
@@ -478,6 +478,20 @@ async def main():
     await B.newfolder.callback(i, "Q1")
     check("topic order warning", any("start with the make" in r for r in i.replies), True)
 
+    # Any folder name goes, kept exactly as typed, and the spreadsheet is named after it (owner,
+    # 2026-12-01: never restrict or change folder names again). Only empty or too long is refused.
+    odd = "Q184 / Bay 3 *front* _left_ (#2) <ok>"
+    ch = Channel(74)
+    await B.newfolder.callback(Inter(ch), odd)
+    check("any folder name: marker reads back exactly", fo.split_folder(ch.msgs[::-1], ME.id)[0], odd)
+    ch.add(files=["IMG_1.jpg"])
+    await run(ch)
+    check("any folder name: spreadsheet named after it", card(ch)[1], "Q184 ／ Bay 3 ＊front＊ _left_ (#2) ＜ok＞.xlsx")
+    for bad, why in (("   ", "Type a folder name"), ("x" * 201, "too long")):
+        i = Inter(Channel(75))
+        await B.newfolder.callback(i, bad)
+        check(f"folder name refused: {why}", any(why in r for r in i.replies), True)
+
     # /status is a card only the person who asked sees.
     i = Inter(Channel(73))
     await B.status.callback(i)
@@ -494,11 +508,11 @@ async def main():
     ch = folder(80, extra=[dict(files=["two_a.png", "two_b.jpg"]), dict(files=["clip.mp4"])])
     i = await run_with_sku(ch, "MYSKU")
     check("SKU accepted", any("**MYSKU-1**" in r for r in i.replies), True)
-    check("spreadsheet still posted", card(ch)[1], "Q184-mitsubishi-shogun-2007.xlsx")
+    check("spreadsheet still posted", card(ch)[1], "Q184.xlsx")
     check("zip posted", ch.zips.get("MYSKU-1.zip"),
           ["MYSKU-1.jpg", "MYSKU-2.jpg", "MYSKU-3.jpg", "MYSKU-4.webp", "MYSKU-5.png", "MYSKU-6.jpg"])
     files = [f for _, f in ch.events]
-    check("zip after the spreadsheet", files, ["Q184-mitsubishi-shogun-2007.xlsx", "MYSKU-1.zip"])
+    check("zip after the spreadsheet", files, ["Q184.xlsx", "MYSKU-1.zip"])
     check("rename card done", "6 photos renamed" in rename_card(ch)[0] and "1 file that isn't a photo" in rename_card(ch)[0], True)
     job = next((TMP / "renames" / "car-80-80").iterdir())
     check("only the list stays on disk", sorted(p.name for p in job.iterdir()), ["renamed.tsv"])
@@ -518,8 +532,8 @@ async def main():
     ch = folder(82)
     WAIT[0] = 5
     run_task = asyncio.create_task(B.run.callback(Inter(ch)))
-    bad = await type_sku(ch, "MY SKU!")
-    check("bad SKU refused", any("letters, numbers" in r for r in bad.replies), True)
+    bad = await type_sku(ch, "   ")
+    check("empty SKU refused", any("Type a SKU" in r for r in bad.replies), True)
     late = await type_sku(ch, "LATE", late=True)
     check("late SKU refused", any("Too late" in r for r in late.replies), True)
     WAIT[0] = 0.05
@@ -541,8 +555,11 @@ async def main():
     check("/rename zip", ch.zips.get("ALONE-1.zip"), ["ALONE-1.jpg", "ALONE-2.jpg", "ALONE-3.jpg", "ALONE-4.webp"])
     check("/rename runs no BEAR", any(f.endswith(".xlsx") for _, f in ch.events), False)
     i = Inter(ch)
-    await B.rename.callback(i, "../x")
-    check("/rename bad SKU", any("letters, numbers" in r for r in i.replies), True)
+    await B.rename.callback(i, "x" * 201)
+    check("/rename too-long SKU", any("too long" in r for r in i.replies), True)
+    ch = folder(86)
+    await B.rename.callback(Inter(ch), "My SKU: 12/b")   # any SKU goes, as typed
+    check("/rename any SKU", ch.zips.get("My SKU： 12／b-1.zip", [""])[0], "My SKU： 12／b-1.jpg")
     ch = Channel(85)
     await B.rename.callback(Inter(ch), "NOPE")
     check("/rename no folder", discord_posts.TITLES["BEAR-D02"] in ch.sent[-1][0], True)
@@ -637,7 +654,7 @@ async def main():
     ERRORS.sent.clear()
     await run(ch)
     text, fname = card(ch)
-    check("card gone: spreadsheet still posted", (fname, "Done" in text), ("Q184-mitsubishi-shogun-2007.xlsx", True))
+    check("card gone: spreadsheet still posted", (fname, "Done" in text), ("Q184.xlsx", True))
     check("card gone: no error", ERRORS.sent, [])
 
     # A topic typed over two lines, or with a | in it, is one line with spaces: BEAR's result lines

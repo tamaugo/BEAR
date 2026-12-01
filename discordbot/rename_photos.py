@@ -4,11 +4,17 @@ discord.py so it can be tested offline (tests/test_discord_offline.py); bot.py d
 
 Messages are the same shapes as in folders.py.
 """
-import re, zipfile
+import zipfile
 from datetime import datetime
 from pathlib import PurePath
 
-SKU = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
+# Folder names and SKUs: whatever the owner types, kept exactly (owner, 2026-12-01: never restrict or
+# change them again). The only limit is length, because a file name can't be longer than 255 bytes.
+NAME_MAX_BYTES = 200
+# The few characters a file name can't hold (on the server, a Mac or Windows) become their
+# look-alikes, so the file still reads the same: Q1/2 -> Q1／2. Nothing else is touched.
+LOOK_ALIKE = str.maketrans({"/": "\uff0f", "\\": "\uff3c", ":": "\uff1a", "*": "\uff0a", "?": "\uff1f",
+                            '"': "\uff02", "<": "\uff1c", ">": "\uff1e", "|": "\uff5c"})
 # Any photo, not only the ones BEAR reads: renaming doesn't open them.
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".gif", ".bmp", ".tif", ".tiff", ".avif")
 # A zip entry costs its file plus two headers holding the name (local + central directory);
@@ -36,15 +42,30 @@ def all_photos(messages):
     return picks, other
 
 
+def name_problem(name):
+    """Why a folder name or SKU can't be used ("empty" or "too_long"), else None. Anything else goes."""
+    if not name or not name.strip():
+        return "empty"
+    if len(file_name(name).encode()) > NAME_MAX_BYTES:
+        return "too_long"
+    return None
+
+
+def file_name(name):
+    """The name as it goes in a file name: exactly as typed, except a character no file name can
+    hold becomes its look-alike and invisible control characters are dropped."""
+    return "".join(ch for ch in name.translate(LOOK_ALIKE) if ch.isprintable())
+
+
 def new_name(sku, i, filename):
     """MYSKU-1.jpg: the SKU, the photo's number from the start of the folder, its own extension."""
     ext = PurePath(filename).suffix.lower() or ".jpg"
-    return f"{sku}-{i}{ext}"
+    return f"{file_name(sku)}-{i}{ext}"
 
 
 def zip_name(sku, n):
     """MYSKU-1.zip, MYSKU-2.zip ... always numbered, even when there is only one."""
-    return f"{sku}-{n}.zip"
+    return f"{file_name(sku)}-{n}.zip"
 
 
 def plan_zips(files, limit):
