@@ -10,7 +10,7 @@ import json, sys, threading, concurrent.futures as cf
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c, read_photos as s1m, check_on_ebay as s2, retry_hard_reads as s2b, pick_and_price as s3, build_lines, possible_matches
-import price_without_number as s4
+import price_without_number as s4, null_part_id
 
 FAIL1 = "FAILED | Agent 1 | Could Not Produce Clear Part Number"
 FAIL_NF = "FAILED | Agent 2 | No eBay Listing Found"
@@ -103,23 +103,49 @@ NO_NUMBER_LEFT = (FAIL1, FAIL_NF)   # rows no-number pricing may price; eBay dow
 
 
 def process(name, s1, vehicle, make, photo_path=None):
-    """The eBay check and pick and price on one photo's read. Every line is right or it is not there (owner, 28 Nov 2026): when
-    no number survives the checks (none read, none on eBay, or all rejected), the part is treated exactly
-    like a part with no number and no-number pricing prices it by what it is (unless BEAR_NO_NUMBER=off). A no-number pricing
-    that finds nothing keeps the FAILED row, which the look-alike lines replace in the spreadsheet."""
+    """The eBay check and pick and price on one photo's read. When no number survives the checks (none read,
+    none on eBay, or all rejected), the photo is a null part:
+      BEAR_NULL_PART_ID=off   today's no-number pricing runs (unless BEAR_NO_NUMBER=off)
+      BEAR_NULL_PART_ID=test  today's no-number pricing fills the main tab and null part ID also runs
+                              for the 'Null part ID test' tab
+      BEAR_NULL_PART_ID=on    null part ID fills the main tab and today's no-number pricing does not run
+    Rows that failed because a service was down are not null parts and keep their error."""
     line, tr = process_number(name, s1, vehicle, make, photo_path)
-    if line.endswith(NO_NUMBER_LEFT) and s1 and s4.enabled():
+    if not (line.endswith(NO_NUMBER_LEFT) and s1):
+        return line, tr
+    mode = null_part_id.mode()
+    if mode == "on":
+        res = null_part_id.identify(name, s1, vehicle, photo_path,
+                                    fail_cause=fail_cause, stops_run=stops_run)
+        res["mode"] = "on"
+        tr["null_part_id"] = res
+        if res["outcome"] == "priced":
+            tr["market_titles"] = res.get("market_titles") or []
+            return res["line"], tr
+        if res["outcome"] == "error" and res.get("fail_line"):
+            return f"{name} | {res['fail_line']}", tr
+        return line, tr
+
+    today_line = line
+    if s4.enabled():
         tr["to_stage4"] = True
-        try:
-            priced, tr["no_number"] = s4.price(name, s1, vehicle, photo_path)
-        except Exception as e:   # eBay or Jev failing here keeps today's row; a spend stop still stops
-            if stops_run(e):
-                raise
-            priced, tr["no_number"] = None, {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+        with c.track_spend() as today_spent:
+            try:
+                priced, tr["no_number"] = s4.price(name, s1, vehicle, photo_path)
+            except Exception as e:   # eBay or Jev failing here keeps today's row; a spend stop still stops
+                if stops_run(e):
+                    raise
+                priced, tr["no_number"] = None, {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+        tr["no_number"]["cost_usd"] = round(today_spent[0], 6)
         if priced:
             tr["market_titles"] = tr["no_number"].pop("market_titles", [])
-            return priced, tr
-    return line, tr
+            today_line = priced
+    if mode == "test":
+        res = null_part_id.identify(
+            name, s1, vehicle, photo_path, fail_cause=fail_cause, stops_run=stops_run)
+        res["mode"] = "test"
+        tr["null_part_id"] = res
+    return today_line, tr
 
 
 def process_number(name, s1, vehicle, make, photo_path=None):
@@ -279,19 +305,28 @@ def main():
 
 
 def finish(out_dir, photo_dir, vehicle, spend0, n):
-    """Names, results.xlsx and image hints."""
+    """Names, results.xlsx and fallback look-alikes."""
     print("Building results.xlsx ...", file=sys.stderr, flush=True)
     try:
         print(build_lines.main(out_dir, vehicle))
     except build_lines.Stop as e:
         build_lines.stop_exit(e)
-    print("Looking for possible matches for unpriced photos ...", file=sys.stderr, flush=True)
-    try:
-        added = possible_matches.main(out_dir, photo_dir, vehicle)
-        if added:
-            print(f"Added {added} look-alike lines (shaded, check by eye) in place of unpriced photos in results.xlsx")
-    except Exception as e:  # hints are a convenience; never fail the run over them
-        print(f"(image hints skipped: {type(e).__name__})")
+    if null_part_id.mode() == "on":
+        print("Adding fallback look-alikes for unpriced null parts ...", file=sys.stderr, flush=True)
+        try:
+            added = null_part_id.apply_fallbacks(out_dir, vehicle)
+            if added:
+                print(f"Added {added} fallback look-alike lines (shaded, check by eye) in results.xlsx")
+        except Exception as e:
+            print(f"(fallback look-alikes skipped: {type(e).__name__})")
+    else:
+        print("Looking for possible matches for unpriced photos ...", file=sys.stderr, flush=True)
+        try:
+            added = possible_matches.main(out_dir, photo_dir, vehicle)
+            if added:
+                print(f"Added {added} look-alike lines (shaded, check by eye) in place of unpriced photos in results.xlsx")
+        except Exception as e:  # hints are a convenience; never fail the run over them
+            print(f"(image hints skipped: {type(e).__name__})")
     cost = c.total_spend() - spend0
     print(f"\nrun cost ${cost:.4f} for {n} parts (${cost/max(1,n):.5f}/part); total spend ${c.total_spend():.4f}")
 

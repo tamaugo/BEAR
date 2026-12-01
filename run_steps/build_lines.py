@@ -18,7 +18,7 @@ saved run redoes only the names (the photo reads and eBay results are not paid f
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, price_without_number
+import ebay_and_ai as c, price_without_number, null_part_id
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -80,7 +80,7 @@ def label(model):
     return NAME_MODELS.get(model, model)
 
 
-def clean_names(rows, model=MODEL, attempts=c.CHAT_ATTEMPTS, others=None):
+def clean_names(rows, model=MODEL, attempts=c.CHAT_ATTEMPTS, others=None, tag="clean_names"):
     """{id: agent2 row fields} -> {id: tidy name} for every row, or NamesFailed. Never partial,
     never a mechanical stand-in: a name that can't be used stops the run like an outage does.
     Sent NAME_BATCH rows per call, so a very large folder can't run past max_tokens.
@@ -88,11 +88,11 @@ def clean_names(rows, model=MODEL, attempts=c.CHAT_ATTEMPTS, others=None):
     another language gets the English name (run 2026-11-15: a German seller's "Wischergriff")."""
     items, tidy = list(rows.items()), {}
     for i in range(0, len(items), NAME_BATCH):
-        tidy.update(clean_batch(dict(items[i:i + NAME_BATCH]), model, attempts, others))
+        tidy.update(clean_batch(dict(items[i:i + NAME_BATCH]), model, attempts, others, tag=tag))
     return tidy
 
 
-def clean_batch(rows, model, attempts, others=None):
+def clean_batch(rows, model, attempts, others=None, tag="clean_names"):
     """The names for up to NAME_BATCH rows (clean_names). A row whose name can't be used (missing,
     a year or number left in it, too long) is asked for once more on its own, a little less
     strictly: the first ask is at temperature 0, where asking again gives the same answer, so one
@@ -100,16 +100,17 @@ def clean_batch(rows, model, attempts, others=None):
     never partial: a name that can't be used after the second ask stops the run as before."""
     if not rows:
         return {}
-    foreign = not_english(rows, model, attempts)
+    lang_tag = "null_part_id_title_language" if tag.startswith("null_part_id") else "title_language"
+    foreign = not_english(rows, model, attempts, tag=lang_tag)
     if foreign:
         print(f"{len(foreign)} listing title(s) not in English: naming them in English ...", file=sys.stderr, flush=True)
 
     def ask(part, temperature=0):
         eng = {k: f for k, f in part.items() if k not in foreign}
         frn = {k: f for k, f in part.items() if k in foreign}
-        got = ask_names(eng, model, attempts, temperature) if eng else {}
+        got = ask_names(eng, model, attempts, temperature, tag=tag) if eng else {}
         if frn:
-            got.update(ask_names(frn, model, attempts, temperature, others or {}))
+            got.update(ask_names(frn, model, attempts, temperature, others or {}, tag=tag))
         return got
     names = ask(rows)
     bad = {k: f for k, f in rows.items() if not tidy_name(names.get(k), f[1])}
@@ -124,14 +125,14 @@ def clean_batch(rows, model, attempts, others=None):
     return tidy
 
 
-def not_english(rows, model, attempts):
+def not_english(rows, model, attempts, tag="title_language"):
     """The ids of the rows whose listing title is not in English (one call, same model as the
     names). Like the names, it never falls back silently: no usable answer stops the run."""
     titles = json.dumps({k: f[2] for k, f in rows.items()}, indent=0)
     try:
         out, raw = c.chat(model, [{"role": "system", "content": LANG_PROMPT}, {"role": "user", "content": "Items:\n" + titles}],
                           max_tokens=500, response_format={"type": "json_object"},
-                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag="title_language",
+                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
                           attempts=attempts, capped=False, temperature=0)
     except Exception as e:
         raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
@@ -147,7 +148,7 @@ def not_english(rows, model, attempts):
     return {k for k in ids if k in rows}
 
 
-def ask_names(rows, model, attempts, temperature=0, others=None):
+def ask_names(rows, model, attempts, temperature=0, others=None, tag="clean_names"):
     """One name-model call: {id: the model's name, as it gave it}. NamesFailed if the model is
     unavailable or its answer has no names at all. others (a dict, even empty) means these titles
     are not in English: they are named with FOREIGN_PROMPT and each item carries the other UK
@@ -163,7 +164,7 @@ def ask_names(rows, model, attempts, temperature=0, others=None):
     try:
         out, raw = c.chat(model, [{"role": "system", "content": system}, {"role": "user", "content": user}],
                           max_tokens=3000, response_format={"type": "json_object"},
-                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag="clean_names",
+                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
                           attempts=attempts, capped=False, temperature=temperature)
     except Exception as e:
         raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
@@ -232,10 +233,17 @@ POSITION_WORDS = {"front", "rear", "left", "right", "near", "off", "side", "near
 
 
 def no_number_sides(run, trace=None):
-    """{photo name: side code or None} for the parts no-number pricing priced with no part number (trace.json)."""
+    """{photo name: side code or None} for the parts priced with no part number (trace.json)."""
     tr = _read_trace(run) if trace is None else trace
-    return {img: (t.get("no_number") or {}).get("side") for img, t in tr.items()
-            if isinstance(t, dict) and isinstance(t.get("no_number"), dict)}
+    out = {}
+    for img, t in tr.items():
+        if not isinstance(t, dict):
+            continue
+        if isinstance(t.get("no_number"), dict):
+            out[img] = t["no_number"].get("side")
+        elif isinstance(t.get("null_part_id"), dict):
+            out[img] = t["null_part_id"].get("side")
+    return out
 
 
 NULL_PART_FAILURES = {
@@ -251,10 +259,20 @@ def failed_info(f, trace):
     if (who, why) not in NULL_PART_FAILURES:
         return f"FAILED - {who} - {why}"
     entry = trace.get(img) if isinstance(trace, dict) else None
-    nn = entry.get("no_number") if isinstance(entry, dict) else None
-    if not isinstance(nn, dict) or nn.get("error") or not nn.get("not_sure"):
+    if not isinstance(entry, dict):
         return f"FAILED - {who} - {why}"
-    clean_reason = " ".join(str(nn["not_sure"]).replace("|", " ").split())
+    nn = entry.get("no_number")
+    if isinstance(nn, dict):
+        if nn.get("error") or not nn.get("not_sure"):
+            return f"FAILED - {who} - {why}"
+        reason = nn["not_sure"]
+    else:
+        np = entry.get("null_part_id")
+        if (not isinstance(np, dict) or np.get("mode") == "test"
+                or np.get("outcome") != "fallback" or not np.get("reason")):
+            return f"FAILED - {who} - {why}"
+        reason = np["reason"]
+    clean_reason = " ".join(str(reason).replace("|", " ").split())
     if not clean_reason:
         return f"FAILED - {who} - {why}"
     return f"FAILED - Null part ID failed (fallback below) - {clean_reason}"
@@ -327,6 +345,11 @@ def main(run_dir, vehicle):
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order
     text = "\n".join(l for _, l in out) + "\n"
     (run / "agent3_results.txt").write_text(text)
+    test_tab = run / "null_part_id_test.json"
+    if null_part_id.mode() == "test":
+        null_part_id.build_test_tab(run, vehicle, rows, [l for _, l in out], trace)
+    elif test_tab.exists():
+        test_tab.unlink()
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)
     v = subprocess.run([sys.executable, str(c.ROOT / "run_steps/final_check.py"), str(run / "agent3_results.txt"),
                         str(run / "agent2_results.md")], capture_output=True, text=True)

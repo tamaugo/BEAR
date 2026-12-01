@@ -171,7 +171,7 @@ def consensus_price(prices):
     return tied[(len(tied) - 1) // 2]
 
 
-def best_title(bucket, all_titles, part_number, vehicle):
+def best_title(bucket, all_titles, part_number, vehicle, tag="best_title"):
     """Jev picks which of the equal-sell-price listings names the part best. State carries
     every title for the number so Jev can see what the market calls this part."""
     if len(bucket) == 1:
@@ -186,12 +186,12 @@ def best_title(bucket, all_titles, part_number, vehicle):
         "names the part most accurately and completely, the way most sellers of this part number "
         "describe it? Reject titles that name a different or larger component, a pair/set, only a "
         "vague word, or that are mostly seller codes."), "criteria": opts}}
-    r = c.jev(state, q, tag="best_title")
+    r = c.jev(state, q, tag=tag)
     k = j.get_value(r, "title")
     return bucket[int(k[1:]) - 1], {"method": "jev", "confidence": j.get_confidence(r, "title")}
 
 
-def pick_listing(scored, part_number="", vehicle=""):
+def pick_listing(scored, part_number="", vehicle="", title_tag="best_title"):
     """scored: [(item, p)]. Returns (item, info). Price and URL always from the same listing.
     Jev's "no" is final (owner, 28 Nov 2026): when no listing passes, there is no pick and info says
     veto_all. It used to keep the best reject, which priced an ECU as a throttle body (Mazda run 196)."""
@@ -207,7 +207,7 @@ def pick_listing(scored, part_number="", vehicle=""):
     target = max(19.99, consensus)
     bucket = [it for it, _ in pool if price_bucket(it["price"]["value"]) == consensus]
     all_titles = [it.get("title") or "" for it, _ in pool]
-    chosen, tinfo = best_title(bucket, all_titles, part_number, vehicle)
+    chosen, tinfo = best_title(bucket, all_titles, part_number, vehicle, tag=title_tag)
     return chosen, {"matched": len(matched), "used": len(used), "consensus": consensus,
                     "market_titles": all_titles,
                     "sell_price": target, "bucket": len(bucket), "title_pick": tinfo}

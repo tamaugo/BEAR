@@ -20,7 +20,7 @@ spreadsheet back. It costs about 0.42p a part.
 
 | Folder or file | What it is |
 |---|---|
-| `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, checks every line, writes the spreadsheet. Also `score_null_parts.py`, run by hand on the server to score runs on null parts |
+| `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, runs null part ID (`null_part_id.py`, controlled by `BEAR_NULL_PART_ID`), checks every line, writes the spreadsheet. Also `score_null_parts.py`, run by hand on the server to score runs on null parts |
 | `discordbot/` | The Discord bot, its wording, and the server's install and update files (`deploy/`) |
 | `partid/` | The #part-id channel, all of it (kept separate from `/run` on purpose) |
 | `tests/` | Free offline tests: `python3 tests/run_all.py` |

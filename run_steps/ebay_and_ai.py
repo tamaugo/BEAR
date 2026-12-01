@@ -4,7 +4,7 @@ cache, OpenRouter chat + Jev decisions calls with a cost log.
 Secrets: loaded from BEAR/.env into this process only. Nothing here ever prints,
 logs or returns a secret value.
 """
-import base64, hashlib, json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, contextlib, hashlib, json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,11 +34,34 @@ def tokens(usage):
             "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")}
 
 
+_thread_spend = threading.local()
+
+
+@contextlib.contextmanager
+def track_spend():
+    """Track USD spend logged by this thread inside the block (safe when photos run in parallel)."""
+    bucket = [0.0]
+    buckets = getattr(_thread_spend, "buckets", None)
+    if buckets is None:
+        buckets = []
+        _thread_spend.buckets = buckets
+    buckets.append(bucket)
+    try:
+        yield bucket
+    finally:
+        buckets.pop()
+
+
 def log_spend(kind, model, cost, extra=None, usage=None):
     """One cost log line: cost, and the token counts (prompt, completion, reasoning) when known."""
     with LEDGER.open("a") as f:
         f.write(json.dumps({"t": time.time(), "kind": kind, "model": model,
                             "cost": cost, **tokens(usage), **(extra or {})}) + "\n")
+    buckets = getattr(_thread_spend, "buckets", None)
+    if buckets:
+        amt = float(cost or 0)
+        for b in buckets:
+            b[0] += amt
 
 
 def total_spend():
