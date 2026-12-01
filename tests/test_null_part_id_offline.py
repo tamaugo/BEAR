@@ -315,6 +315,26 @@ def outcome_and_switch_checks():
                 os.environ[k] = v
 
 
+def kind_question_checks():
+    """The listing check tells Jev a trim, a cover or a half of the part is a different component."""
+    asked = {}
+
+    def fake_jev(st, qs, tag="", assets=None):
+        asked.update(qs)
+        return {"answers": {k: {"type": "noul", "noul": 0.9} for k in qs}}
+
+    saved = c.jev
+    c.jev = fake_jev
+    try:
+        NP.same_kind(None, "window motor", [{"title": "I40 WINDOW MOTOR"}])
+    finally:
+        c.jev = saved
+    text = asked["L1"]["instructions"]
+    check("kind question rejects a trim or cover", "trim" in text and "cover" in text, True)
+    check("kind question rejects half a part", "without its motor" in text and "without its mechanism" in text, True)
+    check("kind question still ignores side and front/rear", "front/rear do not matter" in text, True)
+
+
 def spreadsheet_test_mode_checks():
     """Test point 2 (test mode): main tab unchanged, 'Null part ID test' tab has one row per null part."""
     run = TMP / "run-test-mode"
@@ -624,6 +644,7 @@ def off_mode_no_test_tab_check():
 if __name__ == "__main__":
     mode_checks()
     outcome_and_switch_checks()
+    kind_question_checks()
     spreadsheet_test_mode_checks()
     spreadsheet_on_mode_checks()
     off_mode_no_test_tab_check()

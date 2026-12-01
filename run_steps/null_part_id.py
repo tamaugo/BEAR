@@ -210,6 +210,13 @@ def _photo_b64(photo_path):
     return base64.b64encode(buf.getvalue()).decode()
 
 
+# What Jev is told to reject. The title must name the thing in the photo, so a close look-alike is a "no".
+KIND_RULE = ("Answer false for a different component, even a close one: a part that sits next to, around or "
+             "inside it is a different component (a trim, cover, surround, bracket, cable or fixing; the "
+             "mechanism without its motor; the motor without its mechanism). Also answer false for a bigger "
+             "assembly that only includes it, a small piece of it, or a pair/set/multiple pieces.")
+
+
 def same_kind(photo_path, desc, listings):
     """[(listing, yes-probability)]: Jev checks whether each listing sells this kind of part as one item."""
     listings = listings[:CAP]
@@ -221,8 +228,7 @@ def same_kind(photo_path, desc, listings):
     qs = {f"L{i+1}": {"type": "noul", "instructions": (
         f"photo_of_the_part is one used car part with no part number. Is listing L{i+1} selling the same kind "
         "of part (the same component), as one single item? Which car, which side and front/rear do not "
-        "matter. Answer false for a different component, a bigger assembly that only includes it, a small "
-        "piece of it, or a pair/set/multiple pieces.")} for i in range(len(listings))}
+        "matter. " + KIND_RULE)} for i in range(len(listings))}
     r = c.jev(state, qs, tag="null_part_id_kind", assets=assets)
     return [(it, j.get_value(r, f"L{i+1}")) for i, it in enumerate(listings)]
 
