@@ -28,7 +28,7 @@ explain things in plain English.
 ## How to work
 
 - **Accuracy comes first.** The owner will pay more per part for better accuracy, up to about
-  30p a part (today about 0.42p). Never make BEAR less accurate to make it cheaper.
+  30p a part (today about 0.5p for a part with a number). Never make BEAR less accurate to make it cheaper.
 - **Diagnose and propose before fixing** anything the owner didn't ask for: explain the cause,
   give options with a recommendation, and wait for the owner to choose.
 - **No notes to yourself in the repo.** Code comments, test comments and docs say what the code does

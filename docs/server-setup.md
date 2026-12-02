@@ -146,7 +146,7 @@ real (folders, downloads, queue, errors) but the photo reads, eBay results and n
    Mac run of the same photos. Only switch over once they match.
 3. First real folder: a small box, checked by hand.
 
-Cost: about 0.42p per part (28 Nov 2026 estimate, see `docs/how-bear-works.md`). `BEAR_RUN_CAP_USD` (default 3 in `.env`) stops a single folder from
+Cost: about 0.5p a part with a number and 0.15p a null part (1 Dec 2026, see `docs/how-bear-works.md`). `BEAR_RUN_CAP_USD` (default 3 in `.env`) stops a single folder from
 spending more than that; the OpenRouter key's own cap is the real limit (`BEAR-K01` when hit).
 
 ---
