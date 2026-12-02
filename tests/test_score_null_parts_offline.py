@@ -179,6 +179,10 @@ def answer_key_file_checks():
         FAILS.append(f"the repo's answer key doesn't load: {e}")
         return
     check("example rows are not answers", [r["photo"] for r in rows if r["photo"] == "IMG_1234.JPG"], [])
+    # Only answers the owner has checked are scored, so the key must stay big and varied enough to trust.
+    check("every answer is confirmed", [r["photo"] for r in rows if not r["confirmed"]], [])
+    check("at least 40 answers", len(rows) >= 40, True)
+    check("at least 4 cars", len({r["car"] for r in rows}) >= 4, True)
 
 
 if __name__ == "__main__":
