@@ -372,8 +372,7 @@ def fallback_checks():
     sheet_txt = "\n".join(sheet_lines)
     check("possible matches: cleaned name used", "Exterior Door Handle" in sheet_txt and "Door Lock Catch" in sheet_txt, True)
     check("possible matches: no raw eBay title in sheet", "GS1D58410" in sheet_txt or "GENUINE" in sheet_txt, False)
-    # owner, 30 Nov 2026: one line is a part or what a part could be. The look-alikes take the
-    # FAILED line's place, written like a normal line, price on the x.99 rule; no gaps.
+    # The look-alikes take the FAILED line's place, written like a normal line, price on the x.99 rule; no gaps.
     check("look-alikes: lines in order, FAILED lines replaced", sheet_lines[2:], [
         f"\u21b3 {V} - Exterior Door Handle | 19.99 | 33716 | https://www.ebay.co.uk/itm/501 | 003.jpg",
         f"\u21b3 {V} - Door Lock Catch | 21.99 | 33716 | https://www.ebay.co.uk/itm/502 | 003.jpg",

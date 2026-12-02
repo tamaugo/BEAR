@@ -31,6 +31,9 @@ explain things in plain English.
   30p a part (today about 0.42p). Never make BEAR less accurate to make it cheaper.
 - **Diagnose and propose before fixing** anything the owner didn't ask for: explain the cause,
   give options with a recommendation, and wait for the owner to choose.
+- **No notes to yourself in the repo.** Code comments, test comments and docs say what the code does
+  and why, for the next reader. Don't write who asked for it or when ("owner, 30 Nov 2026"). What the
+  owner decided belongs in the docs (`docs/how-bear-works.md`, `GLOSSARY.md`), not in a comment.
 - **No version bumps.** Don't change `VERSION` or `CHANGELOG.md`; the owner does that once a
   release is complete.
 - **Folder names and SKUs are whatever the owner types, kept exactly.** Never add rules on which
