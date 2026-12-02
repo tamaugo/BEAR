@@ -55,10 +55,11 @@ no-number pricing and possible matches do not run). Every null part ID model cal
 `#part-id` is separate: a photo posted there gets Jev's top 3 part numbers to pick from (`partid/`). A part
 with no number is marked 🚫 and looked up on eBay by its photo; `/sheet` lists the look-alikes under it.
 
-**Cost:** about 0.42p a part since the checks above, on folders where most parts have a number (the photo
-check on every number is about 0.28p, the part-type check about 0.01p). Measured in a test on 28 Nov 2026 on
-two folders where most parts had no number (Focus Mk3 Q263, Mazda 6 Mk2 Q244): 0.22p and 0.17p a part. Before them it was
-about 0.13p (measured 16 Nov 2026: $0.52 over 318 parts in 25 `/run` folders, 0.164 US cents a part; usually 0.10 to 0.19 US cents, the latest Mazda runs 0.15 to 0.27). #part-id is not counted. Each folder has its own cap, `BEAR_RUN_CAP_USD`. The spend
+**Cost**, per part: about **0.5p** for a part with a number (the photo check on each number is most of it)
+and about **0.15p** for a null part (no number), with null part ID adding about 0.02p of that. The search by
+photo is an eBay search and costs nothing. Measured 1 Dec 2026 on 6 folders (65 photos: 19 with a number, 46
+null parts, mostly the null part test folders; converted at about $0.79 to £1), so the figure for a part with
+a number rests on few parts. Before the photo and part-type checks were added it was about 0.13p (measured 16 Nov 2026: $0.52 over 318 parts in 25 `/run` folders, 0.164 US cents a part; usually 0.10 to 0.19 US cents, the latest Mazda runs 0.15 to 0.27). #part-id is not counted. Each folder has its own cap, `BEAR_RUN_CAP_USD`. The spend
 cost log (`spend.jsonl` in each run folder) records cost and token counts per call.
 
 ## When something goes wrong
