@@ -27,8 +27,11 @@ explain things in plain English.
 
 ## How to work
 
-- **Accuracy comes first.** The owner will pay more per part for better accuracy, up to about
-  30p a part (today about 0.5p for a part with a number). Never make BEAR less accurate to make it cheaper.
+- **Accuracy comes first.** The owner will pay more per part for better accuracy, up to **6p a part**,
+  for every part, null parts included (today about 0.5p for a part with a number). Never make BEAR less
+  accurate to make it cheaper.
+- **Proof before merging a change to how BEAR picks or prices.** Open the pull request but leave it for
+  the owner to merge once it is proved by scored runs (for null parts, `run_steps/score_null_parts.py`).
 - **Diagnose and propose before fixing** anything the owner didn't ask for: explain the cause,
   give options with a recommendation, and wait for the owner to choose.
 - **No notes to yourself in the repo.** Code comments, test comments and docs say what the code does
