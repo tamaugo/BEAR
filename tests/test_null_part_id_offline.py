@@ -167,9 +167,15 @@ def outcome_and_switch_checks():
         state["sbi_calls"] += 1
         return list(state["by_photo"])
 
+    def fake_chat(model, messages, **kw):
+        # The photo check passes every listing it is sent: Jev's answers decide these tests
+        sent = re.findall(r"^(L\d+): ", messages[0]["content"][0]["text"], re.M)
+        c.log_spend("chat", model, 0.003, {"tag": kw.get("tag")})
+        return json.dumps({"same": sent}), {}
+
     saved = (
         c.ebay_search_raw, c.jev, pm.corroborate, pm.search_by_image,
-        R.s2b.visual_gate, s4.price, NP.identify,
+        R.s2b.visual_gate, s4.price, NP.identify, c.chat,
         os.environ.get("BEAR_NULL_PART_ID"), os.environ.get("BEAR_NO_NUMBER"),
     )
     orig_s4_price = s4.price
@@ -185,6 +191,7 @@ def outcome_and_switch_checks():
 
     c.ebay_search_raw = fake_search
     c.jev = fake_jev
+    c.chat = fake_chat
     pm.corroborate = lambda *args, **kw: ("none", None)
     pm.search_by_image = fake_sbi
     R.s2b.visual_gate = lambda *args, **kw: True
@@ -225,6 +232,7 @@ def outcome_and_switch_checks():
         ledger_tags = [json.loads(l).get("tag") for l in c.LEDGER.read_text().splitlines() if l.strip()]
         check("cost log records null_part_id_kind", "null_part_id_kind" in ledger_tags, True)
         check("cost log records null_part_id_title", "null_part_id_title" in ledger_tags, True)
+        check("cost log records null_part_id_photo_check", "null_part_id_photo_check" in ledger_tags, True)
 
         # 3. Working part number NEVER reaches null part ID
         state["np_calls"] = 0
@@ -307,12 +315,78 @@ def outcome_and_switch_checks():
         check("test: working number still skips both", (R.process("001.jpg", s1_working, V, "MAZDA", photo)[1].get("null_part_id")), None)
     finally:
         (c.ebay_search_raw, c.jev, pm.corroborate, pm.search_by_image,
-         R.s2b.visual_gate, s4.price, NP.identify) = saved[:7]
-        for k, v in (("BEAR_NULL_PART_ID", saved[7]), ("BEAR_NO_NUMBER", saved[8])):
+         R.s2b.visual_gate, s4.price, NP.identify, c.chat) = saved[:8]
+        for k, v in (("BEAR_NULL_PART_ID", saved[8]), ("BEAR_NO_NUMBER", saved[9])):
             if v is None:
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+
+
+def photo_check_checks():
+    """The photo check (a vision model with the photo) drops listings Jev kept that are a close neighbour of
+    the part or a bigger assembly, as on the i40 null part test: a window regulator with its motor was
+    priced for a window motor."""
+    from PIL import Image
+    photo = TMP / "motor.jpg"
+    Image.new("RGB", (64, 64), (90, 90, 90)).save(photo)
+    i40 = "HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL"
+    s1 = {"candidates": [], "part_description": "window regulator motor", "item_count": 1}
+    listings = [
+        item(820419276247, "HYUNDAI I40 MK1 VF Window Regulator Mech Electric Front Right Side 824813Z000", 39.0),
+        item(820371640084, "HYUNDAI I40 MK1 Window Regulator Mech Electric Front Right Side 824813Z000", 39.0),
+        item(900070045925, "2016 HYUNDAI I40 5DR TOURER PASSENGER FRONT WINDOW REGULATOR + MOTOR", 39.0),
+        item(267847931757, "HYUNDAI I40 FACELIFT 2015-ON FRONT RIGHT SIDE WINDOW MOTOR 82460-3Z010", 34.0),
+        item(257863797856, "HYUNDAI I40 WINDOW MOTOR FRONT RIGHT SALOON 2016 824603Z010", 34.0),
+        item(257863797874, "HYUNDAI I40 WINDOW MOTOR FRONT LEFT SALOON 2016 824503Z010", 33.5),
+    ]
+    st = {"answer": None, "calls": [], "by_photo": []}
+
+    def fake_jev(state, qs, tag="", assets=None):
+        if "title" in qs:
+            return {"answers": {"title": {"type": "choice", "choice": "T1", "confidence": 0.9}}}
+        return {"answers": {k: {"type": "noul", "noul": 0.6} for k in qs}}   # Jev keeps them all
+
+    def fake_chat(model, messages, **kw):
+        text = messages[0]["content"][0]["text"]
+        st["calls"].append((model, kw.get("tag"), messages[0]["content"][1]["type"]))
+        sent = dict(re.findall(r"^(L\d+): (.*)$", text, re.M))
+        if st["answer"] == "motor only":
+            return json.dumps({"same": [k for k, t in sent.items() if "REGULATOR" not in t.upper()]}), {}
+        if st["answer"] == "none":
+            return json.dumps({"same": []}), {}
+        return "I think it is a window motor", {}   # no JSON at all
+
+    saved = (c.ebay_search_raw, c.jev, c.chat, pm.search_by_image)
+    c.ebay_search_raw = lambda q, limit=200, **kw: list(listings) if "window" in q.lower() else []
+    c.jev = fake_jev
+    c.chat = fake_chat
+    pm.search_by_image = lambda path, limit=50: list(st["by_photo"])
+    try:
+        st["answer"] = "motor only"
+        tr = NP.identify("018.jpeg", s1, i40, photo)
+        check("photo check: priced", tr["outcome"], "priced")
+        check("photo check: priced from a window motor, not a regulator",
+              "WINDOW MOTOR" in tr["listing"]["title"].upper() and "REGULATOR" not in tr["listing"]["title"].upper(), True)
+        check("photo check: notes say which listings passed", sorted(tr["photo_check"]["passed"]),
+              ["257863797856", "257863797874", "267847931757"])
+        check("photo check: one call, with the photo, on Gemini 3.5 Flash, tagged null_part_id_*",
+              st["calls"], [("google/gemini-3.5-flash", "null_part_id_photo_check", "image_url")])
+
+        st["answer"], st["calls"] = "none", []
+        tr = NP.identify("018.jpeg", s1, i40, photo)
+        check("photo check passes none: not sure, so a fallback", tr["outcome"], "fallback")
+        check("photo check passes none: says why", tr["reason"], "the photo check passed none of the listings")
+
+        st["answer"], st["calls"] = "no json", []
+        tr = NP.identify("018.jpeg", s1, i40, photo)
+        check("photo check gives no answer: asked twice", len(st["calls"]), 2)
+        check("photo check gives no answer: never priced", tr["outcome"], "fallback")
+
+        kept, ptr = NP.photo_check(None, "window motor", [(listings[0], 0.6)])
+        check("no photo: nothing to check, every listing passes", (len(kept), ptr), (1, {}))
+    finally:
+        c.ebay_search_raw, c.jev, c.chat, pm.search_by_image = saved
 
 
 def kind_question_checks():
@@ -644,6 +718,7 @@ def off_mode_no_test_tab_check():
 if __name__ == "__main__":
     mode_checks()
     outcome_and_switch_checks()
+    photo_check_checks()
     kind_question_checks()
     spreadsheet_test_mode_checks()
     spreadsheet_on_mode_checks()

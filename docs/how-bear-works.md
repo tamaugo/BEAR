@@ -49,14 +49,17 @@ the number steps ended with no usable part number: none read, or every reading r
 `test` (today's system still fills the main `Parts` tab, and null part ID also runs and fills a second
 `Null part ID test` tab comparing both answers and their costs side by side), or `on` (null part ID fills the
 main tab with light blue lines when sure and cleaned orange fallback look-alikes when not sure, and today's
-no-number pricing and possible matches do not run). Every null part ID model call is logged under its own
+no-number pricing and possible matches do not run). Null part ID runs the same steps as no-number pricing
+plus a **photo check** on what Jev kept: Gemini 3.5 Flash looks at the photo and the listing titles and keeps
+only listings selling exactly that part as one item, so a door card trim isn't priced as a door handle, nor a
+window regulator with its motor as the motor alone. Every null part ID model call is logged under its own
 `null_part_id_*` tag in `spend.jsonl`, and the folder's spend cap still applies.
 
 `#part-id` is separate: a photo posted there gets Jev's top 3 part numbers to pick from (`partid/`). A part
 with no number is marked 🚫 and looked up on eBay by its photo; `/sheet` lists the look-alikes under it.
 
 **Cost**, per part: about **0.5p** for a part with a number (the photo check on each number is most of it)
-and about **0.15p** for a null part (no number), with null part ID adding about 0.02p of that. The search by
+and about **0.15p** for a null part (no number); null part ID's test run adds about 0.3p a null part (mostly its photo check). The search by
 photo is an eBay search and costs nothing. Measured 1 Dec 2026 on 6 folders (65 photos: 19 with a number, 46
 null parts, mostly the null part test folders; converted at about $0.79 to £1), so the figure for a part with
 a number rests on few parts. Before the photo and part-type checks were added it was about 0.13p (measured 16 Nov 2026: $0.52 over 318 parts in 25 `/run` folders, 0.164 US cents a part; usually 0.10 to 0.19 US cents, the latest Mazda runs 0.15 to 0.27). #part-id is not counted. Each folder has its own cap, `BEAR_RUN_CAP_USD`. The spend

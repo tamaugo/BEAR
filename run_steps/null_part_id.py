@@ -13,9 +13,11 @@ To start with, this runs the same checked ladder as today's no-number pricing:
   2. eBay UK text search for the channel's car plus the part, dropping listings for other models,
      generations, years, fuels or engine sizes
   3. Jev, looking at the photo, keeps only single-item listings of this kind of part
-  4. if fewer than MIN_KEPT listings are kept, eBay's search by photo adds listings for this car
-     that Jev says are the same kind of part
-  5. BEAR's usual price rule picks one listing and price
+  4. the photo check: Gemini 3.5 Flash looks at the photo and the kept titles and keeps only those
+     that sell exactly this part as one item (not a trim or bracket of it, nor a bigger assembly)
+  5. if fewer than MIN_KEPT listings are left, eBay's search by photo adds listings for this car
+     that Jev and the photo check say are the same kind of part
+  6. BEAR's usual price rule picks one listing and price
 
 For each null part, identify() returns one of three outcomes recorded in the run notes:
   priced    one line plus the listing it came from
@@ -233,6 +235,42 @@ def same_kind(photo_path, desc, listings):
     return [(it, j.get_value(r, f"L{i+1}")) for i, it in enumerate(listings)]
 
 
+PHOTO_CHECK_MODEL = "google/gemini-3.5-flash"   # the same model as the number steps' photo check
+
+
+def photo_check(photo_path, desc, kept):
+    """The listings Jev kept that a vision model, looking at the photo, says sell exactly this part as one
+    item. Jev's yes on a title alone hardly tells the part from its neighbours: on the i40 null part test
+    (1 Dec 2026) it gave a door card handle trim and a window regulator with its motor about the same yes
+    (0.4 to 0.7) as the right door handle and window motor, and those were priced. One call per photo,
+    about 0.3p. Returns (passed, trace); no photo means nothing to check, so every listing passes."""
+    if not photo_path or not kept:
+        return kept, {}
+    keys = {f"L{i+1}": (it, p) for i, (it, p) in enumerate(kept[:CAP])}
+    titles = "\n".join(f"{k}: {(it.get('title') or '')[:110]}" for k, (it, _) in keys.items())
+    prompt = ("Look at the PHOTO: one used car part, described as \"" + (desc or "") + "\". Below are eBay "
+              "listing titles. Which listings sell exactly the part in the photo, as one single item? Judge by "
+              "the physical part (shape, connector, mounting). Which car, which side and front/rear do not "
+              "matter. Leave out a different component, even a close one (a trim, cover, surround, bracket, "
+              "cable or fixing; the mechanism without its motor; the motor without its mechanism), a bigger "
+              "assembly that only includes the part, a small piece of it, and a pair, set or several pieces.\n"
+              "Reply with JSON only: {\"same\": [\"L1\", ...]} (an empty list when none is).\nListings:\n" + titles)
+    for attempt in range(2):
+        out, _ = c.chat(PHOTO_CHECK_MODEL, [{"role": "user", "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": c.img_data_uri(photo_path, 1600)}}]}],
+            max_tokens=2000, temperature=0 if attempt == 0 else 0.3,
+            extra={"reasoning": {"effort": "low", "exclude": True}}, tag="null_part_id_photo_check")
+        try:
+            same = json.loads(re.search(r"\{.*\}", out or "", re.S).group(0)).get("same")
+        except (AttributeError, ValueError):
+            continue
+        if isinstance(same, list):
+            passed = [keys[k] for k in keys if k in {str(x).strip().upper() for x in same}]
+            return passed, {"sent": len(keys), "passed": [_id(it) for it, _ in passed]}
+    return [], {"sent": len(keys), "passed": [], "no_answer": True}
+
+
 def photo_search(photo_path, car, desc, skip, vehicle=""):
     """Search eBay by photo, keeping only listings for this car that Jev says are the same kind of part.
     Returns (kept, trace, raw_found) so the raw results can be reused for fallback look-alikes."""
@@ -246,6 +284,7 @@ def photo_search(photo_path, car, desc, skip, vehicle=""):
     tr["judged"] = judged_listings(scored)
     kept = [(it, p) for it, p in scored if p >= KEEP_FROM]
     tr["kept"] = len(kept)
+    kept, tr["photo_check"] = photo_check(photo_path, desc, kept)
     return kept, tr, found
 
 
@@ -287,6 +326,7 @@ def identify(name, s1, vehicle, photo_path=None, fail_cause=None, stops_run=None
             tr["kept"] = len(kept)
             tr["of"] = len(scored)
             tr["ladder"] = "text"
+            kept, tr["photo_check"] = photo_check(photo_path, desc, kept)
             if len(kept) < MIN_KEPT:
                 extra = []
                 if photo_path:
@@ -295,8 +335,11 @@ def identify(name, s1, vehicle, photo_path=None, fail_cause=None, stops_run=None
                 kept += extra
                 tr["ladder"] = "photo" if extra else "few"
                 if not kept:
-                    return _finish_fallback(
-                        tr, "no listing for this car is this kind of part", photo_path, raw_photo_found, vehicle, spent)
+                    checked = (tr.get("photo_check") or {}).get("sent") or \
+                        ((tr.get("photo_search") or {}).get("photo_check") or {}).get("sent")
+                    why = ("the photo check passed none of the listings" if checked
+                           else "no listing for this car is this kind of part")
+                    return _finish_fallback(tr, why, photo_path, raw_photo_found, vehicle, spent)
             item, pinfo = s3.pick_listing(kept, "", vehicle, title_tag="null_part_id_title")
             tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
             tr["pick"] = pinfo
