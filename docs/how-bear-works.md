@@ -22,6 +22,14 @@ in the channel topic.
    is it that kind of part?) and Jev's
    **listing check** (it vetoes wrong listings, and if it vetoes them all the number is rejected). A number that
    fails, the next one is tried (up to 3). The price is the most common price rounded up to x.99, never below 19.99.
+   **Number family:** when no number read is strongly listed (3+ listings) and every number tried failed, BEAR
+   searches eBay for the read number's family and puts up to 2 family numbers, most listed first, through the
+   same three checks: other revisions of a Hyundai/Kia/Toyota or Honda number (i40 window motor 82450-3Z000,
+   which nobody lists, is sold as 82450-3Z010), a VW/Audi, Mazda or Ford number without its letter revision,
+   and a Ford number read with extra characters in front of its 4-character prefix (NOAA6T-18C815-DG is
+   AA6T-18C815-DG). The line shows the number read off the part (for the Ford case, without the extra
+   characters); the title, price and link come from the family listing. It adds about 1 eBay search per part
+   that gets there and no model cost unless a family number is found. `family` in `trace.json` lists what it found.
 6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call). If it fails, the
    bot retries only the names twice before reporting.
 7. The card in the channel ends green with the spreadsheet, or red with what to do.

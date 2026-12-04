@@ -76,6 +76,7 @@ as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_agent3_validator.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_no_number_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_null_part_id_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_wrong_lines_offline.py"
+as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_number_family_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_score_null_parts_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_repo_offline.py"
 if ! as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_discord_flow_offline.py" >"$DATA/flow-test.log" 2>&1; then
