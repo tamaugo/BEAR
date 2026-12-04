@@ -1,8 +1,8 @@
 """Discord BEAR bot. One channel per car (the vehicle text is the channel topic):
 /newfolder name:<x> starts a folder, people upload only part-number photos, /run downloads every
 photo in the folder and runs BEAR on them as a separate process (each photo is one part), then
-posts the spreadsheet. Up to
-BEAR_MAX_RUNS folders (default 2) run at once; more wait in a queue. Errors go to the error
+posts the spreadsheet. Up to BEAR_MAX_RUNS folders (default 2) run at once, counting the BEAR website's
+(start_bear.py); more wait in a queue. Errors go to the error
 channel with a code and a fix (folders.ERRORS). /status lists what is running. Every 10 minutes
 the bot checks in with an outside monitor that says in the error channel when BEAR is down, and after
 an update it lists what changed in #update-log (heartbeat.py).
@@ -51,7 +51,7 @@ and read again for each run, so changing them needs no restart. The token is nev
 
 usage: python3 discordbot/bot.py       (systemd runs this: discordbot/deploy/bear-bot.service)
 """
-import asyncio, json, logging, os, shutil, signal, sys, time, traceback
+import asyncio, json, logging, os, shutil, sys, time, traceback
 from datetime import datetime, timezone
 from pathlib import Path, PurePath
 
@@ -68,11 +68,10 @@ import discord_posts  # noqa: E402
 import partid_channel  # noqa: E402
 import rename_photos as rn  # noqa: E402
 import shadow as sh  # noqa: E402
+import start_bear as sb  # noqa: E402
 import upkeep as up  # noqa: E402
 
 log = logging.getLogger("bear-bot")
-RUN_PY = REPO / "run_steps" / "run.py"
-SIM_PY = REPO / "run_steps" / "fake_run.py"
 HISTORY_LIMIT = 5000      # messages read back looking for the folder marker
 NAME_RETRY_WAITS = (60, 180)   # a name-model failure: retry only the names after these many seconds
 MAX_UPLOAD_WAIT = 600     # /run gives up waiting for uploads to stop after this many seconds
@@ -131,7 +130,7 @@ ZIP_MB = max(1, number("BEAR_ZIP_MB", 10))
 PART_ID_CHANNEL_ID = number("PART_ID_CHANNEL_ID", 0) or None
 NO_CAR = "No car in the topic"
 
-SLOTS = asyncio.Semaphore(MAX_RUNS)
+SLOTS = sb.Slots(STORAGE / "run-slots", MAX_RUNS)   # shared with the BEAR website (start_bear.py)
 # Runs and renames download photos RENAME_DOWNLOADS at a time across all of them (each is held in
 # memory while it is saved). Renames have no limit on how many run at once; their zips are written
 # two at a time (stored, not compressed: disk work only).
@@ -192,15 +191,6 @@ class Card:
             self.on_post()
 
 
-def run_env():
-    """Environment for one BEAR run: this process's, plus every BEAR_* line in .env (read now),
-    minus the Discord token."""
-    env = {**{k: v for k, v in dotenv().items() if k.startswith("BEAR_")}, **os.environ}
-    env.pop("DISCORD_TOKEN", None)
-    env["PYTHONUNBUFFERED"] = "1"
-    return env
-
-
 class Bot(discord.Client):
     def __init__(self):
         intents = discord.Intents.default()
@@ -210,7 +200,7 @@ class Bot(discord.Client):
         self.started = False
 
     async def setup_hook(self):
-        partid_channel.setup(STORAGE, run_env)   # run_env: the eBay keys and BEAR_SIM for #part-id's photo search
+        partid_channel.setup(STORAGE, sb.run_env)   # run_env: the eBay keys and BEAR_SIM for #part-id's photo search
         self.add_view(partid_channel.Buttons())   # #part-id cards' buttons, also on cards from before a restart
         guild = discord.Object(GUILD_ID)
         self.tree.copy_global_to(guild=guild)
@@ -274,7 +264,7 @@ class Bot(discord.Client):
             await brick_wall(msg)
         if (msg.attachments and not msg.author.bot and msg.guild
                 and partid_channel.is_partid(msg.channel, PART_ID_CHANNEL_ID)):
-            return await partid_channel.handle(msg, run_env())
+            return await partid_channel.handle(msg, sb.run_env())
 
 
 bot = Bot()
@@ -300,10 +290,8 @@ async def brick_wall(msg):
 
 
 def car_of(ch):
-    """The car, from the channel topic, on one line. BEAR's result lines are one line each with
-    | between the fields, so a topic typed over two lines or with a | in it would break every row
-    of the spreadsheet: line breaks and | become spaces."""
-    return " ".join((getattr(ch, "topic", None) or "").replace("|", " ").split())
+    """The car, from the channel topic, on one line (fo.one_line)."""
+    return fo.one_line(getattr(ch, "topic", None) or "")
 
 
 def car_channel_problem(ch):
@@ -555,6 +543,7 @@ async def update(inter: discord.Interaction, force: bool = False):
     if update_waiting():
         return await inter.response.send_message(discord_posts.reply("update_queued"), ephemeral=True)
     working = set(ACTIVE) | {cid for cid, tasks in RENAMES.items() if any(not t.done() for t in tasks)}
+    working |= {p.stem for p in (STORAGE / "website" / "running").glob("*.json")}   # BEAR website runs
     if working and not force:
         n = f"{len(working)} folder" + ("" if len(working) == 1 else "s")
         return await inter.response.send_message(discord_posts.reply("update_busy", n=n), ephemeral=True)
@@ -643,7 +632,7 @@ async def run_folder(ch, card, a, ready):
     a.update(state="downloading photos")
 
     # Download now: Discord's file links expire after 24 hours.
-    run_dir = new_dir(STORAGE / f"{fo.slug(ch.name)}-{ch.id}", fo.file_name(folder))
+    run_dir = sb.new_dir(STORAGE / f"{fo.slug(ch.name)}-{ch.id}", fo.file_name(folder))
     photos, results = run_dir / "photos", run_dir / "results"
     photos.mkdir(parents=True)
     a["run_dir"] = run_dir
@@ -664,17 +653,22 @@ async def run_folder(ch, card, a, ready):
         for n, (m, att, member) in zip(names, picks)))
 
     started = time.time()
-    if SLOTS.locked():
+    if not SLOTS.free():
         a.update(state="queued", queued_at=time.time())
         ahead = sum(1 for o in ACTIVE.values() if o is not a and o["state"] == "queued"
                     and o.get("queued_at", 0) < a["queued_at"])
         await card.show(discord_posts.run_card("queued", folder, car, parts=len(picks), queue_ahead=ahead,
                                       max_runs=MAX_RUNS, dev=dev()))
-    async with SLOTS:
+    async with SLOTS.hold():
         a.update(state="running", since=time.time())
         await card.show(discord_posts.run_card("running", folder, car, parts=len(picks), since=a["since"], dev=dev()))
-        rc = await run_bear(photos, car, results, run_dir / "bear.log")
-    rc, log_from = await retry_names(a, photos, car, results, run_dir / "bear.log", rc)
+        rc = await sb.run_bear(photos, car, results, run_dir / "bear.log", RUN_TIMEOUT)
+
+    def retrying(code, wait):
+        a.update(state="retrying the part names")
+        log.info("names failed (%s), retrying only the names in %ss", code, wait)
+    rc, log_from = await sb.retry_names(photos, car, results, run_dir / "bear.log", rc, SLOTS, NAME_RETRY_WAITS,
+                                        RUN_TIMEOUT, retrying)
     late = await late_uploads(ch, marker, msgs)
     a["sheet"] = await report(ch, card, folder, car, rc, run_dir, results, started, a.get("marker_url"), log_from, late)
     return folder
@@ -771,35 +765,6 @@ async def stopped_by_restart():
             pass
 
 
-async def retry_names(a, photos, car, results, logfile, rc):
-    """A run that read and priced every photo but stopped at the names (BEAR-N01 to N03): run only
-    the names again (run.py --names-only, nothing re-read or re-priced), after NAME_RETRY_WAITS.
-    Returns the last exit code and where in the log the last attempt starts (for report)."""
-    log_from = 0
-    for wait in NAME_RETRY_WAITS:
-        text = logfile.read_text(errors="replace")[log_from:] if logfile.exists() else ""
-        if rc in (0, None) or fo.classify(text) not in fo.NAME_CODES \
-                or not (results / "agent2_results.md").exists():
-            break
-        a.update(state="retrying the part names")
-        log.info("names failed (%s), retrying only the names in %ss", fo.classify(text), wait)
-        await asyncio.sleep(wait)
-        async with SLOTS:
-            log_from = len(logfile.read_text(errors="replace")) if logfile.exists() else 0
-            rc = await run_bear(photos, car, results, logfile, names_only=True)
-    return rc, log_from
-
-
-def new_dir(parent, name):
-    """parent/<name>-<date-time>, with -2, -3 ... if the same name was started within a second."""
-    base = parent / f"{name}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-    path, n = base, 1
-    while path.exists():
-        n += 1
-        path = base.with_name(f"{base.name}-{n}")
-    return path
-
-
 async def download(att, path, msg, code):
     """Save one Discord file, three tries; then FolderError(code) with a link to its message."""
     for attempt in range(3):
@@ -828,36 +793,6 @@ async def download_all(files, code, progress=None, every=10):
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-
-
-async def run_bear(photos, car, results, logfile, names_only=False):
-    """Run BEAR as its own process; returns its exit code, or None if it ran out of time.
-    No stdin: BEAR asks no questions, and stops with no names written if the name model fails.
-    names_only: finish only the names of the saved run in results, added to the same log.
-    If this is cancelled (/quit), BEAR is stopped too."""
-    env = run_env()
-    sim = env.get("BEAR_SIM")
-    script = SIM_PY if sim else RUN_PY
-    env["BEAR_SPEND_LEDGER"] = str(logfile.parent / "spend.jsonl")   # this folder's spend only
-    with open(logfile, "ab" if names_only else "wb") as out:
-        if names_only:
-            out.write(b"\n--- retrying only the part names ---\n")
-            out.flush()
-        proc = await asyncio.create_subprocess_exec(
-            sys.executable, str(script), str(photos), car, str(results), *(["--names-only"] if names_only else []),
-            stdin=asyncio.subprocess.DEVNULL, stdout=out, stderr=asyncio.subprocess.STDOUT,
-            cwd=str(REPO), env=env, start_new_session=True)
-        try:
-            return await asyncio.wait_for(proc.wait(), RUN_TIMEOUT)
-        except (asyncio.TimeoutError, asyncio.CancelledError) as e:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)   # BEAR and the validator / xlsx steps it started
-            except ProcessLookupError:   # it finished just as time ran out
-                pass
-            await proc.wait()
-            if isinstance(e, asyncio.CancelledError):
-                raise
-            return None
 
 
 # --- Renaming -----------------------------------------------------------------------------------
@@ -980,7 +915,7 @@ async def rename_folder(ch, rcard, folder, msgs, sku, before_post=None):
     if not picks:
         rename_log(ch, folder, sku, "no photos")
         return await rcard.show(discord_posts.rename_card("nothing", sku, folder, dev=dev()))
-    job = new_dir(RENAMES_DIR / f"{fo.slug(ch.name)}-{ch.id}", rn.file_name(sku))
+    job = sb.new_dir(RENAMES_DIR / f"{fo.slug(ch.name)}-{ch.id}", rn.file_name(sku))
     photos, zips = job / "photos", job / "zips"
     photos.mkdir(parents=True)
     zips.mkdir()

@@ -14,8 +14,9 @@ sys.path.insert(0, str(REPO / "run_steps"))
 import folders as fo  # noqa: E402
 import heartbeat as hb  # noqa: E402  (the .env reader the bot uses)
 
-# Folders in <storage> that hold no runs.
-NOT_RUNS = {"part-id", "renames", "running", "shadow", "usage"}
+# Folders in <storage> that hold no runs. website/ holds the BEAR website's runs, and its folders and
+# notes in website/folders/ and website/running/ (website_folders.py, process_folder.py).
+NOT_RUNS = {"part-id", "renames", "running", "run-slots", "shadow", "usage"}
 # The only settings the page sees (none of them is secret).
 SETTINGS = ("BEAR_RUN_CAP_USD", "BEAR_EBAY_DAILY_LIMIT", "BEAR_SIM", "BEAR_KEEP_DAYS")
 RUN_NAME = re.compile(r"^(?P<folder>.+)-(?P<date>\d{8})-(?P<time>\d{6})(?:-\d+)?$")
@@ -136,10 +137,30 @@ def same_place(logged, where):
     return logged == where or bool(a and b and a.group("id") == b.group("id"))
 
 
+def going_now(storage):
+    """Run ids of the runs working now: a website run's note names its run; a bot note names only its
+    car channel, whose newest run is the one working."""
+    storage, going = Path(storage), set()
+    for note in (storage / "website" / "running").glob("*.json"):
+        try:
+            going.add(json.loads(note.read_text())["run"])
+        except (OSError, ValueError, KeyError):
+            pass
+    channels = {p.stem for p in (storage / "running").glob("*.json")}
+    newest = {}
+    for where, name in run_dirs(storage):
+        c = CHANNEL_NAME.match(where)
+        if c and c.group("id") in channels:
+            newest[where] = max(newest.get(where, name), name, key=lambda n: (RUN_NAME.match(n).group("date", "time"), n))
+    return going | {f"{w}/{n}" for w, n in newest.items()}
+
+
 def runs(storage, usage):
     """Every run, newest first. Each is matched to its line in the usage log (same place, same folder,
-    the first line after the run started), which has the folder's name exactly as typed."""
+    the first line after the run started), which has the folder's name exactly as typed. A website run
+    also has run.json (process_folder.py): its name and car as typed, and how it ended."""
     finished = [u for u in usage if u.get("kind") == "run"]
+    going = going_now(storage)
     used, out = set(), []
     for where, name in run_dirs(storage):
         d = Path(storage) / where / name
@@ -159,20 +180,29 @@ def runs(storage, usage):
         if record is not None:
             used.add(record)
         u = finished[record] if record is not None else {}
+        try:
+            info = json.loads((d / "run.json").read_text())
+        except (OSError, ValueError):
+            info = {}
         lines = sheet_lines(d / "results" / "results.xlsx")
         photos = sorted(p.name for p in (d / "photos").iterdir()) if (d / "photos").is_dir() else []
         try:
-            codes = sorted(set(CODE.findall((d / "bear.log").read_text(errors="replace"))))
+            codes = set(CODE.findall((d / "bear.log").read_text(errors="replace")))
         except OSError:
-            codes = []
+            codes = set()
+        codes |= {c.removeprefix("BEAR-") for c in [info.get("problem"), *info.get("warnings", [])] if c}
+        problem = info.get("problem")
         c = CHANNEL_NAME.match(where)
         out.append({
-            "id": f"{where}/{name}", "folder": u.get("folder") or dir_folder,
+            "id": f"{where}/{name}", "folder": info.get("folder") or u.get("folder") or dir_folder,
             "channel": c.group("name") if c else where, "test_channel": where.startswith("test-"),
-            "started": started, "finished": u.get("t"), "outcome": u.get("outcome"),
+            "car": info.get("car"), "website_folder": info.get("website_folder"),
+            "started": started, "finished": u.get("t"), "outcome": info.get("outcome") or u.get("outcome"),
+            "going": f"{where}/{name}" in going,
+            "problem": {"code": problem, "meaning": fo.ERRORS.get(problem, ("",))[0]} if problem else None,
             "parts": u.get("parts"), "priced": u.get("priced"), "test_mode": bool(u.get("dev")),
             "spend": spend_of(spend_rows), "lines": lines, "has_sheet": lines is not None,
-            "photos": photos, "error_codes": codes,
+            "photos": photos, "error_codes": sorted(codes),
         })
     out.sort(key=lambda r: r["started"], reverse=True)
     return out
@@ -201,9 +231,9 @@ def snapshot(storage, cache):
         free, total = disk.free, disk.total
     except OSError:
         free = total = None
-    running = sorted(p.name for p in (storage / "running").glob("*.json")) if (storage / "running").is_dir() else []
+    running = going_now(storage)
     return {
-        "now": time.time(), "bot": bot_state(), "running": running,
+        "now": time.time(), "bot": bot_state(), "running": sorted(running),
         "version": updates[-1].get("version") if updates else None,
         "updated": updates[-1].get("t") if updates else None,
         "settings": settings(),
