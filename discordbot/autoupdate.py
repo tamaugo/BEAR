@@ -26,7 +26,8 @@ def git(*args):
 
 
 def busy(running_dir, now=None):
-    """Folders still working: the bot keeps one note per /run in running/ (bot.py remember_run)."""
+    """Folders still working: the bot keeps one note per /run in running/ (bot.py remember_run), the
+    BEAR website one per run in website/running/ (website/process_folder.py)."""
     now = now or time.time()
     try:
         notes = list(Path(running_dir).glob("*.json"))
@@ -82,7 +83,8 @@ def main():
         git("fetch", "-q", "origin", BRANCH)
         here, latest = git("rev-parse", "HEAD"), git("rev-parse", f"origin/{BRANCH}")
     request = STORAGE / "update-request"
-    go, why = decide(on, UPDATE_UNIT.exists(), here, latest, busy(STORAGE / "running"), waiting(request))
+    working = busy(STORAGE / "running") + busy(STORAGE / "website" / "running")
+    go, why = decide(on, UPDATE_UNIT.exists(), here, latest, working, waiting(request))
     print(why)
     if go:
         request.parent.mkdir(parents=True, exist_ok=True)

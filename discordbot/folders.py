@@ -120,7 +120,8 @@ def part_photos(messages):
     return picks
 
 
-def _natural(name):
+def natural_order(name):
+    """Sort key for file names as Finder and Explorer show them: IMG_2 before IMG_10."""
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
 
 
@@ -150,7 +151,7 @@ def zip_photos(path, label):
             or sum(i.file_size for i in photos) > ZIP_MAX_BYTES):
         raise FolderError("BEAR-D08", f"{label}: {len(photos)} photos, "
                                       f"{sum(i.file_size for i in photos) // 2**20} MB unpacked")
-    return [i.filename for i in sorted(photos, key=lambda i: _natural(i.filename))]
+    return [i.filename for i in sorted(photos, key=lambda i: natural_order(i.filename))]
 
 
 def unzip_photo(path, member, dest, label):
@@ -178,6 +179,13 @@ def photo_name(i, filename):
     """001.jpg, 002.webp ... BEAR reads row order from the first number in the name, so the
     Discord name (IMG_4821.jpg, image0.jpg) is never kept."""
     return f"{i:03d}{PurePath(filename).suffix.lower()}"
+
+
+def one_line(car):
+    """The car on one line. BEAR's result lines are one line each with | between the fields, so a car
+    typed over two lines or with a | in it would break every row of the spreadsheet: line breaks and
+    | become spaces."""
+    return " ".join(car.replace("|", " ").split())
 
 
 def slug(text, words=None):

@@ -349,10 +349,23 @@ Photos are kept in `/var/lib/bear/runs/part-id/`, each card's answer and the who
 
 ## 11. The BEAR website
 
-The BEAR website is a page for using BEAR from a browser on your own phone or computer. It shows every
-run (Discord's too) with its spreadsheet's lines and photos, downloads any run's spreadsheet as
-`<folder name>.xlsx`, and shows what BEAR is spending (OpenRouter, eBay calls, this week) and how the
-server is (Discord bot, runs going now, disk). Why it is built this way: [adr/0001](adr/0001-bear-website-on-the-bear-server.md).
+The BEAR website is a page for using BEAR from a browser on your own phone or computer, without
+Discord's upload limits. Why it is built this way: [adr/0001](adr/0001-bear-website-on-the-bear-server.md).
+
+- **A folder:** New Folder, type its name (kept exactly as typed; it names the spreadsheet) and the car
+  (make first; cars typed before are offered). Then drop part photos or zips on the upload box, in as many
+  goes as you like: each upload goes on the end, in file-name order, and a zip's photos go where the zip
+  was. HEIC, other files, and photos over 60 MB (zips over 2 GB) are turned away by name. × takes a photo
+  out. The name and car can be changed until it is processing.
+- **Process Folder** runs it like `/run`: it waits for a place if 2 folders (Discord's or the website's)
+  are already running, then the spreadsheet appears in Run History. **Process Again** runs the same
+  folder again, as a new run. A run that fails says its error code.
+- **Run History** lists every run, Discord's too, with its lines, photos and `<folder name>.xlsx`
+  download, and the website folders not run yet. The usage panel shows what BEAR is spending and how
+  the server is.
+- **Photos:** a website folder's photos are the only copy (Discord keeps its own; the website doesn't),
+  so they are kept until `BEAR_KEEP_DAYS` days (4) after the folder last ran, never before it has run.
+  They are in `/var/lib/bear/runs/website/folders/`, its runs in `/var/lib/bear/runs/website/`.
 
 - **Where:** `https://<the server's Tailscale name>/`, e.g. `https://bear-server-hostname.tail7704cc.ts.net/`.
   Only devices signed in to your Tailscale network can open it (`tailscale serve`, never Funnel), so it

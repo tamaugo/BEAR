@@ -1,10 +1,11 @@
 # BEAR
 
 BEAR reads the part numbers off photos of used car parts, prices each part against live eBay UK
-listings, and posts a spreadsheet ready for listing. You use it through Discord: each car has its own
-channel, `/newfolder` starts a folder, you upload the part photos, and `/run` posts the finished
-spreadsheet back. The BEAR website, on your own devices through Tailscale, shows every run, its
-spreadsheet and what BEAR is spending. It costs about 0.5p a part with a number and 0.15p a part without one.
+listings, and makes a spreadsheet ready for listing. You use it through the BEAR website, on your own
+devices through Tailscale: start a folder, upload the part photos, process it and download the
+spreadsheet. Or through Discord: each car has its own channel, `/newfolder` starts a folder, you upload
+the part photos, and `/run` posts the finished spreadsheet back. It costs about 0.5p a part with a number
+and 0.15p a part without one.
 
 ## Start here
 
