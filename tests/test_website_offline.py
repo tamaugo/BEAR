@@ -27,6 +27,9 @@ import server_state as ss  # noqa: E402
 import process_folder as pf  # noqa: E402
 import start_bear as sb  # noqa: E402
 import website_folders as wf  # noqa: E402
+# The test's folders are in /tmp, which on the server is a small RAM disk (1.4 GB): far less than the
+# room the website keeps spare on the real disk. The spare room is checked on its own below.
+wf.DISK_SPARE = 0
 from aiohttp import FormData  # noqa: E402
 from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -119,6 +122,13 @@ async def folder_checks(client, storage):
     check("upload: too big is refused", r.status, 413)
     check("upload: and nothing of it is kept", (len(wf.load(storage, fid)["photos"]), list((storage / "website" / "incoming").iterdir())),
           (5, []))
+
+    spare, wf.DISK_SPARE = wf.DISK_SPARE, 10**18
+    r = await upload(client, fid, [("IMG_3.jpg", jpeg())])
+    wf.DISK_SPARE = spare
+    check("upload: refused when the disk is nearly full", ((await r.json())["error"], r.status),
+          ("The server's disk is nearly full: nothing was saved", 507))
+    check("upload: and nothing of it is kept", len(wf.load(storage, fid)["photos"]), 5)
 
     r = await client.get(f"/api/folders/{fid}/photos/{photos[0]['file']}")
     check("folder photo: a thumbnail", (r.status, r.content_type), (200, "image/jpeg"))
