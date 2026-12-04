@@ -8,7 +8,9 @@ looks is in [`docs/discord-posts.md`](discord-posts.md). Older plans and researc
 ## What it does
 
 BEAR runs as a Discord bot on a Debian VM. Each car has its own channel, with the car (make first)
-in the channel topic.
+in the channel topic. The BEAR website (its own service on the same VM, for your own devices through
+Tailscale) shows every run, its spreadsheet and photos, and what BEAR is spending: see
+[server-setup.md part 11](server-setup.md#11-the-bear-website).
 
 1. `/newfolder name:Q184` starts a folder. People upload the part-number photos below it; each photo is one part.
 2. `/run` waits until uploads stop, downloads the photos and runs BEAR on them (up to 2 folders at once, the rest queue).

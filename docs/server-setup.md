@@ -13,6 +13,7 @@ BEAR runs live on the VM; the Mac is not involved. Takes about 30 minutes.
 8. Update log (#update-log)
 9. Say something from the terminal (`bear-send:`)
 10. Part ID (#part-id, a framework for testing)
+11. The BEAR website
 
 ---
 
@@ -345,3 +346,24 @@ once (it adds `#part-id` under BEAR, open to everyone, and writes `PART_ID_CHANN
 Photos are kept in `/var/lib/bear/runs/part-id/`, each card's answer and the whole read (the photo reader's raw answer, Jev's scores) in its
 `cards/` (one file per card), a copy of each `/sheet` in its `sheets/`, spend in its `spend.jsonl`. Test mode
 (`BEAR_SIM`) gives a made-up read and made-up look-alikes, no credit spent.
+
+## 11. The BEAR website
+
+The BEAR website is a page for using BEAR from a browser on your own phone or computer. It shows every
+run (Discord's too) with its spreadsheet's lines and photos, downloads any run's spreadsheet as
+`<folder name>.xlsx`, and shows what BEAR is spending (OpenRouter, eBay calls, this week) and how the
+server is (Discord bot, runs going now, disk). Why it is built this way: [adr/0001](adr/0001-bear-website-on-the-bear-server.md).
+
+- **Where:** `https://<the server's Tailscale name>/`, e.g. `https://bear-server-hostname.tail7704cc.ts.net/`.
+  Only devices signed in to your Tailscale network can open it (`tailscale serve`, never Funnel), so it
+  has no password. The server must be signed in to Tailscale.
+- **What runs it:** its own service, `bear-web` (`website/serve_website.py`, as the `bear` user, on
+  `127.0.0.1:8090`). It runs apart from the bot: if Discord or the bot is down, the website still works.
+  `setup.sh` installs it, restarts it on every update and points Tailscale at it.
+- **Look after it:** `systemctl status bear-web`, log `journalctl -u bear-web -f`, restart
+  `systemctl restart bear-web`. If the page won't open: `tailscale serve status` should list
+  `http://127.0.0.1:8090`; if not, `tailscale serve --bg --https=443 http://127.0.0.1:8090`.
+- **First time:** an update runs the setup.sh it already had, so the website starts at the update after
+  the one that brings it. Or run `bash /opt/bear/discordbot/deploy/setup.sh` once by hand.
+- It never shows a key: the only settings it reads for the page are the spend cap, the eBay daily
+  limit, test mode and the days photos are kept.

@@ -7,7 +7,8 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 
 | Word | What it means |
 |---|---|
-| **Car channel** | One Discord channel per car. The car (make first) goes in the channel topic, and BEAR uses it to search eBay. |
+| **Car** | The car a folder's parts come off, written make first (e.g. "HONDA CR-V MK3 2008 2.2 DIESEL"). It starts every part name and goes into every eBay search. In Discord it is the **car channel**'s topic. |
+| **Car channel** | One Discord channel per car. The car goes in the channel topic. |
 | **Folder** | A batch of part photos in a car channel, started with `/newfolder name:Q184`. Never "box". |
 | **Part photo** | One photo of one used car part, usually showing its part number. They aren't secret: it's the kind of photo anyone sees on eBay. They stay out of git only because they're big. |
 | **Run** | What `/run` does to a folder: read every photo, price every part, post the spreadsheet. Up to 2 run at once; the rest queue. |
@@ -21,6 +22,7 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 | **Fallback** | What a **null part** gets when **null part ID** isn't sure: the **possible matches** for the photo, in place of a failed line, so there is still something to go off. |
 | **#part-id** | A separate channel: post one photo and get Jev's top 3 part numbers to pick from. Its code is separate from runs (`partid/`). |
 | **#bear-errors** | The error channel. Problems, error codes and the weekly summary go here. |
+| **BEAR website** | The page for using BEAR from a browser on your own devices (Tailscale only): run history, spreadsheets, spend and server health. It runs on the BEAR server and is taking over from Discord. Not the retired `bear ui` web page on `main`. |
 
 ## How a run works
 
