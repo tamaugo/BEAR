@@ -1,0 +1,27 @@
+# systemd service for the BEAR website (website/serve_website.py). setup.sh installs it as
+# /etc/systemd/system/bear-web.service and points Tailscale at it (tailnet only).
+#   status: systemctl status bear-web      log: journalctl -u bear-web -f      restart: systemctl restart bear-web
+# It runs apart from the Discord bot, so it keeps working when Discord or the bot is down.
+[Unit]
+Description=BEAR website
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bear
+Group=bear
+WorkingDirectory=/opt/bear
+Environment=PYTHONUNBUFFERED=1
+Environment=BEAR_STORAGE=/var/lib/bear/runs
+ExecStart=/opt/bear/.venv/bin/python /opt/bear/website/serve_website.py
+Restart=always
+RestartSec=10
+KillMode=control-group
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

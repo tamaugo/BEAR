@@ -57,9 +57,9 @@ explain things in plain English.
   deliberately has its own copy of the reader prompt. Never change `run_steps/` for #part-id.
 - **Some files can never be renamed or moved**: the 8 test files listed in
   `discordbot/deploy/setup.sh`, both `requirements.txt` files, everything in `discordbot/deploy/`,
-  and `discordbot/bot.py`, `autoupdate.py`, `heartbeat.py`. During an update the server keeps running
-  the old `setup.sh`, and its installed services start these by path: renaming one makes every
-  update fail and undo itself. `tests/test_repo_offline.py` has the full list.
+  and `discordbot/bot.py`, `autoupdate.py`, `heartbeat.py`, `website/serve_website.py`. During an update
+  the server keeps running the old `setup.sh`, and its installed services start these by path: renaming
+  one makes every update fail and undo itself. `tests/test_repo_offline.py` has the full list.
 - Every change keeps the offline tests passing and adds a test for what it changes.
 
 ## Map
@@ -73,6 +73,7 @@ explain things in plain English.
 | `discordbot/shadow.py`, `shadow_report.py` | Location shadow test | Dormant (off) |
 | `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example` = the settings template) | Live, never rename |
 | `partid/` | #part-id: `partid_channel.py` (the channel), `find_part_number.py` (one photo), `read_numbers.py`, `score_readings.py` (Jev), `ebay_category.py`, `photo_search.py`, `partid_sheet.py` (`/sheet`) | Live, separate |
+| `website/` | The BEAR website, its own service (`bear-web`): `serve_website.py` (the website), `server_state.py` (reads the runs, spend and health off disk), `page.html` (the page). Why it is built this way: `docs/adr/` | Live |
 | `tests/` | Offline tests; `run_all.py` runs them all | Live |
 | `docs/how-bear-works.md` | What BEAR does today, in one page: read this first | Live |
 | `docs/server-setup.md` | Setting up and looking after the server | Live |
@@ -81,6 +82,7 @@ explain things in plain English.
 | `docs/null-part-answer-key.md` | The right answer for each null part test photo, its layout, and how to score a run | Live (testing) |
 | `docs/agents/` | How agent skills use the issue tracker, labels and glossary | Live |
 | `docs/history/` | Earlier plans, research and checks, dated; may be out of date | History |
+| `docs/adr/` | Decisions that are hard to undo, and why they were made | Live |
 | `GLOSSARY.md` | BEAR's words and what they mean | Live |
 
 The old Mac `bear` command and `bear ui` web page (branch `main`) are retired and not coming back:
