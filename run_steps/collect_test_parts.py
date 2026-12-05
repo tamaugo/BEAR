@@ -22,13 +22,14 @@ Two runs finishing at once are safe: a lock file serialises the writes.
 usage: python3 run_steps/collect_test_parts.py            (how many parts are collected so far)
        python3 run_steps/collect_test_parts.py <run_dir> <photo_dir> "<VEHICLE STRING>"   (look at one finished run by hand)
 """
-import fcntl, hashlib, json, os, re, shutil, sys, tempfile
+import fcntl, hashlib, json, os, shutil, sys
 from datetime import datetime, timezone
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c
+import ebay_and_ai as c, final_check, jev_client
 
 DEFAULT_PARTS = 120
+SERVER_STORAGE = Path("/var/lib/bear/runs")
 
 
 def on():
@@ -43,56 +44,80 @@ def limit():
 
 
 def test_set_dir():
-    return Path(os.environ.get("BEAR_STORAGE") or c.ROOT / "runs") / "test-set"
+    storage = os.environ.get("BEAR_STORAGE")
+    if not storage:
+        storage = jev_client._parse_dotenv(jev_client.ENV_FILE).get("BEAR_STORAGE")
+    if not storage:
+        storage = SERVER_STORAGE if SERVER_STORAGE.is_dir() else c.ROOT / "runs"
+    return Path(storage) / "test-set"
 
 
 def read_parts(folder=None):
-    """Every part collected so far, oldest first."""
-    f = (folder or test_set_dir()) / "parts.jsonl"
-    if not f.exists():
+    """Every part collected so far, oldest first; skips any damaged line."""
+    parts_file = (folder or test_set_dir()) / "parts.jsonl"
+    if not parts_file.exists():
         return []
-    return [json.loads(line) for line in f.read_text().splitlines() if line.strip()]
+    parts = []
+    for line in parts_file.read_text(errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(item, dict) and "photo_sha256" in item and "part_number" in item:
+            parts.append(item)
+    return parts
 
 
-def flagged_photos(agent3_file, agent2_file):
+def flagged_photos(agent3_file, agent2_file, run_dir=None):
     """The photos the final check marked or had to repair (None if it flags the file as a whole, e.g. rows
-    lost). Only lines it passed untouched can join. The check runs on a copy, so the run's own lines
-    are never touched."""
-    import final_check
-    with tempfile.TemporaryDirectory() as tmp:
-        copy = Path(tmp) / "agent3_results.txt"
-        shutil.copy(agent3_file, copy)
-        report, _ = final_check.run_validator(str(copy), str(agent2_file))
-    if "File-level issues:" in report:
-        return None
-    return set(re.findall(r"^Line \(image=['\"](.*?)['\"]\):", report, re.M))
+    lost). Uses final_check.json written before final_check.py repaired agent3_results.txt in place when
+    available, otherwise runs final_check's read-only check."""
+    if run_dir is not None:
+        saved = Path(run_dir) / "final_check.json"
+        if saved.exists():
+            try:
+                data = json.loads(saved.read_text())
+                if isinstance(data, dict):
+                    return None if data.get("file_issues") else set(data.get("flagged") or [])
+            except (OSError, ValueError):
+                pass
+    return final_check.flagged_photos(agent3_file, agent2_file)
 
 
-def why_not(f, tr):
+def why_not(row_fields, run_notes):
     """None when this part (its agent2_results.md fields and its run notes) can join the test set, else
     the reason it can't."""
-    if len(f) < 6 or f[1] in ("", "FAILED"):
+    if len(row_fields) < 6 or row_fields[1] in ("", "FAILED"):
         return "no part number"
-    if tr.get("null_part_id") or tr.get("to_stage4") or tr.get("no_number"):
+    if run_notes.get("null_part_id") or run_notes.get("to_stage4") or run_notes.get("no_number"):
         return "priced by what it is"
-    choose = tr.get("choose") or {}
+    choose = run_notes.get("choose") or {}
     number = c.norm(choose.get("text") or "")
     if not number:
         return "no number chosen"
     if choose.get("method") == "image-corroborated":
         return "number from the search by photo"
-    seen = tr.get("image_corroboration")
+    seen = run_notes.get("image_corroboration")
     if seen and seen[0] == "better" and c.norm(seen[1] or "") == number:
         return "number from the search by photo"
-    if number in {c.norm(r.get("text") or "") for r in tr.get("rescued") or []}:
+    if number in {c.norm(r.get("text") or "") for r in run_notes.get("rescued") or []}:
         return "number from a rescue"
-    if (tr.get("gate") or {}).get("tried") and not tr["gate"]["tried"][-1][1]:
+    if (run_notes.get("gate") or {}).get("tried") and not run_notes["gate"]["tried"][-1][1]:
         return "photo check failed"
     return None
 
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _from_run(run):
+    """Readable run label: <channel-or-website>/<folder-timestamp> when run is .../results, else <parent>/<run>."""
+    if run.name == "results" and run.parent.parent.name:
+        return f"{run.parent.parent.name}/{run.parent.name}"
+    return f"{run.parent.name}/{run.name}"
 
 
 def collect(run_dir, photo_dir, vehicle):
@@ -112,7 +137,7 @@ def collect(run_dir, photo_dir, vehicle):
         reads = json.loads((run / "stage1.json").read_text())
     except (OSError, ValueError):
         pass
-    flagged = flagged_photos(agent3, agent2)
+    flagged = flagged_photos(agent3, agent2, run)
     if flagged is None:
         return 0
     finished = {}
@@ -122,6 +147,8 @@ def collect(run_dir, photo_dir, vehicle):
             finished[fields[4]] = (line, fields)
     folder = test_set_dir()
     (folder / "photos").mkdir(parents=True, exist_ok=True)
+    max_parts = limit()
+    run_label = _from_run(run)
     added = 0
     with open(folder / "lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -129,29 +156,35 @@ def collect(run_dir, photo_dir, vehicle):
         have_photo = {p["photo_sha256"] for p in parts}
         have_number = {c.norm(p["part_number"]) for p in parts}
         for row in agent2.read_text().splitlines():
-            if len(parts) >= limit():
+            if len(parts) >= max_parts:
                 break
-            f = [x.strip() for x in row.split("|")]
-            name = f[0]
-            tr = trace.get(name) or {}
+            row_fields = [x.strip() for x in row.split("|")]
+            name = row_fields[0]
+            run_notes = trace.get(name) or {}
             photo = photo_dir / name
-            if why_not(f, tr) or name in flagged or name not in finished or not photo.is_file():
+            if why_not(row_fields, run_notes) or name in flagged or name not in finished or not photo.is_file():
                 continue
-            number, digest = f[1], sha(photo)
+            number, digest = row_fields[1], sha(photo)
             if digest in have_photo or c.norm(number) in have_number:
                 continue
             line, fields = finished[name]
             n = len(parts) + 1
             kept = f"{n:03d}{photo.suffix.lower()}"
-            shutil.copy(photo, folder / "photos" / kept)
+            kept_path = folder / "photos" / kept
             part = {"id": f"{n:03d}", "photo": kept, "photo_sha256": digest, "part_number": number,
                     "car": vehicle, "line": line,
                     "part_info": fields[0], "price": fields[1], "category": fields[2], "url": fields[3],
-                    "listing_title": f[2], "photo_read": reads.get(name), "run_notes": tr,
-                    "from_run": f"{run.parent.name}/{run.name}",
+                    "listing_title": row_fields[2], "photo_read": reads.get(name), "run_notes": run_notes,
+                    "from_run": run_label,
                     "from_photo": name, "collected": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-            with open(folder / "parts.jsonl", "a") as out:
-                out.write(json.dumps(part, default=str) + "\n")
+            shutil.copy(photo, kept_path)
+            try:
+                with open(folder / "parts.jsonl", "a") as out:
+                    out.write(json.dumps(part, default=str) + "\n")
+                    out.flush()
+            except Exception:
+                kept_path.unlink(missing_ok=True)
+                raise
             parts.append(part)
             have_photo.add(digest)
             have_number.add(c.norm(number))

@@ -218,6 +218,8 @@ def process_number(name, s1, vehicle, make, photo_path=None):
         return f"{name} | {no_match_fail(s1)}", tr
     chosen, item, pinfo = got
     tr["choose"]["text"] = chosen["text"]
+    if tr["choose"].get("method") == "image-corroborated" and chosen["cand"].get("rescue") != "image-corroborated":
+        tr["choose"]["method"] = "ranked-fallback"
     out_number = chosen["cand"].get("read_as") if chosen["cand"].get("rescue") == "suffix-family" else chosen["text"]
     s = c.summarize(item)
     title = (s["title"] or "").replace("|", " ")
