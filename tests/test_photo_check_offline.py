@@ -129,6 +129,51 @@ def main():
         check("Flash Lite error calls",
               [x[1] for x in calls], ["visual_gate_jev", s2b.GATE_FAST_MODEL, s2b.GATE_MODEL])
 
+        # 8b. Unclear or empty Flash Lite reply -> never silently treated as NO; escalates to Gemini 3.5 Flash
+        for weird in ("", "   ", "MAYBE", "I think so"):
+            calls.clear()
+            plan.update(jev=0.10, lite=weird, flash="YES")
+            check(f"unclear Flash Lite reply {weird!r} escalates to Gemini",
+                  s2b.visual_gate(str(photo), reading), True)
+            check(f"unclear Flash Lite reply {weird!r} calls all three",
+                  [x[1] for x in calls], ["visual_gate_jev", s2b.GATE_FAST_MODEL, s2b.GATE_MODEL])
+
+        # Punctuated YES/NO replies still parse cleanly
+        calls.clear()
+        plan.update(jev=0.85, lite="YES.", flash="NO")
+        check("punctuated YES. agrees", s2b.visual_gate(str(photo), reading), True)
+        check("punctuated YES. skips Gemini", len(calls), 2)
+        calls.clear()
+        plan.update(jev=0.10, lite="No!", flash="YES")
+        check("punctuated No! agrees", s2b.visual_gate(str(photo), reading), False)
+        check("punctuated No! skips Gemini", len(calls), 2)
+
+        # 8c. NaN or out-of-range Jev probability -> skips Flash Lite and escalates to Gemini 3.5 Flash
+        for bad_p in (float("nan"), -0.1, 1.5):
+            calls.clear()
+            plan.update(jev=bad_p, lite="YES", flash="NO")
+            check(f"invalid Jev prob {bad_p!r} escalates to Gemini",
+                  s2b.visual_gate(str(photo), reading), False)
+            check(f"invalid Jev prob {bad_p!r} skips Flash Lite",
+                  [x[1] for x in calls], ["visual_gate_jev", s2b.GATE_MODEL])
+
+        # 8d. Photo is encoded once when both fast checks run
+        orig_b64 = s2b._photo_b64
+        encodes = [0]
+
+        def count_b64(p):
+            encodes[0] += 1
+            return orig_b64(p)
+
+        s2b._photo_b64 = count_b64
+        try:
+            calls.clear()
+            plan.update(jev=0.85, lite="YES", flash="NO")
+            check("single encode result", s2b.visual_gate(str(photo), reading), True)
+            check("photo encoded only once for Jev + Flash Lite", encodes[0], 1)
+        finally:
+            s2b._photo_b64 = orig_b64
+
         # 9. Spend cap / 402 / 401 errors are NEVER swallowed
         for err in (
             RuntimeError("spend cap reached: $1.00 this run"),

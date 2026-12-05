@@ -98,6 +98,19 @@ def _photo_b64(photo_path):
     return base64.b64encode(buf.getvalue()).decode()
 
 
+def _yes_or_no(out):
+    """True for YES, False for NO, None if the answer isn't clearly either."""
+    words = (out or "").strip().upper().split()
+    if not words:
+        return None
+    token = words[0].strip(".,:;!?*")
+    if token == "YES":
+        return True
+    if token == "NO":
+        return False
+    return None
+
+
 def gate_titles(reading):
     return [(it.get("title") or "")[:100] for it in reading["listings"][:10]]
 
@@ -110,48 +123,52 @@ def gate_question(reading):
             "\n".join(titles))
 
 
-def visual_gate_jev(photo_path, reading):
+def visual_gate_jev(photo_path, reading, *, photo_b64=None):
     """First fast photo check: Jev (with the photo) gives a yes-probability."""
     instructions, _ = gate_question(reading)
+    b64 = photo_b64 if photo_b64 is not None else _photo_b64(photo_path)
     state = {"photo_of_the_part": "@part", "listings_with_this_number": gate_titles(reading)}
-    assets = {"@part": {"type": "image", "format": "jpeg", "data_base64": _photo_b64(photo_path)}}
+    assets = {"@part": {"type": "image", "format": "jpeg", "data_base64": b64}}
     q = {"same_component": {"type": "noul", "instructions": instructions}}
     r = c.jev(state, q, tag="visual_gate_jev", assets=assets)
     return float(j.get_value(r, "same_component"))
 
 
-def visual_gate_fast(photo_path, reading):
-    """Second fast photo check: Flash Lite (low reasoning, 1024px) confirms Jev's answer."""
+def visual_gate_fast(photo_path, reading, *, photo_b64=None):
+    """Second fast photo check: Flash Lite (low reasoning, 1024px) confirms Jev's answer.
+    Returns True, False, or None if the reply isn't clearly YES or NO."""
     instructions, titles = gate_question(reading)
+    uri = ("data:image/jpeg;base64," + photo_b64) if photo_b64 is not None else c.img_data_uri(photo_path, 1024)
     out, _ = c.chat(GATE_FAST_MODEL, [{"role": "user", "content": [
         {"type": "text", "text": instructions + " Reply with exactly one word: YES or NO.\nListings:\n" + titles},
-        {"type": "image_url", "image_url": {"url": c.img_data_uri(photo_path, 1024)}}]}],
+        {"type": "image_url", "image_url": {"url": uri}}]}],
         max_tokens=1500, extra={"reasoning": {"effort": "low", "exclude": True}}, tag="visual_gate_lite")
-    return out.strip().upper().startswith("YES")
+    return _yes_or_no(out)
 
 
 def visual_gate(photo_path, reading):
     """Photo + the reading's eBay titles -> does the photo show that kind of component?
     Runs on every number before it is used. Jev checks the photo first; when Jev is clear
     (>= GATE_JEV_YES or <= GATE_JEV_NO), Flash Lite checks independently and their agreed
-    answer is used. Whenever Jev is unsure, the two disagree, or either fast check hits a
-    transient error, Gemini 3.5 Flash decides."""
+    answer is used. Whenever Jev is unsure, the two disagree, either reply is unclear, or
+    either fast check hits a transient error, Gemini 3.5 Flash decides."""
     try:
-        prob = visual_gate_jev(photo_path, reading)
+        b64 = _photo_b64(photo_path)
+        prob = visual_gate_jev(photo_path, reading, photo_b64=b64)
     except Exception as e:
         if _stops_run(e):
             raise
         return visual_gate_chat(photo_path, reading)
-    if GATE_JEV_NO < prob < GATE_JEV_YES:
+    if not (0.0 <= prob <= 1.0) or GATE_JEV_NO < prob < GATE_JEV_YES:
         return visual_gate_chat(photo_path, reading)
     want = prob >= GATE_JEV_YES
     try:
-        fast = visual_gate_fast(photo_path, reading)
+        fast = visual_gate_fast(photo_path, reading, photo_b64=b64)
     except Exception as e:
         if _stops_run(e):
             raise
         return visual_gate_chat(photo_path, reading)
-    if fast == want:
+    if fast is want:
         return want
     return visual_gate_chat(photo_path, reading)
 
