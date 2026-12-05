@@ -363,6 +363,10 @@ check("setup.sh: installs and starts the website", all(x in setup for x in (
 check("setup.sh: Tailscale points at the website's port", f"http://127.0.0.1:{sw.PORT}" in setup, True)
 check("setup.sh: never on the open internet", "funnel" in setup, False)
 
+page = (ROOT / "website" / "page.html").read_text()
+check("page: has a BEAR Demo link in the top bar", 'id="demoLink"' in page and "BEAR Demo" in page, True)
+check("page: the health line no longer says the website is up", "Website up" in page, False)
+
 if fails:
     print("\n".join(fails))
     sys.exit(f"{len(fails)} failed")
