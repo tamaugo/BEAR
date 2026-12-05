@@ -9,11 +9,12 @@ to be only rescued or weak ones): a better vision model looks at the photo and d
 the reading's listings sell that same kind of component. A number that merely exists on eBay is not enough (a misread 0165-18
 matched a gold watch before the category filter).
 """
-import itertools, re, sys
+import base64, io, itertools, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
 import check_on_ebay as s2
+import jev_client as j
 
 STRONG = 3
 MAX_VARIANTS = 60
@@ -77,25 +78,86 @@ def rescue(s1, make, errors=None):
     return found
 
 
-GATE_MODEL = "google/gemini-3.5-flash"   # the component gate, on every number (default setup)
+GATE_MODEL = "google/gemini-3.5-flash"       # final photo check when the two fast checks disagree or aren't sure
+GATE_FAST_MODEL = "google/gemini-3.1-flash-lite"  # fast vision check paired with Jev before calling GATE_MODEL
+GATE_JEV_YES = 0.60                          # Jev yes-probability needed before Flash Lite confirms YES
+GATE_JEV_NO = 0.20                           # Jev yes-probability at or below which Flash Lite confirms NO
+
+
+def _stops_run(err):
+    """Errors that apply to the whole run (spend cap, out of credit, bad key): never swallow on fallback."""
+    return any(t in str(err) for t in ("spend cap reached", "OpenRouter HTTP 402", "OpenRouter HTTP 401"))
+
+
+def _photo_b64(photo_path):
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(photo_path)).convert("RGB")
+    im.thumbnail((1024, 1024))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=85)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def gate_titles(reading):
+    return [(it.get("title") or "")[:100] for it in reading["listings"][:10]]
 
 
 def gate_question(reading):
-    titles = [(it.get("title") or "")[:100] for it in reading["listings"][:10]]
+    titles = gate_titles(reading)
     return ("A vision model read a part number off this photo and eBay listings with that number are below. "
             "Look at the PHOTO. Is the part in the photo the same kind of component these listings sell? "
             "Judge by the physical part (shape, connector, ports, mounting), not by the number.",
             "\n".join(titles))
 
 
+def visual_gate_jev(photo_path, reading):
+    """First fast photo check: Jev (with the photo) gives a yes-probability."""
+    instructions, _ = gate_question(reading)
+    state = {"photo_of_the_part": "@part", "listings_with_this_number": gate_titles(reading)}
+    assets = {"@part": {"type": "image", "format": "jpeg", "data_base64": _photo_b64(photo_path)}}
+    q = {"same_component": {"type": "noul", "instructions": instructions}}
+    r = c.jev(state, q, tag="visual_gate_jev", assets=assets)
+    return float(j.get_value(r, "same_component"))
+
+
+def visual_gate_fast(photo_path, reading):
+    """Second fast photo check: Flash Lite (low reasoning, 1024px) confirms Jev's answer."""
+    instructions, titles = gate_question(reading)
+    out, _ = c.chat(GATE_FAST_MODEL, [{"role": "user", "content": [
+        {"type": "text", "text": instructions + " Reply with exactly one word: YES or NO.\nListings:\n" + titles},
+        {"type": "image_url", "image_url": {"url": c.img_data_uri(photo_path, 1024)}}]}],
+        max_tokens=1500, extra={"reasoning": {"effort": "low", "exclude": True}}, tag="visual_gate_lite")
+    return out.strip().upper().startswith("YES")
+
+
 def visual_gate(photo_path, reading):
     """Photo + the reading's eBay titles -> does the photo show that kind of component?
-    Runs on every number before it is used (gemini-3.5-flash YES/NO, about 0.28p)."""
+    Runs on every number before it is used. Jev checks the photo first; when Jev is clear
+    (>= GATE_JEV_YES or <= GATE_JEV_NO), Flash Lite checks independently and their agreed
+    answer is used. Whenever Jev is unsure, the two disagree, or either fast check hits a
+    transient error, Gemini 3.5 Flash decides."""
+    try:
+        prob = visual_gate_jev(photo_path, reading)
+    except Exception as e:
+        if _stops_run(e):
+            raise
+        return visual_gate_chat(photo_path, reading)
+    if GATE_JEV_NO < prob < GATE_JEV_YES:
+        return visual_gate_chat(photo_path, reading)
+    want = prob >= GATE_JEV_YES
+    try:
+        fast = visual_gate_fast(photo_path, reading)
+    except Exception as e:
+        if _stops_run(e):
+            raise
+        return visual_gate_chat(photo_path, reading)
+    if fast == want:
+        return want
     return visual_gate_chat(photo_path, reading)
 
 
 def visual_gate_chat(photo_path, reading):
-    """The gate: gemini-3.5-flash answers YES/NO after seeing the photo and the listings."""
+    """The fallback photo check: gemini-3.5-flash answers YES/NO after seeing the photo and the listings."""
     instructions, titles = gate_question(reading)
     out, _ = c.chat(GATE_MODEL, [{"role": "user", "content": [
         {"type": "text", "text": instructions + " Reply with exactly one word: YES or NO.\nListings:\n" + titles},
