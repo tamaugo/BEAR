@@ -16,7 +16,7 @@ import heartbeat as hb  # noqa: E402  (the .env reader the bot uses)
 
 # Folders in <storage> that hold no runs. website/ holds the BEAR website's runs, and its folders and
 # notes in website/folders/ and website/running/ (website_folders.py, process_folder.py).
-NOT_RUNS = {"part-id", "renames", "running", "run-slots", "shadow", "usage"}
+NOT_RUNS = {"part-id", "renames", "running", "run-slots", "shadow", "test-set", "usage"}
 # The only settings the page sees (none of them is secret).
 SETTINGS = ("BEAR_RUN_CAP_USD", "BEAR_EBAY_DAILY_LIMIT", "BEAR_SIM", "BEAR_KEEP_DAYS")
 RUN_NAME = re.compile(r"^(?P<folder>.+)-(?P<date>\d{8})-(?P<time>\d{6})(?:-\d+)?$")

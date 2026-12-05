@@ -22,7 +22,7 @@ and 0.15p a part without one.
 
 | Folder or file | What it is |
 |---|---|
-| `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, runs null part ID (`null_part_id.py`, controlled by `BEAR_NULL_PART_ID`), checks every line, writes the spreadsheet. Also `score_null_parts.py`, run by hand on the server to score runs on null parts |
+| `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, runs null part ID (`null_part_id.py`, controlled by `BEAR_NULL_PART_ID`), checks every line, writes the spreadsheet. `collect_test_parts.py` saves the part number test set (`BEAR_TEST_SET`). Also `score_null_parts.py`, run by hand on the server to score runs on null parts |
 | `discordbot/` | The Discord bot, its wording, and the server's install and update files (`deploy/`) |
 | `partid/` | The #part-id channel, all of it (kept separate from `/run` on purpose) |
 | `website/` | The BEAR website (its own service on the server, reached through Tailscale) |

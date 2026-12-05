@@ -54,6 +54,15 @@ main tab with light blue lines when sure and cleaned orange fallback look-alikes
 no-number pricing and possible matches do not run). Every null part ID model call is logged under its own
 `null_part_id_*` tag in `spend.jsonl`, and the folder's spend cap still applies.
 
+**Part number test set** (`run_steps/collect_test_parts.py`) gathers test cases for comparing future changes. With
+`BEAR_TEST_SET=on` in `.env` (read at each `/run`, no restart), every finished run adds the parts whose own part
+number was found, until 120 different parts are saved (`BEAR_TEST_SET_PARTS`). A part is left out if it is a null
+part, its number came from eBay's search by photo or a look-alike-letter rescue, it is a FAILED row or possible
+match, or the final check flagged or repaired its line. A part whose photo or number is already saved is skipped, so
+all 120 are different parts. Each is saved in `<storage>/test-set/` on the server (not git: the photos are big):
+`photos/001.jpg ...` and `parts.jsonl` (its number, finished line, price, listing, the photo read and the run
+notes). It costs nothing. `python3 run_steps/collect_test_parts.py` says how many are saved.
+
 `#part-id` is separate: a photo posted there gets Jev's top 3 part numbers to pick from (`partid/`). A part
 with no number is marked 🚫 and looked up on eBay by its photo; `/sheet` lists the look-alikes under it.
 
