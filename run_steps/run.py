@@ -10,7 +10,7 @@ import json, sys, threading, concurrent.futures as cf
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c, read_photos as s1m, check_on_ebay as s2, retry_hard_reads as s2b, pick_and_price as s3, build_lines, possible_matches
-import price_without_number as s4, null_part_id
+import price_without_number as s4, null_part_id, collect_test_parts
 
 FAIL1 = "FAILED | Agent 1 | Could Not Produce Clear Part Number"
 FAIL_NF = "FAILED | Agent 2 | No eBay Listing Found"
@@ -218,6 +218,8 @@ def process_number(name, s1, vehicle, make, photo_path=None):
         return f"{name} | {no_match_fail(s1)}", tr
     chosen, item, pinfo = got
     tr["choose"]["text"] = chosen["text"]
+    if tr["choose"].get("method") == "image-corroborated" and chosen["cand"].get("rescue") != "image-corroborated":
+        tr["choose"]["method"] = "ranked-fallback"
     out_number = chosen["cand"].get("read_as") if chosen["cand"].get("rescue") == "suffix-family" else chosen["text"]
     s = c.summarize(item)
     title = (s["title"] or "").replace("|", " ")
@@ -327,6 +329,12 @@ def finish(out_dir, photo_dir, vehicle, spend0, n):
                 print(f"Added {added} look-alike lines (shaded, check by eye) in place of unpriced photos in results.xlsx")
         except Exception as e:  # hints are a convenience; never fail the run over them
             print(f"(image hints skipped: {type(e).__name__})")
+    try:   # the part number test set: free, and never worth failing a run over
+        added = collect_test_parts.collect(out_dir, photo_dir, vehicle)
+        if added:
+            print(f"Added {added} parts to the part number test set ({len(collect_test_parts.read_parts())} so far)")
+    except Exception as e:
+        print(f"(part number test set skipped: {type(e).__name__})")
     cost = c.total_spend() - spend0
     print(f"\nrun cost ${cost:.4f} for {n} parts (${cost/max(1,n):.5f}/part); total spend ${c.total_spend():.4f}")
 
