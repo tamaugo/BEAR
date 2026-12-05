@@ -256,6 +256,12 @@ def check_number(s1, v, vehicle, photo_path, tr):
         if not ok:
             return None
     scored = s3.listing_match(s1, v["listings"], vehicle)
+    if v["cand"].get("rescue") == "number-family":
+        # A family's listings are other versions of the part: price them only when they agree.
+        scored, why = s2b.family_pool(scored)
+        if why:
+            tr.setdefault("family_refused", []).append({"text": v["text"], "why": why})
+            return None
     tr["scored"] = [((it.get("legacyItemId") or it.get("itemId")), round(p, 2), it.get("title"),
                      it["price"]["value"], it.get("condition")) for it, p in scored]
     item, pinfo = s3.pick_listing(scored, v["text"], vehicle)

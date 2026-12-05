@@ -28,8 +28,14 @@ in the channel topic.
    which nobody lists, is sold as 82450-3Z010), a VW/Audi, Mazda or Ford number without its letter revision,
    and a Ford number read with extra characters in front of its 4-character prefix (NOAA6T-18C815-DG is
    AA6T-18C815-DG). The line shows the number read off the part (for the Ford case, without the extra
-   characters); the title, price and link come from the family listing. It adds about 1 eBay search per part
-   that gets there and no model cost unless a family number is found. `family` in `trace.json` lists what it found.
+   characters); the title, price and link come from the family listing. A family's listings are other
+   versions of the part, so three rules keep its price honest: where the revision is two or more characters
+   starting with a letter (Ford BH, Honda E002), only listings whose revision starts with the same letter
+   count (Focus wiper motors BM51-17504-A? are the left one, -B? the right); each seller counts once per
+   price; and the family is not priced when its listings' prices spread more than 2x or name both sides.
+   Letters that say where the part goes (RH, RR, FL) are never taken for a revision. It adds about 1 eBay
+   search per part that gets there and no model cost unless a family number is found. `family` in
+   `trace.json` lists what it found, `family_refused` why a family was not priced.
 6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call). If it fails, the
    bot retries only the names twice before reporting.
 7. The card in the channel ends green with the spreadsheet, or red with what to do.

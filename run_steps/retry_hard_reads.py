@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
 import check_on_ebay as s2
+import pick_and_price as s3
 
 STRONG = 3
 MAX_VARIANTS = 60
@@ -118,6 +119,9 @@ REV_LETTERS = re.compile(r"(.*\d.*?)[- .]+([A-Z]{1,3})")     # VW/Audi 4F0 907 2
 # front of it: NOAA6T-18C815-DG is the Fiesta radio AA6T-18C815-DG.
 FORD_LONG_PREFIX = re.compile(r"[A-Z0-9]{1,2}([A-Z0-9]{4}[- ][A-Z0-9]{4,6}[- ][A-Z]{1,3})")
 FAMILY_MAX = 2        # family numbers checked per photo, most listed first
+# Letters at the end that say where the part goes, not its revision: Honda's SWA-E1 RH-RR is the rear right
+# lock, and dropping RR found the front right one at twice the price.
+POSITIONS = {"L", "R", "LH", "RH", "FL", "FR", "RL", "RR", "LF", "RF", "LR", "NS", "OS", "NSF", "NSR", "OSF", "OSR"}
 
 
 def family_of(text):
@@ -134,14 +138,15 @@ def family_of(text):
     if m and not m.group(2).isdigit():   # all digits is another maker's number (PSA 9653249480, Denso)
         return m.group(1) + m.group(2), f"{m.group(1)} {m.group(2)}", r"\d{3}", f"{m.group(1)}-{m.group(2)}"
     m = REV_HONDA.fullmatch(n)
-    if m:
-        return m.group(1) + m.group(2), f"{m.group(1)} {m.group(2)}", r"[A-Z0-9]{3,4}", f"{m.group(1)}-{m.group(2)}-"
+    if m:   # a family revision as long as the one read: "32131-SWA-E00 2" in a title is not revision E00
+        return (m.group(1) + m.group(2), f"{m.group(1)} {m.group(2)}", f"[A-Z0-9]{{{len(m.group(3))}}}",
+                f"{m.group(1)}-{m.group(2)}-")
     m = REV_VW.fullmatch(n)
     if m:
         spaced = f"{m.group(1)[:3]} {m.group(1)[3:6]} {m.group(1)[6:]}"
         return m.group(1), spaced, None, spaced
     m = REV_LETTERS.fullmatch(raw)
-    if m and len(c.norm(m.group(1))) >= 7:
+    if m and len(c.norm(m.group(1))) >= 7 and m.group(2) not in POSITIONS:
         return c.norm(m.group(1)), m.group(1).strip(), None, m.group(1).strip()
     return None
 
@@ -201,6 +206,79 @@ def family(s1, tried, errors=None):
         items, err = s2.ebay_for(num)
         if err and errors is not None:
             errors.append(f"{num}: {err}")
+        items = same_version(cand["read_as"], items or [])
         if items:
             res.append({"text": num, "cand": cand, "listings": items, "make_hits": 0})
     return res
+
+
+def read_revision(read):
+    """(stem, revision) of a number read: ("BM5117504", "BH") for BM51-17504-BH; None without a family."""
+    fam = family_of(read)
+    if not fam:
+        return None
+    n = c.norm(read)
+    m = s2.HY_SUFFIX.match(n)
+    if m and REV_5_5.fullmatch(m.group(1)):
+        n = m.group(1)
+    return fam[0], n[len(fam[0]):] if n.startswith(fam[0]) else ""
+
+
+def listing_revision(stem, item):
+    """The revision written after the stem in a listing: "AJ" in "WIPER MOTOR BM51-17504-AJ", "" when the
+    listing gives none, None when the stem isn't in it."""
+    pat = "(?<![A-Z0-9])" + "[-. ]?".join(map(re.escape, stem)) + r"[-. ]?([A-Z0-9]{1,4})?(?![A-Z0-9])"
+    m = re.search(pat, c.match_text(item).upper())
+    return (m.group(1) or "") if m else None
+
+
+def same_version(read, items):
+    """A family's listings of the read number's own version. In a revision of two or more characters that
+    starts with a letter (Ford BH, Honda E002), the first letter marks the version and the rest the update:
+    Focus wiper motors BM51-17504-A? are the left one and -B? the right, Fiesta belts 8V51-A611B68-A? are
+    rear right and -BL rear centre. So only listings whose revision starts with the same letter are kept,
+    unless none does. In the saved runs this cut listings naming the other side from 30% to 4%."""
+    rr = read_revision(read)
+    if not rr or len(rr[1]) < 2 or not rr[1][0].isalpha():
+        return items
+    stem, rev = rr
+    same = [it for it in items if (listing_revision(stem, it) or "")[:1] == rev[0]]
+    return same or items
+
+
+FAMILY_SPREAD = 2.0   # family listings whose prices spread wider than this mix different versions of the part
+LEFT = re.compile(r"\b(LH|LEFT|L/H|N/?S|NSF|NSR|NEAR ?SIDE|PASSENGER)\b")
+RIGHT = re.compile(r"\b(RH|RIGHT|R/H|O/?S|OSF|OSR|OFF ?SIDE|DRIVER)\b")
+
+
+def title_side(title):
+    """"L" or "R" when a listing title names one side only, else ""."""
+    t = (title or "").upper()
+    left, right = bool(LEFT.search(t)), bool(RIGHT.search(t))
+    return "L" if left and not right else "R" if right and not left else ""
+
+
+def family_pool(scored):
+    """Jev's scored listings for a family number, made fit to price, and why not (None when they are).
+    The family's listings sell other versions of the part, so:
+      one listing per seller and price: a seller listing the same £89.99 cluster under three car models is
+        one price, not three votes (in the saved runs, one seller's repeats priced a £19.99 cluster at £89.99);
+      no price when the kept listings' prices spread more than FAMILY_SPREAD (top quarter against bottom
+        quarter): the family mixes versions that sell for different money (petrol and diesel clusters);
+      no price when they name both sides in numbers: the family mixes left and right parts."""
+    seen, pool = set(), []
+    for it, p in scored:
+        key = ((it.get("seller") or {}).get("username") or it.get("itemId"), str((it.get("price") or {}).get("value")))
+        if key not in seen:
+            seen.add(key)
+            pool.append((it, p))
+    kept = [it for it, p in pool if p >= s3.EXCLUDE_BELOW]
+    used = [it for it in kept if s3.is_used(it)] or kept
+    prices = sorted(float(it["price"]["value"]) for it in used)
+    if len(prices) >= 4 and prices[3 * len(prices) // 4] > FAMILY_SPREAD * max(1.0, prices[len(prices) // 4]):
+        return pool, f"prices spread {prices[len(prices) // 4]:.2f}-{prices[3 * len(prices) // 4]:.2f}"
+    sides = [title_side(it.get("title")) for it in used]
+    few = min(sides.count("L"), sides.count("R"))
+    if few >= 2 and few >= 0.25 * (sides.count("L") + sides.count("R")):
+        return pool, f"both sides ({sides.count('L')} left, {sides.count('R')} right)"
+    return pool, None

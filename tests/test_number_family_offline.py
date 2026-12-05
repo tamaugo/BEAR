@@ -10,7 +10,9 @@ without its letter revision (VW/Audi, Mazda, Ford), and a Ford number read with 
   2. a family number goes through all three checks (part type, photo, Jev's listing check), and any one
      of them saying no keeps the part unpriced;
   3. the line shows the number read off the part, not the family number;
-  4. the family is never searched when a number read is strongly listed, or when a number read priced.
+  4. the family is never searched when a number read is strongly listed, or when a number read priced;
+  5. a family is priced only from its own version (Ford's first revision letter), one listing per seller
+     and price, and not at all when its prices spread over 2x or its listings name both sides.
 
 usage: python3 tests/test_number_family_offline.py
 """
@@ -58,6 +60,49 @@ fam = s2b.family_numbers("824503Z", r"\d{3}", items)
 check("family numbers found in titles", {k: len(v) for k, v in fam.items()}, {"010": 2, "020": 1})
 fam = s2b.family_numbers("8A6117E847", None, [listing("8A61-17E847 THE REFLECTOR", 1), listing("OTHER", 2)])
 check("letter revision: the stem and its listings", {k: len(v) for k, v in fam.items()}, {"": 1})
+
+# A Honda family revision is as long as the one read: "32131-SWA-E00 2" is not a revision E00 (it priced
+# a £692.99 loom).
+stem, _, ending, _ = s2b.family_of("32131-SWA-E002")
+fam = s2b.family_numbers(stem, ending, [listing("CR-V LOOM 32131-SWA-E010", 1), listing("Sub Cord 32131SWAE00", 2),
+                                        listing("CRV 32131-SWA-E00 2 LOOM", 3)])
+check("Honda: family revisions as long as the one read", sorted(fam), ["E010"])
+# Letters that say where the part goes are not a revision: the rear right lock is not the front right one.
+check("position letters are not a revision", s2b.family_of("SWA-E1 RH-RR"), None)
+check("side letters are not a revision", s2b.family_of("KD53 T8314 RH"), None)
+
+# ---- same version: Ford's first revision letter marks the version (A? left wiper motor, B? right) ----
+wipers = [listing("FOCUS WIPER MOTOR LEFT BM51-17504-AJ", 1), listing("FOCUS WIPER MOTOR RIGHT BM51-17504-BJ", 2),
+          listing("FOCUS WIPER MOTOR BM51-17504-BK DRIVER", 3), listing("FOCUS WIPER MOTOR BM5117504", 4)]
+check("listing revision read off a title", [s2b.listing_revision("BM5117504", it) for it in wipers], ["AJ", "BJ", "BK", ""])
+check("same version: only B? for a B? number read",
+      [it["legacyItemId"] for it in s2b.same_version("BM51-17504-BH", wipers)], ["2", "3"])
+check("same version: all when none shares the letter",
+      len(s2b.same_version("BM51-17504-CA", wipers)), 4)
+check("same version: a one-letter revision keeps all", len(s2b.same_version("4F0 820 521 A", wipers)), 4)
+check("same version: digit revisions keep all", len(s2b.same_version("82450-3Z000", wipers)), 4)
+
+
+# ---- family_pool: a family's listings are priced only when they agree ----
+def sold(price, seller, title="I40 WINDOW MOTOR 82450-3Z010", i=None):
+    it = listing(title, i if i is not None else hash((price, seller, title)) % 10**6, f"{price:.2f}")
+    it["seller"] = {"username": seller}
+    return (it, 0.9)
+
+
+pool, why = s2b.family_pool([sold(25, "a"), sold(26, "b"), sold(24, "c"), sold(27, "d")])
+check("family pool: listings that agree are priced", (len(pool), why), (4, None))
+pool, why = s2b.family_pool([sold(89.99, "x", i=1), sold(89.99, "x", i=2), sold(89.99, "x", i=3), sold(24, "a")])
+check("family pool: one seller's repeats count once", len(pool), 2)
+pool, why = s2b.family_pool([sold(p, s) for p, s in [(20, "a"), (24, "b"), (25, "c"), (60, "d"), (89, "e"), (95, "f")]])
+check("family pool: prices spread over 2x are refused", (why or "").startswith("prices spread"), True)
+pool, why = s2b.family_pool([sold(25, s, t) for s, t in [("a", "MOTOR LEFT"), ("b", "MOTOR N/S"), ("c", "MOTOR RIGHT"),
+                                                          ("d", "MOTOR O/S"), ("e", "MOTOR")]])
+check("family pool: both sides in numbers are refused", (why or "").startswith("both sides"), True)
+pool, why = s2b.family_pool([sold(25, s, t) for s, t in [("a", "MOTOR RIGHT"), ("b", "MOTOR O/S"), ("c", "MOTOR RIGHT"),
+                                                          ("d", "MOTOR O/S"), ("e", "MOTOR LEFT")]])
+check("family pool: one odd side is not refused", why, None)
+check("title side", [s2b.title_side(t) for t in ["NSF WINDOW", "DRIVER SIDE", "LEFT OR RIGHT", "MOTOR"]], ["L", "R", "", ""])
 
 
 # ---- 2-4. through run.py ----
@@ -134,6 +179,23 @@ for what, fake in [("part-type check says no", Fake(MOTOR, type_ok=False)),
     line, tr = run(S1, fake)
     check(f"i40, {what}: not priced", line, "018.jpeg | " + R.FAIL_NF)
     check(f"i40, {what}: both family numbers tried", len(tr["family"]), 2)
+
+class Spread(Fake):
+    """A family whose listings sell for very different money (other versions of the part)."""
+
+    def search_raw(self, q, *a, **k):
+        return [{**it, "price": {"value": f"{20 + 30 * it_i:.2f}"}, "seller": {"username": f"s{it_i}"}}
+                for it_i, it in enumerate(super().search_raw(q))]
+
+    def ebay_for(self, text, quick=False):
+        items, err = super().ebay_for(text)
+        return [{**it, "price": {"value": f"{20 + 30 * i:.2f}"}, "seller": {"username": f"s{i}"}}
+                for i, it in enumerate(items)], err
+
+
+line, tr = run(S1, Spread({"82450 3Z": ["HYUNDAI I40 FRONT LEFT WINDOW MOTOR 82450-3Z010"] * 6}))
+check("family prices spread: not priced", line, "018.jpeg | " + R.FAIL_NF)
+check("family prices spread: run notes say why", (tr.get("family_refused") or [{}])[0].get("why", "")[:13], "prices spread")
 
 line, tr = run(S1, Fake({}))
 check("no family listed: unpriced as before", line, "018.jpeg | " + R.FAIL_NF)
