@@ -874,6 +874,10 @@
           <span class="health-dot" id="healthDot"></span>
           <span id="healthText">Connecting to BEAR…</span>
         </span>
+        <a class="btn btn-dark" id="demoLink" href="http://127.0.0.1:8765" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          BEAR Demo
+        </a>
         <button class="btn btn-orange" id="newFolderBtn" type="button">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
           New Folder
@@ -1423,7 +1427,7 @@
 
       const ok = s.bot === 'active' && or.ok !== false;
       $('healthDot').style.background = ok ? '' : 'var(--tag-err-ink)';
-      $('healthText').textContent = `Website up · Discord bot ${s.bot}${s.settings.BEAR_SIM ? ' · TEST MODE' : ''} · ${or.text || 'key not checked'}`;
+      $('healthText').textContent = `Discord bot ${s.bot}${s.settings.BEAR_SIM ? ' · TEST MODE' : ''} · ${or.text || 'key not checked'}`;
     }
 
     function renderAll() {
