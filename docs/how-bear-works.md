@@ -68,17 +68,26 @@ notes). It costs nothing. `python3 run_steps/collect_test_parts.py` says how man
 work at once without mixing their parts. `/newfolder` there takes the folder's
 name and the car. Each part photo gets a card with Jev's top 3 part numbers (read with the car given) to pick
 from, ✏️ to type the right one, 🚫 for a part with no number, and the part's name (`partid/find_part_name.py`):
-for a numbered part from its eBay UK listings, and for a null part from null part ID (`BEAR_PARTID_NULL_PART_ID`,
-on by default, independent of `/run`'s `BEAR_NULL_PART_ID`, showing the fallback eBay look-alikes when not sure).
-✅ Name OK verifies the name and ✏️ Change name lets you type the right one (looking it up on eBay UK with the
-car); number and name are changed independently. Each card also has
+for a numbered part from its eBay UK listings (null part ID when nobody lists the number), and for a null part
+from null part ID. **Null part ID is on in
+#part-id**, though `/run` in the car channels keeps it off until it is proved: #part-id has its own switch,
+`BEAR_PARTID_NULL_PART_ID` in `.env`, which is `on` unless set to `off` (then a null part shows the photo
+reader's description and eBay's photo search look-alikes, as before). When null part ID isn't sure, the card
+says so and shows the fallback look-alikes. The name lookups' model calls go in #part-id's spend. Changing the
+number looks the name up again for the new number. ✅ Name OK verifies the name and ✏️ Change name lets you type the right one (looking it up on eBay UK
+with the car); number and name are changed independently, and a name a person checked or typed stays when the
+number changes. Each card also has
 its location on the car: four side buttons (near side rear, near side front, off side rear, off side front) and
 separate Front and Rear buttons on their own row for parts with no side. One location per card: picking Front or
 Rear clears a side, picking a side clears Front or Rear, and clicking the picked button again clears it. `/sheet`
-ends the folder straight away, with no wait for uploads: the `/run` steps above price each part with the number
-and name on its card (nothing is read twice), a 🚫 part as a null part, and the picked location goes at the start of the
-part's name ("Near Side Front Door Handle", "Front Bumper", "Rear Wiper Motor"). It posts `<folder name>.xlsx`,
-the same spreadsheet a car channel gets. A photo posted with no folder open is deleted.
+ends the folder straight away, with no wait for uploads or names still being looked up: the `/run` steps above
+price each part with the number on its card (nothing is read twice), a 🚫 part as a null part, and the picked
+location goes at the start of the part's name ("Near Side Front Door Handle", "Front Bumper", "Rear Wiper Motor"). It posts `<folder name>.xlsx`,
+the same spreadsheet a car channel gets. The card's name goes to the `/run` steps in place of the photo reader's
+description of the part when a person checked or typed it, or when null part ID found it for a 🚫 part. A name
+BEAR took from a number's own eBay listing stays on the card only: the `/run` steps check that number's
+listings against what the photo reader saw, and a name taken from those same listings would always agree.
+A photo posted with no folder open is deleted.
 
 **Cost**, per part: about **0.5p** for a part with a number (the photo check on each number is most of it)
 and about **0.15p** for a null part (no number), with null part ID adding about 0.02p of that. The search by
