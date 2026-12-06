@@ -3,7 +3,8 @@
   folder.json   its name and car exactly as typed, its part photos in order, its runs
   photos/       the part photos as uploaded. This is the only copy: a Discord folder's photos stay in
                 Discord, a website folder's don't. They are deleted BEAR_KEEP_DAYS days after the
-                folder last ran (clear_old_photos), never before it has run.
+                folder last ran or received photos, whichever is later (clear_old_photos), never
+                before it has run.
 
 The photos are in upload order, each upload in file-name order (phones name photos in the order they
 were taken), and a zip stands for the photos in it, at its own place in the upload. Kept free of
@@ -176,6 +177,7 @@ def add_photos(storage, fid, uploads):
                 refused.append((name, "isn't a photo or a zip of photos"))
         with LOCK:
             folder = load(storage, fid)
+            added = False
             for name, path, member in picks:
                 ext = PurePath(member or name).suffix.lower()
                 file = f"{folder['next']:04d}{ext}"
@@ -191,6 +193,9 @@ def add_photos(storage, fid, uploads):
                         continue
                 folder["next"] += 1
                 folder["photos"].append({"file": file, "from": name})
+                added = True
+            if added:
+                folder["last_upload"] = time.time()
             folder["photos_cleared"] = None if folder["photos"] else folder["photos_cleared"]
             save(storage, folder)
     finally:
@@ -229,17 +234,19 @@ def ran(storage, fid, run_id, now=None):
 
 
 def clear_old_photos(storage, keep_days, busy=(), now=None):
-    """Delete the photos of every website folder that last ran more than keep_days days ago (0 or less:
-    never). A folder that hasn't run yet, or is running (busy: folder ids), is left alone. Returns how
-    many folders were cleared."""
+    """Delete photos keep_days after the latest run or upload (0 or less: never). A folder that hasn't
+    run yet, or is running (busy: folder ids), is left alone. Returns how many folders were cleared."""
     if keep_days <= 0:
         return 0
     cutoff, cleared = (now or time.time()) - keep_days * 86400, 0
     for f in all_folders(storage):
-        if not f["photos"] or f["id"] in busy or not f["last_run"] or f["last_run"] >= cutoff:
+        if f["id"] in busy:
             continue
         with LOCK:
             folder = load(storage, f["id"])
+            if (not folder["photos"] or not folder["last_run"]
+                    or max(folder["last_run"], folder.get("last_upload", 0)) >= cutoff):
+                continue
             shutil.rmtree(root(storage) / f["id"] / "photos", ignore_errors=True)
             (root(storage) / f["id"] / "photos").mkdir()
             folder.update(photos=[], photos_cleared=now or time.time())
