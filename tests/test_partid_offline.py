@@ -145,7 +145,8 @@ def button(view, custom_id):
     return next((b for b in view.children if b.custom_id == custom_id), None)
 
 
-LOC = ["partid:loc:nsr", "partid:loc:nsf", "partid:loc:osr", "partid:loc:osf"]   # the 4 location buttons, row 2
+LOC = ["partid:loc:nsr", "partid:loc:nsf", "partid:loc:osr", "partid:loc:osf",
+       "partid:loc:front", "partid:loc:rear"]   # 4 side buttons (row 1) + Front/Rear apart (row 2)
 
 
 def styles(view):
@@ -270,14 +271,26 @@ async def main():
     await button(P.Buttons(), "partid:pick:1").callback(i)
     check("unknown card", i.private, "This card isn't saved any more.")
 
-    # Location: picked, shown, the same one again clears it.
+    # Location: side buttons (row 1) and Front/Rear on their own row (row 2); one location per card,
+    # clicking the picked one again clears it, and Front/Rear work after a restart too.
+    check("side buttons on row 1", [button(card_msg.view, cid).row for cid in LOC[:4]], [1, 1, 1, 1])
+    check("front and rear on row 2", [button(card_msg.view, cid).row for cid in LOC[4:]], [2, 2])
     i = Inter(card_msg)
     await button(card_msg.view, "partid:loc:nsf").callback(i)
     check("location picked", (P.load(card_msg.id)["location"], "Location: **near side front**, picked by <@Sam>" in i.edited),
           ("near side front", True))
-    await button(card_msg.view, "partid:loc:nsf").callback(Inter(card_msg))
-    check("same location again clears it", P.load(card_msg.id)["location"], None)
+    i = Inter(card_msg)
+    await button(card_msg.view, "partid:loc:front").callback(i)
+    check("front replaces side", (P.load(card_msg.id)["location"], "Location: **front**, picked by <@Sam>" in i.edited,
+                                  button(card_msg.view, "partid:loc:front").style.name,
+                                  button(card_msg.view, "partid:loc:nsf").style.name),
+          ("front", True, "success", "secondary"))
+    await button(card_msg.view, "partid:loc:front").callback(Inter(card_msg))
+    check("front again clears it", P.load(card_msg.id)["location"], None)
+    await button(P.Buttons(), "partid:loc:rear").callback(Inter(NS(id=card_msg.id, content=None, view=None)))
+    check("rear after restart", P.load(card_msg.id)["location"], "rear")
     await button(card_msg.view, "partid:loc:osr").callback(Inter(card_msg))
+    check("side replaces rear", P.load(card_msg.id)["location"], "off side rear")
 
     # 🚫 No part number: the answer, then eBay's photo search on the same photo, shown on the card.
     i = Inter(card_msg, "Jo")
@@ -317,6 +330,9 @@ async def main():
     check("none found shown", "Answer: 🚫 **No part number** (Agent 1 found none)" in replies[0].content, True)
     check("none found searched at once", (len(blank["matches"]), replies[0].edits), (3, 1))
     check("none found buttons", [b.custom_id for b in replies[0].view.children][:2], ["partid:type", "partid:none"])
+    # Pick Rear on the no-number card too so /sheet checks both a side and Front/Rear in locations.json.
+    await button(replies[0].view, "partid:loc:rear").callback(Inter(replies[0]))
+    check("rear picked on blank card", P.load(replies[0].id)["location"], "rear")
     i = Inter(replies[0])
     await button(replies[0].view, "partid:type").callback(i)
     i.modal.number._value = ""
@@ -414,7 +430,8 @@ async def main():
     check("/sheet: the photo reader's description kept", reads["001.jpg"]["part_description"], "(dev mode) made-up read")
     check("/sheet: no part number = no number", reads["002.jpg"]["candidates"], [])
     check("/sheet: untouched card = option 1", reads["004.jpg"]["candidates"][0]["text"], "39R293-1200")
-    check("/sheet: places picked", json.loads((run_dir / "results" / "locations.json").read_text()), {"001.jpg": "OSR"})
+    check("/sheet: places picked", json.loads((run_dir / "results" / "locations.json").read_text()),
+          {"001.jpg": "OSR", "002.jpg": "REAR"})
     check("/sheet: each photo's message", (run_dir / "photos.tsv").read_text().splitlines()[0],
           "001.jpg\tIMG_1.jpg\thttps://discord.com/channels/1/5/500")
     ran = json.loads(argv.read_text())

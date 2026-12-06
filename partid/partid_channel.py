@@ -6,9 +6,10 @@
                         reply card has the top 3 by Jev's score, most likely first (Jev's order, never Gemini's).
                         Buttons 1, 2, 3 pick one; ✏️ Type your own opens a box for a correction; 🚫 No part
                         number marks a part with no number. Until someone picks, the answer is 1, or no part
-                        number when the reader found none. A second row of buttons gives the part's place on
-                        the car (near side rear, near side front, off side rear, off side front); clicking the
-                        picked one again clears it. Answers can be changed; the last one counts.
+                        number when the reader found none. A second row of buttons gives the part's side on
+                        the car (near side rear, near side front, off side rear, off side front), and a third
+                        row gives Front and Rear on their own for parts with no side; clicking the picked one
+                        again clears it. Answers can be changed; the last one counts.
   /sheet                ends the folder straight away (no wait for uploads, as /run has): bot.py prices its
                         parts with the /run steps and posts <folder name>.xlsx, the same spreadsheet a car
                         channel gets. Each part is priced with the number on its card (run_steps/run.py --s1,
@@ -53,6 +54,7 @@ SEARCHING = set()              # cards whose photo search is running now
 READING = {}                   # folder id: photos of that folder being read now
 TIMEOUT = 180                  # seconds before a read or a photo search is stopped
 LOCATIONS = {"nsr": "near side rear", "nsf": "near side front", "osr": "off side rear", "osf": "off side front"}
+FRONT_REAR = ("front", "rear")
 NOTICE_SECONDS = 20            # how long the note on a deleted photo stays up
 FOLDER = Path("part-id")       # set by setup()
 ENV = lambda: dict(os.environ)   # noqa: E731  the photo search's environment (bot.py: run_env)
@@ -180,8 +182,8 @@ def photo_read(card):
 
 
 def side_code(card):
-    """NSF, OSR ... for the card's picked place on the car, or None."""
-    names = {v: k.upper() for k, v in LOCATIONS.items()}
+    """NSF, OSR, FRONT, REAR ... for the card's picked location on the car, or None."""
+    names = {**{v: k.upper() for k, v in LOCATIONS.items()}, **{name: name.upper() for name in FRONT_REAR}}
     return names.get(card.get("location"))
 
 
@@ -262,7 +264,7 @@ def matches_text(card):
 class Buttons(discord.ui.View):
     """1, 2, 3 (as many as there are options), ✏️ Type your own and 🚫 No part number; the current answer's
     button is green.
-    Under them the four locations, the picked one green.
+    Under them the four side locations, and Front / Rear on their own row, the picked one green.
     Buttons() with no card has all of them, for registering after a restart."""
 
     def __init__(self, card=None):
@@ -274,7 +276,9 @@ class Buttons(discord.ui.View):
         self.add_item(TypeOwn(chosen == "typed"))
         self.add_item(NoNumber(chosen == "none"))
         for key, name in LOCATIONS.items():
-            self.add_item(Location(key, name, bool(card) and card.get("location") == name))
+            self.add_item(Location(key, name, bool(card) and card.get("location") == name, row=1))
+        for name in FRONT_REAR:
+            self.add_item(Location(name, name, bool(card) and card.get("location") == name, row=2))
 
 
 class Pick(discord.ui.Button):
@@ -345,8 +349,8 @@ class NoNumber(discord.ui.Button):
 
 
 class Location(discord.ui.Button):
-    def __init__(self, key, name, chosen):
-        super().__init__(label=name.capitalize(), custom_id=f"partid:loc:{key}", row=1,
+    def __init__(self, key, name, chosen, row=1):
+        super().__init__(label=name.capitalize(), custom_id=f"partid:loc:{key}", row=row,
                          style=discord.ButtonStyle.success if chosen else discord.ButtonStyle.secondary)
         self.place = name
 

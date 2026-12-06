@@ -66,10 +66,13 @@ notes). It costs nothing. `python3 run_steps/collect_test_parts.py` says how man
 `#part-id` is a second way in, one checked photo at a time (`partid/`). `/newfolder` there takes the folder's
 name and the car. Each part photo gets a card with Jev's top 3 part numbers (read with the car given) to pick
 from, ✏️ to type the right one, 🚫 for a part with no number (its eBay look-alikes are shown on the card), and
-where the part goes on the car. `/sheet` ends the folder straight away, with no wait for uploads: the `/run`
-steps above price each part with the number on its card (nothing is read twice), a 🚫 part as a null part,
-and the picked place goes at the start of the part's name ("Near Side Front Door Handle"). It posts
-`<folder name>.xlsx`, the same spreadsheet a car channel gets. A photo posted with no folder open is deleted.
+its location on the car: four side buttons (near side rear, near side front, off side rear, off side front) and
+separate Front and Rear buttons on their own row for parts with no side. One location per card: picking Front or
+Rear clears a side, picking a side clears Front or Rear, and clicking the picked button again clears it. `/sheet`
+ends the folder straight away, with no wait for uploads: the `/run` steps above price each part with the number
+on its card (nothing is read twice), a 🚫 part as a null part, and the picked location goes at the start of the
+part's name ("Near Side Front Door Handle", "Front Bumper", "Rear Wiper Motor"). It posts `<folder name>.xlsx`,
+the same spreadsheet a car channel gets. A photo posted with no folder open is deleted.
 
 **Cost**, per part: about **0.5p** for a part with a number (the photo check on each number is most of it)
 and about **0.15p** for a null part (no number), with null part ID adding about 0.02p of that. The search by
