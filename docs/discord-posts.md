@@ -38,7 +38,9 @@ is in [how-bear-works.md](how-bear-works.md), and setting up the VM and the bot 
 BEAR Parts
 ├── 🐻 BEAR
 │   ├── #how-to-bear       read-only; the bot posts and pins the guide (discord_posts.guide)
-│   └── #bear-errors       read-only for staff; bot posts problems + "BEAR is up"
+│   ├── #bear-errors       read-only for staff; bot posts problems + "BEAR is up"
+│   ├── #update-log        read-only; the bot posts what changed in each update
+│   └── #part-id-1 ... #part-id-5   five the same: a folder each, part photos checked on cards, /sheet
 ├── 🚗 Cars                (CARS_CATEGORY_ID) one channel per car
 │   ├── #ford-fiesta-mk7-2012     topic: FORD FIESTA MK7 2012 HATCHBACK 1.4 DIESEL
 │   └── #vw-golf-mk6-2010         topic: VW GOLF MK6 2010 ESTATE 1.6 TDI
@@ -82,12 +84,16 @@ everyone. The owner can set `#bear-errors` to *All messages* so problems still p
 
 | When | What people see | `discord_posts.py` |
 |---|---|---|
-| Typing `/` | `/newfolder` *Start a new folder of parts in this car's channel*, `/run` *Finish the folder and price every photo in it*, `/status` *See which folders BEAR is working on*, `/rename` *Rename every photo in this folder to SKU-1, SKU-2 ... and get them back as a zip*, `/quit` *Stop everything /run or /rename is doing in this channel*, `/update` *Update BEAR to the latest version and restart it (anyone can)*, `/health` *Check BEAR's keys, credit, eBay calls today and disk space*, `/summary` *What BEAR has cost and done this week so far, day by day* | `COMMANDS` |
+| Typing `/` | `/newfolder` *Start a new folder of parts (in #part-id, type the car too)*, `/run` *Finish the folder and price every photo in it*, `/status` *See which folders BEAR is working on*, `/rename` *Rename every photo in this folder to SKU-1, SKU-2 ... and get them back as a zip*, `/quit` *Stop everything /run or /rename is doing in this channel*, `/sheet` *#part-id: end the folder and get its spreadsheet straight away*, `/update` *Update BEAR to the latest version and restart it (anyone can)*, `/health` *Check BEAR's keys, credit, eBay calls today and disk space*, `/summary` *What BEAR has cost and done this week so far, day by day* | `COMMANDS` |
 | `/health` | In the channel, for everyone: green *BEAR health: all good*, or red with what needs a look (keys, credit, eBay calls today, disk) | `health_card` |
 | `/summary` | In the channel, for everyone: *This week so far* (since Monday): cost, runs, % higher or lower than the same days last week, updates, a line per day | `summary_card` |
 | Finished, but photos arrived after `/run` started | The green card adds: *2 uploads arrived after /run started … /run again* | `done_card(late=)` |
 | `/newfolder Q184` | `📁 Folder **Q184**` + a brand-red card: the car, then the three steps | `folder_card` |
 | `/newfolder` while the last folder was never run | Only you: *"Heads up: folder Q183 was never run…"* | `open_folder_warning` |
+| `/newfolder Q184 HONDA CR-V ...` in #part-id | `📁 Folder **Q184**` + a brand-red card: the car, then post the part photos and **/sheet** | `partid_folder_card` |
+| `/newfolder Q184` in #part-id (no car typed) | A box: *Folder name* (filled in) and *Car, make first* | `FolderBox` |
+| A photo in #part-id with no folder open (or while it is priced) | The photo is deleted; a note saying why goes away after 20 seconds | `partid_channel.refuse` |
+| `/sheet` in #part-id | The same run card as `/run`, from *Checking the folder* (it waits for photos still being read) to green with `<folder name>.xlsx` | `run_card`, `done_card` |
 | Someone types text | Nothing: it stays in the channel and BEAR ignores it (only photos are read) | none |
 | `/run` | One card: *Checking the folder* | `run_card("checking")` |
 | …photos still arriving | Same card, amber: *Waiting for uploads* | `run_card("waiting")` |

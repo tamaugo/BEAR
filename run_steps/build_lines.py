@@ -18,7 +18,7 @@ saved run redoes only the names (the photo reads and eBay results are not paid f
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, price_without_number, null_part_id
+import ebay_and_ai as c, price_without_number, null_part_id, final_check
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -228,8 +228,9 @@ def market_titles(run, trace=None):
     return {img: t.get("market_titles") or [] for img, t in tr.items() if isinstance(t, dict)}
 
 
-POSITION_WORDS = {"front", "rear", "left", "right", "near", "off", "side", "nearside", "offside", "n/s", "o/s",
-                  "ns", "os", "nsf", "osf", "nsr", "osr", "lh", "rh", "driver", "passenger"}
+FRONT_REAR_WORDS = {"front", "rear"}
+POSITION_WORDS = FRONT_REAR_WORDS | {"left", "right", "near", "off", "side", "nearside", "offside", "n/s", "o/s",
+                                     "ns", "os", "nsf", "osf", "nsr", "osr", "lh", "rh", "driver", "passenger"}
 
 
 def no_number_sides(run, trace=None):
@@ -244,6 +245,27 @@ def no_number_sides(run, trace=None):
         elif isinstance(t.get("null_part_id"), dict):
             out[img] = t["null_part_id"].get("side")
     return out
+
+
+CARD_LOCATIONS = "locations.json"
+FRONT_REAR = {"FRONT": "Front", "REAR": "Rear"}
+
+
+def location_name(code):
+    """The words put at the start of a part name for a location code (side or Front/Rear), or ''."""
+    return price_without_number.SIDES.get(code or "") or FRONT_REAR.get(code or "", "")
+
+
+def card_locations(run):
+    """{photo name: location code} for the parts whose location on the car was picked on their #part-id card
+    (locations.json, written by the bot before the run; {} for a car channel's run, which has none)."""
+    try:
+        data = json.loads((Path(run) / CARD_LOCATIONS).read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): v for k, v in data.items() if isinstance(v, str) and location_name(v)}
 
 
 NULL_PART_FAILURES = {
@@ -279,11 +301,15 @@ def failed_info(f, trace):
 
 
 def no_number_name(name, side):
-    """The name of a part priced with no part number (no-number pricing). Its listing can be for another side or
-    position of the same part (owner: a door handle is a door handle), so the listing's position words
-    are dropped and the side the yard wrote on our part goes first: "Near Side Front Door Handle"."""
-    words = [w for w in name.split() if w.lower() not in POSITION_WORDS] or name.split()
-    lead = price_without_number.SIDES.get(side or "", "")
+    """The name of a part priced with no part number (no-number pricing), or of any part whose location on
+    the car was picked on its #part-id card. Its listing can be for another side or position of the same
+    part (owner: a door handle is a door handle), so for a side (NSF, OSR ...) every position word is
+    dropped and the part's own location goes first ("Near Side Front Door Handle"). For Front or Rear on
+    its own, only front and rear words are dropped so Left, Right and other side words stay ("Front Left
+    Door Handle", "Front Headlight Right")."""
+    drop = FRONT_REAR_WORDS if side in FRONT_REAR else POSITION_WORDS
+    words = [w for w in name.split() if w.lower() not in drop] or name.split()
+    lead = location_name(side)
     return " ".join(([lead] if lead else []) + words)
 
 
@@ -331,7 +357,7 @@ def main(run_dir, vehicle):
         names = clean_names(priced, model, others=others)
     except NamesFailed as e:
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
-    sides = no_number_sides(run, trace)
+    sides, placed = no_number_sides(run, trace), card_locations(run)
     out = []
     for k, f in enumerate(rows):
         img = f[0]
@@ -339,7 +365,9 @@ def main(run_dir, vehicle):
             out.append((image_no(img), f"{failed_info(f, trace)} | | | | {img}"))
             continue
         name = names[f"i{k}"]
-        if not f[1] and img in sides:
+        if img in placed:   # picked on the #part-id card: beats a side the yard wrote
+            name = no_number_name(name, placed[img])
+        elif not f[1] and img in sides:
             name = no_number_name(name, sides[img])
         out.append((image_no(img), part_line(vehicle, f, name)))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order
@@ -351,6 +379,12 @@ def main(run_dir, vehicle):
     elif test_tab.exists():
         test_tab.unlink()
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)
+    # Record any lines the final check repairs or flags before final_check.py overwrites agent3_results.txt in place.
+    pre_flagged = final_check.flagged_photos(run / "agent3_results.txt", run / "agent2_results.md")
+    (run / "final_check.json").write_text(json.dumps({
+        "file_issues": pre_flagged is None,
+        "flagged": sorted(pre_flagged or []),
+    }))
     v = subprocess.run([sys.executable, str(c.ROOT / "run_steps/final_check.py"), str(run / "agent3_results.txt"),
                         str(run / "agent2_results.md")], capture_output=True, text=True)
     x = subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"), str(run / "agent3_results.txt"),

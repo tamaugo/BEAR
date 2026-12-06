@@ -6,7 +6,8 @@
 #                or wait: every night at 3am bear-autoupdate.timer leaves the same note if discord-bear has new
 #                commits and no folder is running (discordbot/autoupdate.py; BEAR_AUTO_UPDATE=off in .env stops it)
 # Installs: git + Python, a "bear" user, the code in /opt/bear (branch discord-bear), a Python venv,
-# /opt/bear/.env from discordbot/deploy/env.example, the bear-send command, the bear-bot systemd service, then runs the offline tests.
+# /opt/bear/.env from discordbot/deploy/env.example, the bear-send command, the bear-bot systemd service,
+# the BEAR website (bear-web, served to the owner's own devices by Tailscale), then runs the offline tests.
 # The error channel hears about it (discordbot/heartbeat.py): the outside monitor says "down" just before
 # the bot restarts and "up" once it is back; an update that stops part way says which step failed.
 set -euo pipefail
@@ -72,13 +73,16 @@ as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_names_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_discord_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_discord_look_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_partid_offline.py"
+as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_part_stickers_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_agent3_validator.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_no_number_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_null_part_id_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_wrong_lines_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_number_family_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_score_null_parts_offline.py"
+as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_collect_test_parts_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_repo_offline.py"
+as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_website_offline.py"
 if ! as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_discord_flow_offline.py" >"$DATA/flow-test.log" 2>&1; then
   tail -n 25 "$DATA/flow-test.log"
   echo "The Discord flow test failed (full output: $DATA/flow-test.log). Nothing was started."
@@ -97,10 +101,26 @@ install -m 644 "$DIR/discordbot/deploy/bear-update.service" /etc/systemd/system/
 install -m 644 "$DIR/discordbot/deploy/bear-update.path" /etc/systemd/system/bear-update.path
 install -m 644 "$DIR/discordbot/deploy/bear-autoupdate.service" /etc/systemd/system/bear-autoupdate.service
 install -m 644 "$DIR/discordbot/deploy/bear-autoupdate.timer" /etc/systemd/system/bear-autoupdate.timer
+install -m 644 "$DIR/discordbot/deploy/bear-web.service" /etc/systemd/system/bear-web.service
 systemctl daemon-reload
 systemctl enable -q bear-bot
 systemctl enable -q --now bear-update.path   # /update in Discord runs this script (no-op if it is already watching)
 systemctl enable -q --now bear-autoupdate.timer   # the nightly update check at 3am
+
+step "BEAR website"
+systemctl enable -q bear-web
+# It needs no Discord settings, so it starts even before .env is filled in. A website that won't start
+# doesn't stop the update: the bot matters more, and the log says why (journalctl -u bear-web).
+systemctl restart bear-web || echo "The website didn't start: journalctl -u bear-web"
+# Tailscale passes the website on to the owner's own devices (tailnet only, never the internet):
+# https://<this machine's Tailscale name>/ . Without Tailscale the website still runs, on this machine only.
+if command -v tailscale >/dev/null 2>&1; then
+  tailscale serve --bg --https=443 http://127.0.0.1:8090 >/dev/null \
+    || echo "Tailscale wouldn't serve the website: run  tailscale serve --bg --https=443 http://127.0.0.1:8090"
+else
+  echo "Tailscale isn't installed: the website is only on this machine (http://127.0.0.1:8090)"
+fi
+
 if grep -q '=PASTE_HERE' "$DIR/.env"; then
   systemctl stop bear-bot 2>/dev/null || true
   echo

@@ -392,11 +392,8 @@ def build_report(rows, file_level_marks):
     return "\n".join(lines)
 
 
-def run_validator(output_path, input_path, backup_path=None):
-    """Core entry point, callable directly from tests without going through argv/exit."""
-    if backup_path:
-        write_backup(output_path, backup_path)
-
+def _validate(output_path, input_path):
+    """Parse and validate output_path against input_path without modifying any file on disk."""
     with open(output_path, encoding="utf-8") as f:
         output_lines = [line.rstrip("\n") for line in f if line.strip()]
 
@@ -415,6 +412,23 @@ def run_validator(output_path, input_path, backup_path=None):
     reordered = repair_row_order(rows)
     repair_image_field_remap(rows, input_filenames, input_index)
     validate_rows(rows, input_index, input_filenames)
+    return rows, file_level_marks, reordered
+
+
+def flagged_photos(output_path, input_path):
+    """Read-only check: photo names the final check marked or had to repair, or None on file-level issues."""
+    rows, file_level_marks, _ = _validate(output_path, input_path)
+    if file_level_marks:
+        return None
+    return {row.fields[IMAGE] for row in rows if row.fields and (row.repairs or row.marks)}
+
+
+def run_validator(output_path, input_path, backup_path=None):
+    """Core entry point, callable directly from tests without going through argv/exit."""
+    if backup_path:
+        write_backup(output_path, backup_path)
+
+    rows, file_level_marks, reordered = _validate(output_path, input_path)
 
     any_repairs = reordered or any(r.repairs for r in rows)
     any_marks = bool(file_level_marks) or any(r.marks for r in rows)

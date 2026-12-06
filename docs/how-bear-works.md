@@ -7,8 +7,10 @@ looks is in [`docs/discord-posts.md`](discord-posts.md). Older plans and researc
 
 ## What it does
 
-BEAR runs as a Discord bot on a Debian VM. Each car has its own channel, with the car (make first)
-in the channel topic.
+BEAR runs as a Discord bot and the BEAR website, side by side on a Debian VM. On the website (for your own
+devices through Tailscale) you start a folder with its name and car, upload the part photos and process it;
+see [server-setup.md part 11](server-setup.md#11-the-bear-website). In Discord each car has its own
+channel, with the car (make first) in the channel topic. Either way a run works the same:
 
 1. `/newfolder name:Q184` starts a folder. People upload the part-number photos below it; each photo is one part.
 2. `/run` waits until uploads stop, downloads the photos and runs BEAR on them (up to 2 folders at once, the rest queue).
@@ -66,8 +68,27 @@ main tab with light blue lines when sure and cleaned orange fallback look-alikes
 no-number pricing and possible matches do not run). Every null part ID model call is logged under its own
 `null_part_id_*` tag in `spend.jsonl`, and the folder's spend cap still applies.
 
-`#part-id` is separate: a photo posted there gets Jev's top 3 part numbers to pick from (`partid/`). A part
-with no number is marked 🚫 and looked up on eBay by its photo; `/sheet` lists the look-alikes under it.
+**Part number test set** (`run_steps/collect_test_parts.py`) gathers test cases for comparing future changes. With
+`BEAR_TEST_SET=on` in `.env` (read at each `/run`, no restart), every finished run adds the parts whose own part
+number was found, until 120 different parts are saved (`BEAR_TEST_SET_PARTS`). A part is left out if it is a null
+part, its number came from eBay's search by photo or a look-alike-letter rescue, it is a FAILED row or possible
+match, or the final check flagged or repaired its line. A part whose photo or number is already saved is skipped, so
+all 120 are different parts. Each is saved in `<storage>/test-set/` on the server (not git: the photos are big):
+`photos/001.jpg ...` and `parts.jsonl` (its number, finished line, price, listing, the photo read and the run
+notes). It costs nothing. `python3 run_steps/collect_test_parts.py` says how many are saved.
+
+`#part-id` is a second way in, one checked photo at a time (`partid/`). There are five #part-id channels,
+`#part-id-1` to `#part-id-5`, all the same, each with its own folder, cards and runs, so several people can
+work at once without mixing their parts. `/newfolder` there takes the folder's
+name and the car. Each part photo gets a card with Jev's top 3 part numbers (read with the car given) to pick
+from, ✏️ to type the right one, 🚫 for a part with no number (its eBay look-alikes are shown on the card), and
+its location on the car: four side buttons (near side rear, near side front, off side rear, off side front) and
+separate Front and Rear buttons on their own row for parts with no side. One location per card: picking Front or
+Rear clears a side, picking a side clears Front or Rear, and clicking the picked button again clears it. `/sheet`
+ends the folder straight away, with no wait for uploads: the `/run` steps above price each part with the number
+on its card (nothing is read twice), a 🚫 part as a null part, and the picked location goes at the start of the
+part's name ("Near Side Front Door Handle", "Front Bumper", "Rear Wiper Motor"). It posts `<folder name>.xlsx`,
+the same spreadsheet a car channel gets. A photo posted with no folder open is deleted.
 
 **Cost**, per part: about **0.5p** for a part with a number (the photo check on each number is most of it)
 and about **0.15p** for a null part (no number), with null part ID adding about 0.02p of that. The search by

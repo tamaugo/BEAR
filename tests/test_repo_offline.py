@@ -24,7 +24,7 @@ SERVER_NEEDS = [
     "discordbot/heartbeat.py", "discordbot/deploy/setup.sh", "discordbot/deploy/env.example",
     "discordbot/deploy/bear-send", "discordbot/deploy/bear-bot.service", "discordbot/deploy/bear-update.service",
     "discordbot/deploy/bear-update.path", "discordbot/deploy/bear-autoupdate.service",
-    "discordbot/deploy/bear-autoupdate.timer",
+    "discordbot/deploy/bear-autoupdate.timer", "discordbot/deploy/bear-web.service", "website/serve_website.py",
     # the test list in setup.sh as it was on 29 Nov 2026
     "tests/test_names_offline.py", "tests/test_discord_offline.py", "tests/test_discord_look_offline.py",
     "tests/test_partid_offline.py", "tests/test_agent3_validator.py", "tests/test_no_number_offline.py",

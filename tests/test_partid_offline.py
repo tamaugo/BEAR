@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Offline checks of #part-id (no Discord, no network, no credits). Needs discord.py (the server's
-.venv has it). A photo posted in #part-id goes through the real bot and the real partid/read_numbers.py in
-test mode: the card with Jev's top 3 and their scores, the answer 1 until someone picks, the 1/2/3 buttons, ✏️ Type your
-own (typed and blank), 🚫 No part number and its eBay photo search (on the card and in /sheet), each
-answer's eBay category (looked up when it becomes the answer, in /sheet), the
-buttons after a restart, the photo reader's ranking, and other channels, text, HEIC and failures. Then Jev doing the scoring (its order, not the photo reader's; a
-Jev failure fails the read) with the Decisions call faked.
+.venv has it). #part-id works in folders: /newfolder with the folder's name and car, then part photos,
+then /sheet. A photo with no folder open (or while the folder is priced) is deleted with a note. Each
+photo goes through the real bot and the real partid/read_numbers.py in test mode, given the folder's car:
+the card with Jev's top 3 and their scores, the answer 1 until someone picks, the 1/2/3 buttons,
+✏️ Type your own (typed and blank), 🚫 No part number and its eBay photo search on the card, the
+location buttons, the buttons after a restart, other channels, text, HEIC and failures. /sheet waits for
+photos still being read, lays the folder out as a run (photos 001.jpg ..., each card's number in
+reads.json, the places in locations.json), runs BEAR in test mode with --s1, posts <folder name>.xlsx
+and closes the folder; a failed run leaves it open. Then Jev doing the scoring (its order, not the
+photo reader's; a Jev failure fails the read) with the Decisions call faked.
 
 usage: .venv/bin/python tests/test_partid_offline.py
 """
@@ -30,7 +34,7 @@ import read_numbers as A  # noqa: E402
 import score_readings as J  # noqa: E402
 import find_part_number as R  # noqa: E402
 import photo_search as S  # noqa: E402
-import ebay_category as E  # noqa: E402
+import start_bear as SB  # noqa: E402
 from PIL import Image  # noqa: E402
 
 logging.disable(logging.CRITICAL)
@@ -62,9 +66,52 @@ def message(channel, files=(), mid=500):
         r.edit = edit
         replies.append(r)
         return r
-    return NS(id=mid, author=NS(bot=False), guild=NS(id=1), channel=channel, type=None, created_at=datetime.now(timezone.utc),
-              jump_url=f"https://discord.com/channels/1/5/{mid}", attachments=[Att(f) for f in files],
-              reply=reply), replies
+    m = NS(id=mid, author=NS(bot=False, mention="<@Sam>"), guild=NS(id=1), channel=channel, type=None,
+           created_at=datetime.now(timezone.utc), jump_url=f"https://discord.com/channels/1/5/{mid}",
+           attachments=[Att(f) for f in files], reply=reply, deleted=False)
+
+    async def delete():
+        m.deleted = True
+    m.delete = delete
+    return m, replies
+
+
+class Channel:
+    """A fake #part-id (or car) channel: what the bot sends in it (the run card, notes), edits included."""
+
+    def __init__(self, cid, name="part-id"):
+        self.id, self.name, self.category_id, self.sent = cid, name, None, []
+
+    async def send(self, content=None, embeds=None, file=None, delete_after=None, view=None, **kw):
+        post = {"content": content, "embeds": embeds, "file": file, "delete_after": delete_after}
+        self.sent.append(post)
+
+        async def edit(content=None, embeds=None, attachments=None, view=False):
+            post.update(content=content, embeds=embeds, file=(attachments or [post["file"]])[0])
+        return NS(id=len(self.sent), edit=edit)
+
+    def text(self, k=-1):
+        post = self.sent[k]
+        return "\n".join([post["content"] or ""] + [f"{e.title or ''}\n{e.description or ''}" for e in post["embeds"] or []])
+
+
+class Command:
+    """A slash command typed in a channel: its replies (private or not)."""
+
+    def __init__(self, channel, user="Sam"):
+        self.channel, self.user, self.said = channel, User(user), []
+        self.response = NS(send_message=self.say, defer=self.defer, send_modal=self.box)
+        self.modal = None
+        self.followup = NS(send=self.say)
+
+    async def say(self, content=None, embeds=None, ephemeral=False, **kw):
+        self.said.append((content, embeds, ephemeral))
+
+    async def defer(self, **kw):
+        pass
+
+    async def box(self, modal):
+        self.modal = modal
 
 
 class User:
@@ -98,7 +145,8 @@ def button(view, custom_id):
     return next((b for b in view.children if b.custom_id == custom_id), None)
 
 
-LOC = ["partid:loc:nsr", "partid:loc:nsf", "partid:loc:osr", "partid:loc:osf"]   # the 4 location buttons, row 2
+LOC = ["partid:loc:nsr", "partid:loc:nsf", "partid:loc:osr", "partid:loc:osf",
+       "partid:loc:front", "partid:loc:rear"]   # 4 side buttons (row 1) + Front/Rear apart (row 2)
 
 
 def styles(view):
@@ -106,10 +154,71 @@ def styles(view):
     return [b.style.name for b in view.children if not b.custom_id.startswith("partid:loc:")]
 
 
-async def main():
-    part_id, car = NS(id=5, name="part-id", category_id=None), NS(id=6, name="car-x", category_id=None)
+CAR = "HONDA CR-V MK3 2008 2.2 DIESEL"
 
-    # A photo in #part-id: one card, 3 options most likely first, answer 1 until someone picks.
+
+async def main():
+    part_id, car, errors = Channel(5), Channel(6, "car-x"), Channel(99, "bear-errors")
+    B.STORAGE = TMP
+
+    async def error_channel():
+        return errors
+    B.bot.error_channel = error_channel
+
+    # No folder open: a photo is deleted with a note that goes away, and /sheet says how to start.
+    m, replies = message(part_id, ["early.jpg"], 400)
+    await B.bot.on_message(m)
+    check("no folder: photo deleted", (m.deleted, replies), (True, []))
+    check("no folder: note says why", ("No folder is open here" in part_id.sent[-1]["content"],
+                                       part_id.sent[-1]["delete_after"]), (True, P.NOTICE_SECONDS))
+    i = Command(part_id)
+    await B.sheet.callback(i)
+    check("/sheet with no folder", i.said[0][0], B.discord_posts.reply("sheet_no_folder"))
+    m, _ = message(part_id, ["notes.pdf"], 401)
+    await B.bot.on_message(m)
+    check("not an image: left alone", m.deleted, False)
+
+    # /newfolder in #part-id: the car is typed in; one folder open at a time. In a car channel the car
+    # is the topic, so typing one there is refused.
+    # No car typed (Discord hides the car field, so it all lands in the name): a box asks for the name
+    # and the car, the name filled in with what was typed. A blank car there is still refused.
+    i = Command(part_id)
+    await B.newfolder.callback(i, "Q1 HONDA CR-V", None)
+    check("no car: the box opens", (isinstance(i.modal, B.FolderBox), i.modal.name.default, i.said, P.open_folder(5)),
+          (True, "Q1 HONDA CR-V", [], None))
+    i.modal.name._value, i.modal.car._value = "Q0", "   "
+    await i.modal.on_submit(i)
+    check("box with no car: not started", (i.said[0][0], P.open_folder(5)), (B.discord_posts.reply("partid_no_car", name="Q0"), None))
+    i = Command(part_id)
+    await B.newfolder.callback(i, "Q0", None)
+    i.modal.name._value, i.modal.car._value = "Q0", "HONDA CR-V MK3 2008 2.2 DIESEL"
+    await i.modal.on_submit(i)
+    check("box: folder started", (P.open_folder(5)["name"], P.open_folder(5)["car"]), ("Q0", "HONDA CR-V MK3 2008 2.2 DIESEL"))
+    P.close_folder(5)
+    i = Command(part_id)
+    await B.newfolder.callback(i, "  ", CAR)
+    check("empty name refused", i.said[0][0], B.discord_posts.reply("name_empty"))
+    i = Command(part_id)
+    await B.newfolder.callback(i, "Q1 / front", "  honda  CR-V MK3 2008 2.2 DIESEL ")
+    check("folder card", (i.said[0][0], i.said[0][2]), ("\N{FILE FOLDER} Folder **Q1 / front**", False))
+    check("folder card shows the car", "**honda CR-V MK3 2008 2.2 DIESEL**" in i.said[0][1][0].description, True)
+    folder = P.open_folder(5)
+    check("folder saved", (folder["name"], folder["car"], folder["state"], folder["by_name"]),
+          ("Q1 / front", "honda CR-V MK3 2008 2.2 DIESEL", "open", "Sam"))
+    i = Command(part_id)
+    await B.newfolder.callback(i, "Q2", CAR)
+    check("second folder refused", i.said[0][0], B.discord_posts.reply("partid_open", folder="Q1 / front"))
+    i = Command(car)
+    await B.newfolder.callback(i, "Q3", CAR)
+    check("car typed in a car channel", i.said[0][0], B.discord_posts.reply("car_from_topic"))
+    check("replies that send people to #part-id name the five channels",
+          [all(f"#{n}" in B.discord_posts.reply(k) for n in (P.CHANNELS[0], P.CHANNELS[-1]))
+           for k in ("car_from_topic", "sheet_where")], [True, True])
+    i = Command(Channel(8))
+    await B.newfolder.callback(i, "Q9", "2008 HONDA")
+    check("car not starting with the make", i.said[-1][0], B.discord_posts.reply("car_order", first="2008"))
+
+    # A photo in the folder: one card, 3 options most likely first, answer 1 until someone picks.
     m, replies = message(part_id, ["IMG_1.jpg"])
     await B.bot.on_message(m)
     check("one card", len(replies), 1)
@@ -122,11 +231,11 @@ async def main():
     check("buttons", [b.custom_id for b in card_msg.view.children],
           ["partid:pick:1", "partid:pick:2", "partid:pick:3", "partid:type", "partid:none", *LOC])
     check("1 is green", styles(card_msg.view), ["success", "secondary", "secondary", "primary", "secondary"])
-    saved = json.loads((TMP / "part-id" / "cards" / f"{card_msg.id}.json").read_text())
+    saved = json.loads((TMP / "part-id" / "cards" / "5" / f"{card_msg.id}.json").read_text())   # its channel's cards
     check("saved default", (saved["choice"], saved["answer"], saved["how"]), (1, "39R293-1200", "default"))
+    check("card is in the folder", (saved["folder"], saved["car"]), (folder["id"], folder["car"]))
     check("raw read kept", saved["read"]["agent1"]["raw"], A.SIM_RAW)
     check("Jev's scores kept", saved["read"]["jev"]["method"], "jev (dev mode)")
-    check("option 1's eBay category looked up", saved["categories"], {"39R293-1200": E.SIM})
 
     # Pick 2, then 3: the last pick counts.
     i = Inter(card_msg)
@@ -138,7 +247,6 @@ async def main():
     saved = P.load(card_msg.id)
     check("picked 3", (saved["choice"], saved["answer"], saved["how"], saved["by_name"]),
           (3, "97420-3Z000", "picked", "Ali"))
-    check("each picked number looked up once", sorted(saved["categories"]), ["39R293-1200", "97420-3Z000", "97420-3Z0O0"])
 
     # ✏️ Type your own: the box, a typed number, then a blank box goes back to 1.
     i = Inter(card_msg)
@@ -149,7 +257,6 @@ async def main():
     await i.modal.on_submit(i)
     saved = P.load(card_msg.id)
     check("typed", (saved["choice"], saved["answer"], saved["how"]), ("typed", "97420-3Z010", "typed"))
-    check("typed number looked up", saved["categories"].get("97420-3Z010"), E.SIM)
     check("typed shown", "Answer: ✏️ `97420-3Z010`, typed by <@Sam>" in (i.edited or ""), True)
     check("type is green", styles(card_msg.view), ["secondary", "secondary", "secondary", "success", "secondary"])
     i = Inter(card_msg)
@@ -167,6 +274,27 @@ async def main():
     await button(P.Buttons(), "partid:pick:1").callback(i)
     check("unknown card", i.private, "This card isn't saved any more.")
 
+    # Location: side buttons (row 1) and Front/Rear on their own row (row 2); one location per card,
+    # clicking the picked one again clears it, and Front/Rear work after a restart too.
+    check("side buttons on row 1", [button(card_msg.view, cid).row for cid in LOC[:4]], [1, 1, 1, 1])
+    check("front and rear on row 2", [button(card_msg.view, cid).row for cid in LOC[4:]], [2, 2])
+    i = Inter(card_msg)
+    await button(card_msg.view, "partid:loc:nsf").callback(i)
+    check("location picked", (P.load(card_msg.id)["location"], "Location: **near side front**, picked by <@Sam>" in i.edited),
+          ("near side front", True))
+    i = Inter(card_msg)
+    await button(card_msg.view, "partid:loc:front").callback(i)
+    check("front replaces side", (P.load(card_msg.id)["location"], "Location: **front**, picked by <@Sam>" in i.edited,
+                                  button(card_msg.view, "partid:loc:front").style.name,
+                                  button(card_msg.view, "partid:loc:nsf").style.name),
+          ("front", True, "success", "secondary"))
+    await button(card_msg.view, "partid:loc:front").callback(Inter(card_msg))
+    check("front again clears it", P.load(card_msg.id)["location"], None)
+    await button(P.Buttons(), "partid:loc:rear").callback(Inter(NS(id=card_msg.id, content=None, view=None)))
+    check("rear after restart", P.load(card_msg.id)["location"], "rear")
+    await button(card_msg.view, "partid:loc:osr").callback(Inter(card_msg))
+    check("side replaces rear", P.load(card_msg.id)["location"], "off side rear")
+
     # 🚫 No part number: the answer, then eBay's photo search on the same photo, shown on the card.
     i = Inter(card_msg, "Jo")
     await button(card_msg.view, "partid:none").callback(i)
@@ -175,7 +303,6 @@ async def main():
     check("no number shown", "Answer: 🚫 **No part number**, marked by <@Jo>" in (i.edited or ""), True)
     check("search shown as looking first", "eBay photo search: looking…" in (i.edited or ""), True)
     check("photo searched", [m["title"] for m in saved["matches"]], [m["title"] for m in S.SIM])
-    check("look-alikes carry their category", [m["category"] for m in saved["matches"]], ["33646", "33647", "33648"])
     check("card redrawn with the look-alikes", ("`1` [(dev mode) made-up look-alike listing 1](<https://www.ebay.co.uk/itm/100000000001>)"
                                                " · listed £14.99") in card_msg.content, True)
     check("no number is green", styles(card_msg.view), ["secondary", "secondary", "secondary", "primary", "success"])
@@ -192,34 +319,37 @@ async def main():
     await button(card_msg.view, "partid:pick:2").callback(Inter(card_msg))
     check("a pick replaces no number", P.load(card_msg.id)["how"], "picked")
 
-    # The photo reader finds no number: the card starts as no part number and is searched by its photo at once.
+    # The photo reader finds no number: the card starts as no part number and is searched by its photo at
+    # once. The reader is given the folder's car.
     fake = TMP / "no_number_read.py"
-    fake.write_text('import json; print(json.dumps({"options": [], "readings": [], "cost": 0}))')
+    fake.write_text('import json, sys; print(json.dumps({"options": [], "readings": [], "cost": 0, "car": sys.argv[2]}))')
     real, P.RUN = P.RUN, fake
     m, replies = message(part_id, ["blank.jpg"], 505)
     await B.bot.on_message(m)
     P.RUN = real
     blank = P.load(replies[0].id)
+    check("the reader is given the car", blank["read"]["car"], folder["car"])
     check("none found = no part number", (blank["choice"], blank["answer"], blank["how"], blank["by"]), ("none", None, "none", None))
     check("none found shown", "Answer: 🚫 **No part number** (Agent 1 found none)" in replies[0].content, True)
     check("none found searched at once", (len(blank["matches"]), replies[0].edits), (3, 1))
-    check("no number, no category lookup", blank["categories"], {})
     check("none found buttons", [b.custom_id for b in replies[0].view.children][:2], ["partid:type", "partid:none"])
+    # Pick Rear on the no-number card too so /sheet checks both a side and Front/Rear in locations.json.
+    await button(replies[0].view, "partid:loc:rear").callback(Inter(replies[0]))
+    check("rear picked on blank card", P.load(replies[0].id)["location"], "rear")
     i = Inter(replies[0])
     await button(replies[0].view, "partid:type").callback(i)
     i.modal.number._value = ""
     await i.modal.on_submit(i)
     check("blank box with no options = no part number", P.load(replies[0].id)["how"], "none")
 
-    # The photo search failing says so on the card; /sheet tries it again before the spreadsheet.
+    # The photo search failing says so on the card.
     searched, P.SEARCH, P.RUN = P.SEARCH, TMP / "missing-search.py", fake
     m, replies = message(part_id, ["shiny.jpg"], 506)
     await B.bot.on_message(m)
     P.RUN = real
-    shiny = replies[0]
-    failed = P.load(shiny.id)
+    failed = P.load(replies[0].id)
     check("search failed kept", (failed["matches"], bool(failed["matches_error"])), (None, True))
-    check("search failed shown", "eBay photo search: failed, tried again at /sheet" in shiny.content, True)
+    check("search failed shown", "eBay photo search: failed" in replies[0].content, True)
     P.SEARCH = searched
 
     # No number found: only ✏️, no answer yet.
@@ -243,12 +373,19 @@ async def main():
     # Other channels and text-only messages are not read; PART_ID_CHANNEL_ID wins over the name.
     m, replies = message(car, ["x.jpg"], 502)
     await B.bot.on_message(m)
-    check("other channel ignored", replies, [])
+    check("other channel ignored", (replies, m.deleted), ([], False))
     m, replies = message(part_id, [], 503)
     await B.bot.on_message(m)
-    check("text ignored", replies, [])
+    check("text ignored", (replies, m.deleted), ([], False))
     check("by id", P.is_partid(car, 6), True)
     check("by id, name not enough", P.is_partid(part_id, 6), False)
+    B.CARS_CATEGORY_ID = 555
+    m, _ = message(part_id, [], 509)
+    walls = []
+    m.reply = lambda **kw: walls.append(kw)
+    await B.bot.on_message(m)
+    check("no brick wall in #part-id", walls, [])
+    B.CARS_CATEGORY_ID = None
 
     # A failed read says so.
     real, P.RUN = P.RUN, TMP / "missing.py"
@@ -256,6 +393,154 @@ async def main():
     await B.bot.on_message(m)
     check("failure replied", "failed, send the photo again" in (replies[0].content if replies else ""), True)
     P.RUN = real
+    check("no reads left waiting", P.READING, {})
+
+    # /sheet: BEAR prices the folder with the numbers on its cards (test mode's run), at once, and posts
+    # <folder name>.xlsx; the folder is closed. A photo still being read is waited for.
+    argv = TMP / "argv.json"
+    wrapper = TMP / "fake_run_wrapper.py"
+    wrapper.write_text(f"import json, runpy, sys\nopen({str(argv)!r}, 'w').write(json.dumps(sys.argv))\n"
+                       f"sys.path.insert(0, {str(ROOT / 'run_steps')!r})\n"
+                       f"runpy.run_path({str(SB.SIM_PY)!r}, run_name='__main__')\n")
+    SB.SIM_PY = wrapper
+    slow = TMP / "slow_read.py"
+    slow.write_text(f"import runpy, sys, time\ntime.sleep(1)\nrunpy.run_path({str(real)!r}, run_name='__main__')\n")
+    os.environ["BEAR_SIM_PAUSE"] = "0"
+    P.RUN = slow
+    m, slow_replies = message(part_id, ["late.jpg"], 510)
+    reading = asyncio.create_task(B.bot.on_message(m))
+    await asyncio.sleep(0.2)
+    i = Command(part_id)
+    await asyncio.gather(B.sheet.callback(i), reading)
+    P.RUN = real
+    check("/sheet: on it", i.said[0][0], B.discord_posts.reply("on_it"))
+    check("/sheet: the photo still being read is in", len(slow_replies), 1)
+    done = part_id.text()
+    check("/sheet: done card", "Q1 / front · Done" in done, True)
+    check("/sheet: <folder name>.xlsx", part_id.sent[-1]["file"].filename, B.fo.xlsx_name("Q1 / front"))
+    check("/sheet: folder closed", (P.open_folder(5), (TMP / "part-id" / "folders" / "done" / f"{folder['id']}.json").exists()),
+          (None, True))
+    run_dir = next((TMP / "part-id-5").iterdir())
+    cards = P.folder_cards(folder["id"])
+    check("/sheet: every card, first posted first", [c["photo_name"] for c in cards],
+          ["IMG_1.jpg", "blank.jpg", "shiny.jpg", "a.jpg", "b.png", "late.jpg"])
+    check("/sheet: photos numbered in that order", sorted(p.name for p in (run_dir / "photos").iterdir()),
+          ["001.jpg", "002.jpg", "003.jpg", "004.jpg", "005.png", "006.jpg"])
+    reads = json.loads((run_dir / "reads.json").read_text())
+    check("/sheet: a picked number is the one priced", reads["001.jpg"]["candidates"],
+          [{"text": "97420-3Z0O0", "role": "primary", "legibility": "clear", "alt_readings": [],
+            "note": "the answer on its #part-id card (picked)"}])
+    check("/sheet: the photo reader's description kept", reads["001.jpg"]["part_description"], "(dev mode) made-up read")
+    check("/sheet: no part number = no number", reads["002.jpg"]["candidates"], [])
+    check("/sheet: untouched card = option 1", reads["004.jpg"]["candidates"][0]["text"], "39R293-1200")
+    check("/sheet: places picked", json.loads((run_dir / "results" / "locations.json").read_text()),
+          {"001.jpg": "OSR", "002.jpg": "REAR"})
+    check("/sheet: each photo's message", (run_dir / "photos.tsv").read_text().splitlines()[0],
+          "001.jpg\tIMG_1.jpg\thttps://discord.com/channels/1/5/500")
+    ran = json.loads(argv.read_text())
+    check("/sheet: BEAR given the car and the cards' numbers",
+          (ran[2], ran[-2:]), (folder["car"], ["--s1", str(run_dir / "reads.json")]))
+    m, _ = message(part_id, ["after.jpg"], 511)
+    await B.bot.on_message(m)
+    check("after /sheet: photo deleted", m.deleted, True)
+    i = Command(part_id)
+    await B.sheet.callback(i)
+    check("after /sheet: nothing to end", i.said[0][0], B.discord_posts.reply("sheet_no_folder"))
+
+    # The next folder: /sheet with no photos says so; a photo while it is priced is deleted with a note;
+    # a failed run leaves the folder open for /sheet again; a restart in the middle opens it again.
+    await B.newfolder.callback(Command(part_id), "Q2", CAR)
+    i = Command(part_id)
+    await B.sheet.callback(i)
+    check("/sheet with no photos", i.said[0][0], B.discord_posts.reply("sheet_empty", folder="Q2"))
+    m, _ = message(part_id, ["q2.jpg"], 520)
+    await B.bot.on_message(m)
+    P.set_state(5, "pricing")
+    m, _ = message(part_id, ["while.jpg"], 521)
+    await B.bot.on_message(m)
+    check("while priced: photo deleted", (m.deleted, "is being priced" in part_id.sent[-1]["content"]), (True, True))
+    i = Command(part_id)
+    await B.newfolder.callback(i, "Q3", CAR)
+    check("while priced: no new folder", i.said[0][0], B.discord_posts.reply("partid_pricing", folder="Q2"))
+    P.setup(TMP)
+    check("restart: folder open again", P.open_folder(5)["state"], "open")
+    os.environ["BEAR_SIM"] = "crash"
+    await B.sheet.callback(Command(part_id))
+    os.environ["BEAR_SIM"] = "ok"
+    check("failed run: problem card", "BEAR run failed" in part_id.text(), True)
+    check("failed run: report, with the folder's car", ("BEAR-R01" in errors.text(),
+          [f.value for f in errors.sent[-1]["embeds"][0].fields if f.name == "Car"]), (True, [CAR]))
+    check("failed run: folder open again", P.open_folder(5)["state"], "open")
+    await B.sheet.callback(Command(part_id))
+    check("/sheet again: done", ("Q2 · Done" in part_id.text(), P.open_folder(5)), (True, None))
+
+    # Five #part-id channels, part-id-1 to part-id-5, found by name; the old single #part-id channel still
+    # counts (by PART_ID_CHANNEL_ID, or by its name when that is blank).
+    five = [Channel(30 + n, f"part-id-{n}") for n in range(1, 6)]
+    check("five #part-id channels", [P.is_partid(ch, None) for ch in five], [True] * 5)
+    check("five #part-id channels, with PART_ID_CHANNEL_ID", [P.is_partid(ch, 31) for ch in five], [True] * 5)
+    check("not a #part-id channel", [P.is_partid(Channel(40, n), None) for n in ("part-id-6", "part-id-0", "car-x")],
+          [False] * 3)
+    check("the old #part-id by its name", P.is_partid(Channel(41, "part-id"), None), True)
+    check("the old #part-id by PART_ID_CHANNEL_ID", P.is_partid(Channel(41, "parts-check"), 41), True)
+
+    # All five at once: each keeps its own folder and cards, and each /sheet prices only its own.
+    cars = {ch.id: f"FORD FIESTA MK{n + 4} 201{n} 1.{n} DIESEL" for n, ch in enumerate(five, 1)}
+    for ch in five:
+        await B.newfolder.callback(Command(ch), f"F{ch.name[-1]}", cars[ch.id])
+    check("a folder open in each", [P.open_folder(ch.id)["name"] for ch in five], ["F1", "F2", "F3", "F4", "F5"])
+    posts, mid = {ch.id: [] for ch in five}, 600
+    for k in range(2):   # photos posted in turn into all five, so their reads overlap
+        for ch in five:
+            files = [f"{ch.name}-{k}{x}.jpg" for x in ("a", "b")[: 1 + (ch.id % 2) * k]]
+            m, replies = message(ch, files, mid)
+            mid += 1
+            await B.bot.on_message(m)
+            check(f"card in #{ch.name}", (len(replies), m.deleted), (len(files), False))
+            posts[ch.id] += [(f, r) for f, r in zip(files, replies)]
+    for ch in five:
+        check(f"#{ch.name}'s cards in its own folder of cards",
+              sorted(p.name for p in (TMP / "part-id" / "cards" / str(ch.id)).glob("*.json")),
+              sorted(f"{r.id}.json" for _, r in posts[ch.id]))
+        check(f"#{ch.name}'s folder: only its cards", [c["photo_name"] for c in P.folder_cards(P.open_folder(ch.id)["id"])],
+              [f for f, _ in posts[ch.id]])
+
+    # A button pressed on a card in #part-id-3 changes that card only.
+    three_card = posts[five[2].id][0][1]
+    i = Inter(three_card)
+    await button(three_card.view, "partid:pick:2").callback(i)
+    check("#part-id-3: pick 2", "picked by <@Sam>" in (i.edited or ""), True)
+    check("#part-id-3: other channels' cards untouched",
+          {c["how"] for ch in five if ch is not five[2] for c in P.folder_cards(P.open_folder(ch.id)["id"])}, {"default"})
+    i = Inter(three_card)
+    await button(three_card.view, "partid:loc:osf").callback(i)
+    check("#part-id-3: location", P.load(three_card.id)["location"], "off side front")
+
+    # A card saved straight in cards/ (from when there was one #part-id channel) still counts, and moves
+    # into its channel's folder of cards when it changes.
+    four = five[3]
+    moved = posts[four.id][0][1]
+    new_place = TMP / "part-id" / "cards" / str(four.id) / f"{moved.id}.json"
+    old_place = TMP / "part-id" / "cards" / f"{moved.id}.json"
+    os.replace(new_place, old_place)
+    check("old card: still in its folder", [c["card"] for c in P.folder_cards(P.open_folder(four.id)["id"])].count(moved.id), 1)
+    check("old card: other folders don't get it",
+          [c["card"] for c in P.folder_cards(P.open_folder(five[0].id)["id"])].count(moved.id), 0)
+    i = Inter(moved)
+    await button(moved.view, "partid:pick:3").callback(i)
+    check("old card: a click works and moves it", (old_place.exists(), json.loads(new_place.read_text())["choice"]),
+          (False, 3))
+
+    for n, ch in enumerate(five):
+        await B.sheet.callback(Command(ch))
+        check(f"/sheet in #{ch.name}: done", (f"F{n + 1} · Done" in ch.text(), ch.sent[-1]["file"].filename),
+              (True, B.fo.xlsx_name(f"F{n + 1}")))
+        check(f"/sheet in #{ch.name}: its car", json.loads(argv.read_text())[2], cars[ch.id])
+        run = next((TMP / f"{ch.name}-{ch.id}").iterdir())
+        check(f"#{ch.name}'s sheet: only its parts",
+              [ln.split("\t")[1] for ln in (run / "photos.tsv").read_text().splitlines()], [f for f, _ in posts[ch.id]])
+        check(f"/sheet in #{ch.name} leaves the others open",
+              [P.open_folder(c.id) is not None for c in five], [False] * (n + 1) + [True] * (4 - n))
 
     # The photo reader only lists: every reading in its own order, each other reading tied to its number.
     raw = json.dumps({"part_description": "door mirror", "candidates": [
@@ -320,47 +605,79 @@ async def main():
         "R1": 0.1, "R2": 0.05, "R3": 0.4, "R4": 0.15, "R5": 0.3}}}, "usage": {"cost": 0}}
     check("top 3 of 5", [o["text"] for o in R.run("x.jpg")["options"]], ["NUM-3", "NUM-5", "NUM-4"])
 
-    # The eBay category of a number: the one most listings carrying it are filed under, a tie to eBay's first.
-    check("category: most listings", E.pick(["33546", "50459", "50459", ""]), "50459")
-    check("category: tie goes to the first", E.pick(["33546", "50459"]), "33546")
-    check("category: no listings", E.pick(["", ""]), "")
-    import ebay_and_ai as C
-    asked = []
-    real_exact = C.ebay_exact
-    C.ebay_exact = lambda n: asked.append(n) or [{"leafCategoryIds": ["9886"]}, {"categories": [{"categoryId": "33648"}]},
-                                                 {"leafCategoryIds": ["33648"]}]
-    check("category: real lookup", E.lookup("KD45676NXA"), {"number": "KD45676NXA", "category": "33648", "listings": 3})
-    check("category: searched by the number", asked, ["KD45676NXA"])
-    C.ebay_exact = real_exact
+    await server_layout()
 
-    os.environ["BEAR_SIM"] = "ok"   # test mode again: the retried photo search is made up
-    lost = P.load(card_msg.id)   # as if the category lookup had failed: /sheet looks it up
-    lost["categories"] = {}
-    P.save(lost)
-    # /sheet: deferred (photo searches take time), the failed search is retried, and the spreadsheet has
-    # each no-number part with its look-alikes under it.
-    sent = {}
 
-    async def defer(thinking=False):
-        sent["deferred"] = thinking
+class Guild:
+    """A fake Discord server for setup_discord_server.py: its text channels, which can be made and renamed."""
 
-    async def followup(content=None, file=None):
-        sent["content"], sent["file"] = content, file
-    i = NS(user=User("Sam"), response=NS(defer=defer), followup=NS(send=followup))
-    await P.sheet(i)
-    check("sheet deferred", sent.get("deferred"), True)
-    check("sheet says parts", (sent.get("content") or "").startswith("**Sheet** · "), True)
-    check("failed search retried", len(P.load(shiny.id)["matches"]), 3)
-    import zipfile, io
-    with zipfile.ZipFile(io.BytesIO(sent["file"].fp.read())) as z:
-        sheet = z.read("xl/worksheets/sheet1.xml").decode()
-    check("sheet has no-number rows", sheet.count("NO PART NUMBER"), 2)
-    check("sheet has look-alike rows", sheet.count("POSSIBLE MATCH"), 6)
-    check("sheet links the photos", 'HYPERLINK("https://discord.com/channels/1/5/505","blank.jpg")' in sheet, True)
-    check("missing category looked up at /sheet", P.load(card_msg.id)["categories"], {"97420-3Z0O0": E.SIM})
-    # 3 numbered parts (this card and a.jpg, b.png) and 2 no-number parts, each with look-alike 1
-    check("sheet has the categories", (sheet.count(f">{E.SIM}<"), sheet.count(">33646<")), (3, 2))
-    check("all marked", all(P.load(c)["sheet"] for c in (shiny.id, blank["card"], card_msg.id)), True)
+    def __init__(self, names):
+        self.text_channels, self.made = [], []
+        for n in names:
+            self.add(n)
+
+    def add(self, name):
+        ch = NS(id=700 + len(self.text_channels), name=name, topic=None, renamed=[])
+
+        async def edit(name=None, topic=None, overwrites=None):
+            if name:
+                ch.renamed.append((ch.name, name))
+                ch.name = name
+            ch.topic = topic if topic is not None else ch.topic
+        ch.edit = edit
+        self.text_channels.append(ch)
+        return ch
+
+    def get_channel(self, cid):
+        return next((c for c in self.text_channels if c.id == cid), None)
+
+    async def create_text_channel(self, name, category=None, topic=None, overwrites=None):
+        self.made.append(name)
+        ch = self.add(name)
+        ch.topic = topic
+        return ch
+
+
+async def server_layout():
+    """setup_discord_server.py makes #part-id-1 to #part-id-5, renaming the old #part-id to #part-id-1
+    (same channel, so its messages and open folder carry on). Run again, it changes nothing. If a #part-id-1
+    is already there, the old channel is left alone and PART_ID_CHANNEL_ID stays on it, so it keeps working."""
+    import contextlib, io
+    import setup_discord_server as L
+    with contextlib.redirect_stdout(io.StringIO()):
+        g = Guild(["bear-errors", "part-id"])
+        old = g.text_channels[1]
+        chans, setting = await L.part_id_channels(g, None, {})
+        check("layout: five channels, in order", [c.name for c in chans], P.CHANNELS)
+        check("layout: the old #part-id is #part-id-1", (chans[0] is old, old.renamed), (True, [("part-id", "part-id-1")]))
+        check("layout: PART_ID_CHANNEL_ID is #part-id-1", setting, old.id)
+        check("layout: the other four made", g.made, P.CHANNELS[1:])
+        check("layout: each has the topic", {c.topic for c in chans}, {L.PART_ID_TOPIC})
+        again, setting = await L.part_id_channels(g, None, {}, old.id)
+        check("layout again: nothing new", ([c.id for c in again], g.made, old.renamed, setting),
+              ([c.id for c in chans], P.CHANNELS[1:], [("part-id", "part-id-1")], old.id))
+
+        g = Guild(["parts-check"])   # PART_ID_CHANNEL_ID names a channel called something else
+        chans, setting = await L.part_id_channels(g, None, {}, g.text_channels[0].id)
+        check("layout: the PART_ID_CHANNEL_ID channel is #part-id-1", (chans[0].id, chans[0].name, setting),
+              (700, "part-id-1", 700))
+
+        g = Guild(["part-id", "part-id-1"])   # #part-id-1 already made by hand: the old one is left alone
+        chans, setting = await L.part_id_channels(g, None, {})
+        check("layout: #part-id-1 already there", (chans[0].id, g.text_channels[0].name, g.made),
+              (701, "part-id", P.CHANNELS[1:]))
+        check("layout: the old one left alone still counts", (setting, P.is_partid(g.text_channels[0], setting)),
+              (700, True))
+
+        g = Guild(["parts-check", "part-id-1"])   # the same, with PART_ID_CHANNEL_ID on the old one
+        chans, setting = await L.part_id_channels(g, None, {}, 700)
+        check("layout: PART_ID_CHANNEL_ID stays on the old one", (g.text_channels[0].name, setting,
+              P.is_partid(g.text_channels[0], setting), P.is_partid(chans[0], setting)), ("parts-check", 700, True, True))
+
+        g = Guild([])
+        chans, setting = await L.part_id_channels(g, None, {})
+        check("layout: from nothing", ([c.name for c in chans], g.made, setting), (P.CHANNELS, P.CHANNELS, chans[0].id))
+
 
 asyncio.run(main())
 if fails:

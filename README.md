@@ -1,9 +1,11 @@
 # BEAR
 
 BEAR reads the part numbers off photos of used car parts, prices each part against live eBay UK
-listings, and posts a spreadsheet ready for listing. You use it through Discord: each car has its own
-channel, `/newfolder` starts a folder, you upload the part photos, and `/run` posts the finished
-spreadsheet back. It costs about 0.5p a part with a number and 0.15p a part without one.
+listings, and makes a spreadsheet ready for listing. You use it through the BEAR website, on your own
+devices through Tailscale: start a folder, upload the part photos, process it and download the
+spreadsheet. Or through Discord: each car has its own channel, `/newfolder` starts a folder, you upload
+the part photos, and `/run` posts the finished spreadsheet back. It costs about 0.5p a part with a number
+and 0.15p a part without one.
 
 ## Start here
 
@@ -20,11 +22,12 @@ spreadsheet back. It costs about 0.5p a part with a number and 0.15p a part with
 
 | Folder or file | What it is |
 |---|---|
-| `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, runs null part ID (`null_part_id.py`, controlled by `BEAR_NULL_PART_ID`), checks every line, writes the spreadsheet. Also `score_null_parts.py`, run by hand on the server to score runs on null parts |
+| `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, runs null part ID (`null_part_id.py`, controlled by `BEAR_NULL_PART_ID`), checks every line, writes the spreadsheet. `collect_test_parts.py` saves the part number test set (`BEAR_TEST_SET`). Also `score_null_parts.py`, run by hand on the server to score runs on null parts |
 | `discordbot/` | The Discord bot, its wording, and the server's install and update files (`deploy/`) |
-| `partid/` | The #part-id channel, all of it (kept separate from `/run` on purpose) |
+| `partid/` | The five #part-id channels (`#part-id-1` to `#part-id-5`): folders of part photos, each number checked on a card, then priced by the `/run` steps with `/sheet`; also `part_stickers.py`, which draws printable part stickers (no command uses it yet) |
+| `website/` | The BEAR website (its own service on the server, reached through Tailscale) |
 | `tests/` | Free offline tests: `python3 tests/run_all.py` |
-| `docs/` | The guides above, Jev's answers (`jev-api.md`), the null part answer key (`null-part-answer-key.md`), notes for agents (`agents/`) and older, dated plans (`history/`) |
+| `docs/` | The guides above, Jev's answers (`jev-api.md`), the null part answer key (`null-part-answer-key.md`), decisions and why (`adr/`), notes for agents (`agents/`) and older, dated plans (`history/`) |
 | `GLOSSARY.md` | BEAR's words |
 | `AGENTS.md`, `CLAUDE.md` | Rules for anyone working on the repo (`CLAUDE.md` just points to `AGENTS.md`) |
 | `VERSION`, `CHANGELOG.md` | The version number and what changed |

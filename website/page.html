@@ -1,0 +1,1595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BEAR — Part Pricing & XLSX Workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-paper: #f9f8f7;
+      --bg-panel: #eeedeb;
+      --bg-inner: #f6f5f4;
+      --bg-dark: #101010;
+      --bg-dark-elevated: #181818;
+
+      --ink-primary: #111111;
+      --ink-body: #555555;
+      --ink-muted: #999999;
+      --ink-note: #777777;
+      --ink-link: #333333;
+      --ink-white: #ffffff;
+
+      --border-light: #e2e0dd;
+      --border-slot: #c9c9c9;
+      --border-dashed: #cfcfcf;
+      --border-dark: #222222;
+
+      --orange-cta: #fb6408;
+      --orange-live: #ff6900;
+      --orange-bar: #f8690b;
+      --orange-link: #df6a0c;
+      --orange-chip: #ff6a00;
+
+      --green-price: #178154;
+      --green-sheet: #278d5c;
+      --green-ok: #368a61;
+
+      --tag-peach-bg: #fde7d6;
+      --tag-peach-ink: #dc790b;
+      --tag-sky-bg: #e7f2fd;
+      --tag-sky-ink: #357eb0;
+      --tag-err-bg: #fde8e8;
+      --tag-err-ink: #c81e1e;
+
+      --radius-btn: 3px;
+      --radius-card: 5px;
+      --radius-win: 6px;
+      --radius-inner: 8px;
+
+      --shadow-win: 0 12px 30px rgba(0, 0, 0, 0.08);
+      --font-main: 'Arimo', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-main);
+      background-color: var(--bg-paper);
+      color: var(--ink-primary);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    /* Header */
+    .topbar {
+      background: var(--bg-paper);
+      border-bottom: 1px solid var(--border-light);
+      height: 64px;
+      display: flex;
+      align-items: center;
+      padding: 0 24px;
+    }
+
+    .topbar-inner {
+      width: 100%;
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .wordmark {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: var(--ink-primary);
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      color: var(--ink-note);
+      text-transform: uppercase;
+    }
+
+    .status-strip {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--ink-body);
+    }
+
+    .health-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green-ok);
+      box-shadow: 0 0 0 3px rgba(54, 138, 97, 0.16);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 14px;
+      border-radius: var(--radius-btn);
+      border: none;
+      cursor: pointer;
+      transition: background-color 150ms ease, transform 120ms ease, color 150ms ease;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-orange {
+      background: var(--orange-cta);
+      color: var(--ink-white);
+    }
+
+    .btn-orange:hover {
+      background: var(--orange-live);
+    }
+
+    .btn-dark {
+      background: var(--ink-primary);
+      color: var(--ink-white);
+    }
+
+    .btn-dark:hover {
+      background: #2b2b2b;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink-body);
+      border: 1px solid var(--border-slot);
+      padding: 6px 11px;
+      font-size: 12px;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--ink-primary);
+      color: var(--ink-primary);
+    }
+
+    .icon {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    /* Quasi-Grid Workspace */
+    .workspace {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border-radius: var(--radius-win);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      opacity: 0;
+      transform: translateY(10px);
+      animation: settle 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .card-upload { grid-column: span 5; animation-delay: 0ms; }
+    .card-history { grid-column: span 4; animation-delay: 70ms; }
+    .card-usage {
+      grid-column: span 3;
+      background: var(--bg-dark);
+      color: var(--ink-white);
+      animation-delay: 140ms;
+    }
+    .card-sheet {
+      grid-column: span 12;
+      box-shadow: var(--shadow-win);
+      animation-delay: 200ms;
+    }
+
+    @keyframes settle {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .card-usage .card-title {
+      color: var(--ink-white);
+    }
+
+    .inner-box {
+      background: var(--bg-inner);
+      border-radius: var(--radius-inner);
+      padding: 14px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Upload Controls */
+    .folder-row {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 10px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: var(--ink-note);
+    }
+
+    .field-input {
+      height: 36px;
+      background: var(--bg-paper);
+      border: 1px solid var(--border-slot);
+      border-radius: var(--radius-btn);
+      padding: 0 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      outline: none;
+      transition: border-color 150ms ease;
+    }
+
+    .field-input:focus {
+      border-color: var(--ink-primary);
+    }
+
+    .dropzone {
+      border: 1.5px dashed var(--border-dashed);
+      border-radius: var(--radius-inner);
+      background: var(--bg-paper);
+      padding: 18px 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 150ms ease, background-color 150ms ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--orange-link);
+      background: #fffaf6;
+    }
+
+    .dropzone-link {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--orange-link);
+    }
+
+    .dropzone-sub {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .cap-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 2px;
+    }
+
+    .cap-meta {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .cap-text {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--ink-body);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cap-track {
+      height: 5px;
+      background: var(--border-light);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .cap-fill {
+      height: 100%;
+      width: 14%;
+      background: var(--orange-bar);
+      border-radius: 99px;
+      transition: width 300ms ease;
+    }
+
+    .run-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--orange-live);
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .photo-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      gap: 10px;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 6px 6px 0 0;
+    }
+
+    .photo-slot {
+      position: relative;
+    }
+
+    .photo-remove {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 18px;
+      height: 18px;
+      border-radius: 99px;
+      border: none;
+      padding: 0;
+      background: var(--ink-primary);
+      color: var(--ink-white);
+      font-size: 12px;
+      line-height: 18px;
+      cursor: pointer;
+    }
+
+    .photo-note {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* History List */
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1 1 0;
+      height: 0;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .history-list > .history-item {
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 760px) {
+      .history-list { flex: none; height: auto; max-height: 420px; }
+    }
+
+    .history-item {
+      background: var(--bg-inner);
+      border-radius: var(--radius-card);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      border-left: 3px solid transparent;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .history-item:hover {
+      background: var(--bg-paper);
+    }
+
+    .history-item.active {
+      background: var(--bg-paper);
+      border-left-color: var(--orange-bar);
+    }
+
+    .history-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .xlsx-chip {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      background: var(--green-sheet);
+      color: var(--ink-white);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .history-info {
+      min-width: 0;
+    }
+
+    .history-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-meta {
+      font-size: 11px;
+      color: var(--ink-note);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .fail-inline {
+      color: var(--tag-err-ink);
+      font-weight: 600;
+    }
+
+    .dl-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--border-slot);
+      background: transparent;
+      color: var(--ink-primary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+
+    .dl-icon-btn:hover {
+      background: var(--ink-primary);
+      border-color: var(--ink-primary);
+      color: var(--ink-white);
+    }
+
+    /* API Usage Dark Card */
+    .currency-chip {
+      background: var(--orange-chip);
+      color: #181818;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 3px;
+      letter-spacing: 0.4px;
+    }
+
+    .key-block {
+      background: var(--bg-dark-elevated);
+      border: 1px solid var(--border-dark);
+      border-radius: var(--radius-card);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .key-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .key-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-white);
+    }
+
+    .key-id {
+      font-size: 10px;
+      color: var(--ink-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .key-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      border-top: 1px solid var(--border-dark);
+      padding-top: 8px;
+    }
+
+    .metric-val {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink-white);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-val.spend {
+      color: var(--orange-chip);
+    }
+
+    .metric-lbl {
+      font-size: 10px;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+    }
+
+    .usage-foot {
+      margin-top: auto;
+      font-size: 11px;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid var(--border-dark);
+      padding-top: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Spreadsheet Window */
+    .sheet-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 2px 4px;
+    }
+
+    .sheet-file-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sheet-filename {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .sheet-counts {
+      font-size: 12px;
+      color: var(--ink-note);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sheet-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-tabs {
+      display: inline-flex;
+      background: var(--bg-inner);
+      padding: 3px;
+      border-radius: var(--radius-card);
+      gap: 2px;
+    }
+
+    .filter-tab {
+      border: none;
+      background: transparent;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-body);
+      padding: 5px 10px;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+
+    .filter-tab.active {
+      background: var(--ink-primary);
+      color: var(--ink-white);
+    }
+
+    .table-wrap {
+      background: var(--bg-inner);
+      border-radius: var(--radius-inner);
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      min-width: 860px;
+    }
+
+    thead th {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--ink-note);
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-light);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-light);
+      vertical-align: middle;
+      font-size: 13px;
+      color: var(--ink-primary);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: var(--bg-paper);
+    }
+
+    tbody tr.row-failed {
+      background: #fdf6f6;
+    }
+
+    .part-thumb {
+      width: 44px;
+      height: 54px;
+      border-radius: 5px;
+      object-fit: cover;
+      background: #d9d8d5;
+      border: 1px solid var(--border-light);
+      display: block;
+    }
+
+    .part-info-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .part-title {
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .part-sub {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pn-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--ink-body);
+      background: var(--bg-panel);
+      padding: 1px 6px;
+      border-radius: 3px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.2px;
+    }
+
+    .tag-pn {
+      background: var(--tag-sky-bg);
+      color: var(--tag-sky-ink);
+    }
+
+    .tag-vis {
+      background: var(--tag-peach-bg);
+      color: var(--tag-peach-ink);
+    }
+
+    .tag-err {
+      background: var(--tag-err-bg);
+      color: var(--tag-err-ink);
+    }
+
+    .price-cell {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--green-price);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .price-cell.failed {
+      color: var(--tag-err-ink);
+      font-size: 12px;
+    }
+
+    .ebay-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--ink-body);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cat-cell {
+      font-size: 12px;
+      color: var(--ink-body);
+    }
+
+    .url-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-link);
+      text-decoration: none;
+      border-bottom: 1px solid var(--border-slot);
+      padding-bottom: 1px;
+    }
+
+    .url-link:hover {
+      color: var(--orange-link);
+      border-color: var(--orange-link);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 24px;
+      background: var(--ink-primary);
+      color: var(--ink-white);
+      padding: 10px 16px;
+      border-radius: var(--radius-card);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-win);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+      z-index: 50;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 1120px) {
+      .card-upload { grid-column: span 6; }
+      .card-history { grid-column: span 6; }
+      .card-usage { grid-column: span 12; }
+      .card-usage .key-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .topbar { height: auto; padding: 12px 16px; }
+      .topbar-inner { flex-wrap: wrap; }
+      .workspace { padding: 16px; }
+      .card-upload, .card-history, .card-usage, .card-sheet { grid-column: span 12; }
+      .folder-row { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card { opacity: 1; transform: none; animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="wordmark">BEAR</span>
+        <span class="brand-sub">Part Pricing Workbench</span>
+      </div>
+      <div class="status-strip">
+        <span class="health-pill" id="healthPill" title="BEAR server">
+          <span class="health-dot" id="healthDot"></span>
+          <span id="healthText">Connecting to BEAR…</span>
+        </span>
+        <a class="btn btn-dark" id="demoLink" href="https://dev-box.tail7704cc.ts.net:8765/" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          BEAR Demo
+        </a>
+        <button class="btn btn-orange" id="newFolderBtn" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+          New Folder
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- 1. Upload & Folder Control -->
+    <section class="card card-upload" aria-label="Upload part photos">
+      <div class="card-head">
+        <h2 class="card-title">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Upload to Folder
+        </h2>
+        <span class="run-badge" id="runStatusBadge">LOADING</span>
+      </div>
+
+      <div class="inner-box">
+        <div class="folder-row">
+          <div class="field-group">
+            <label class="field-label" for="folderNameInput">Folder Name (.xlsx)</label>
+            <input class="field-input" id="folderNameInput" type="text" value="" placeholder="e.g. Q184" autocomplete="off" required>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="carInput">Car</label>
+            <input class="field-input" id="carInput" type="text" value="" placeholder="Make first, e.g. FORD FIESTA MK7 2012 1.4 DIESEL" list="carList" autocomplete="off" required>
+            <datalist id="carList"></datalist>
+          </div>
+        </div>
+
+        <label class="dropzone" id="dropzone" for="photoInput">
+          <svg class="icon" style="width:20px;height:20px;color:var(--orange-link)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span class="dropzone-link" id="dropzoneLink">Drop part photos here or browse</span>
+          <span class="dropzone-sub" id="dropzoneSub">JPG, PNG, WEBP or ZIP · one photo per part</span>
+          <input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.zip,application/zip" multiple hidden>
+        </label>
+
+        <div class="photo-strip" id="photoStrip"></div>
+
+        <div class="cap-row">
+          <div class="cap-meta">
+            <div class="cap-text">
+              <span>Folder Spend</span>
+              <span id="folderSpendText">—</span>
+            </div>
+            <div class="cap-track"><div class="cap-fill" id="capFill" style="width: 0%;"></div></div>
+          </div>
+          <button class="btn btn-dark" id="runBtn" type="button">Process Folder</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Run History & XLSX Downloads -->
+    <section class="card card-history" aria-label="Past runs and spreadsheets">
+      <div class="card-head">
+        <h2 class="card-title">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          Run History &amp; Sheets
+        </h2>
+        <span class="sheet-counts" id="historyCount">—</span>
+      </div>
+
+      <div class="history-list" id="historyList"></div>
+    </section>
+
+    <!-- 3. API Usage Stats -->
+    <section class="card card-usage" aria-label="API usage statistics">
+      <div class="card-head">
+        <h2 class="card-title">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          API Usage
+        </h2>
+        <span class="currency-chip">USD</span>
+      </div>
+
+      <div class="key-grid" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="key-block">
+          <div class="key-head">
+            <span class="key-name">OpenRouter</span>
+            <span class="key-id">OPENROUTER_API_KEY</span>
+          </div>
+          <div class="key-metrics">
+            <div>
+              <div class="metric-val" id="orCalls">—</div>
+              <div class="metric-lbl">Requests</div>
+            </div>
+            <div>
+              <div class="metric-val" id="orTokens">—</div>
+              <div class="metric-lbl">Tokens</div>
+            </div>
+            <div>
+              <div class="metric-val spend" id="orSpend">—</div>
+              <div class="metric-lbl">Spend</div>
+            </div>
+          </div>
+          <div class="key-metrics">
+            <div>
+              <div class="metric-val" id="orKeySpent">—</div>
+              <div class="metric-lbl">Key all time</div>
+            </div>
+            <div>
+              <div class="metric-val" id="orLeft">—</div>
+              <div class="metric-lbl">Credit left</div>
+            </div>
+            <div>
+              <div class="metric-val" id="orPartId">—</div>
+              <div class="metric-lbl">#part-id</div>
+            </div>
+          </div>
+          <div class="key-metrics" id="orModels"></div>
+        </div>
+
+        <div class="key-block">
+          <div class="key-head">
+            <span class="key-name">eBay UK Browse</span>
+            <span class="key-id">EBAY_APP_ID / EBAY_CERT_ID</span>
+          </div>
+          <div class="key-metrics">
+            <div>
+              <div class="metric-val" id="ebayToday">—</div>
+              <div class="metric-lbl">Calls today</div>
+            </div>
+            <div>
+              <div class="metric-val" id="ebayWeek">—</div>
+              <div class="metric-lbl">Last 7 days</div>
+            </div>
+            <div>
+              <div class="metric-val" id="ebayLimit">—</div>
+              <div class="metric-lbl">Daily limit</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="key-block">
+          <div class="key-head">
+            <span class="key-name">This week</span>
+            <span class="key-id" id="weekSince">since Monday</span>
+          </div>
+          <div class="key-metrics">
+            <div>
+              <div class="metric-val" id="weekRuns">—</div>
+              <div class="metric-lbl">Runs</div>
+            </div>
+            <div>
+              <div class="metric-val" id="weekParts">—</div>
+              <div class="metric-lbl">Parts</div>
+            </div>
+            <div>
+              <div class="metric-val spend" id="weekCost">—</div>
+              <div class="metric-lbl">Cost</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="key-block">
+          <div class="key-head">
+            <span class="key-name">BEAR server</span>
+            <span class="key-id" id="serverVersion">—</span>
+          </div>
+          <div class="key-metrics">
+            <div>
+              <div class="metric-val" id="serverBot">—</div>
+              <div class="metric-lbl">Discord bot</div>
+            </div>
+            <div>
+              <div class="metric-val" id="serverRunning">—</div>
+              <div class="metric-lbl">Running now</div>
+            </div>
+            <div>
+              <div class="metric-val" id="serverDisk">—</div>
+              <div class="metric-lbl">Disk free</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="usage-foot">
+        <span id="usageAvg">—</span>
+        <span id="usageFresh">—</span>
+      </div>
+    </section>
+
+    <!-- 4. Live XLSX Sheet Preview -->
+    <section class="card card-sheet" aria-label="Spreadsheet rows">
+      <div class="sheet-toolbar">
+        <div class="sheet-file-title">
+          <span class="xlsx-chip" aria-hidden="true">
+            <svg class="icon" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          </span>
+          <div>
+            <div class="sheet-filename" id="activeSheetName">—</div>
+            <div class="sheet-counts" id="activeSheetSummary">Loading the BEAR server…</div>
+          </div>
+        </div>
+
+        <div class="sheet-actions">
+          <div class="filter-tabs" role="tablist">
+            <button class="filter-tab active" data-filter="all" type="button">All</button>
+            <button class="filter-tab" data-filter="ok" type="button">Priced</button>
+            <button class="filter-tab" data-filter="failed" type="button">Failed</button>
+          </div>
+          <button class="btn btn-orange" id="downloadSheetBtn" type="button">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download .xlsx
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>part info</th>
+              <th>price</th>
+              <th>ebay ID Category:</th>
+              <th>url</th>
+              <th>image</th>
+            </tr>
+          </thead>
+          <tbody id="sheetBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const API = 'api';
+    let RUNS = [];
+    let FOLDERS = [];
+    let DATA = null;
+    let selected = {};              // what the history list has picked: { run: id } or { folder: id }; {} = newest run
+    let activeFolderId = undefined; // the website folder in the upload card; null = a new one; undefined = not chosen yet
+    let activeFilter = 'all';
+    let uploading = false;
+
+    const $ = id => document.getElementById(id);
+    const historyListEl = $('historyList');
+    const sheetBodyEl = $('sheetBody');
+    const activeSheetNameEl = $('activeSheetName');
+    const activeSheetSummaryEl = $('activeSheetSummary');
+    const folderNameInput = $('folderNameInput');
+    const carInput = $('carInput');
+    const folderSpendText = $('folderSpendText');
+    const capFill = $('capFill');
+    const runStatusBadge = $('runStatusBadge');
+    const photoStrip = $('photoStrip');
+    const runBtn = $('runBtn');
+    const toastEl = $('toast');
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const usd = (n, d = 2) => n == null ? '—' : `$${Number(n).toFixed(d)}`;
+    const gbp = n => `£${Number(n).toFixed(2)}`;
+    const count = n => n == null ? '—' : Number(n).toLocaleString('en-GB');
+    const compact = n => n == null ? '—' : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n);
+    const when = t => t ? new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+    const capUsd = () => parseFloat(DATA?.snapshot?.settings?.BEAR_RUN_CAP_USD) || 3;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+    // Anything that changes something carries X-BEAR: 1 (serve_website.py turns it away otherwise).
+    async function api(path, method, body) {
+      const res = await fetch(`${API}/${path}`, {
+        method, headers: { 'X-BEAR': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || `The server said ${res.status}`);
+      return out;
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove('show'), 3200);
+    }
+
+    function activeFolder() {
+      return FOLDERS.find(f => f.id === activeFolderId) || null;
+    }
+
+    function latestRun(folder) {
+      return folder ? RUNS.find(r => r.id === folder.runs[folder.runs.length - 1]) : undefined;
+    }
+
+    // The run the spreadsheet card shows: the one picked in the history list, else the newest.
+    // A website folder that hasn't run yet has none.
+    function activeRun() {
+      if (selected.folder) return latestRun(FOLDERS.find(f => f.id === selected.folder)) || null;
+      return RUNS.find(r => r.id === selected.run) || RUNS[0] || null;
+    }
+
+    function downloadXlsx(run) {
+      if (!run.has_sheet) return showToast(`${run.folder} has no spreadsheet`);
+      const a = document.createElement('a');
+      a.href = `${API}/sheet?run=${encodeURIComponent(run.id)}`;
+      a.download = `${run.folder}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast(`Downloading ${run.folder}.xlsx`);
+    }
+
+    function lineCounts(run) {
+      const lines = run.lines || [];
+      const by = k => lines.filter(l => l.kind === k).length;
+      return { lines: lines.length, priced: by('priced') + by('null'), failed: by('failed'), match: by('match') };
+    }
+
+    function runStatus(run) {
+      const c = lineCounts(run);
+      const folder = run.website_folder && FOLDERS.find(f => f.id === run.website_folder);
+      if (run.going) return (folder?.going?.run === run.id ? folder.going.state : 'running').toUpperCase() + ` · ${plural(run.photos.length, 'PHOTO')}`;
+      const head = run.has_sheet ? 'DONE' : (run.outcome || 'NO SHEET').toUpperCase();
+      const codes = run.error_codes.length ? ` · ${run.error_codes.map(c => 'BEAR-' + c).join(' ')}` : '';
+      return `${head} · ${c.priced} PRICED · ${c.failed} FAILED${codes}`;
+    }
+
+    function folderStatus(folder) {
+      if (!folder) return 'NEW FOLDER';
+      if (folder.going) return `${folder.going.state.toUpperCase()} · ${plural(folder.going.parts, 'PHOTO')}`;
+      const run = latestRun(folder);
+      if (run) return runStatus(run);
+      return `NOT RUN YET · ${plural(folder.photos.length, 'PHOTO')}`;
+    }
+
+    const chip = `<span class="xlsx-chip" aria-hidden="true">
+              <svg class="icon" style="width:13px;height:13px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            </span>`;
+
+    function renderHistory() {
+      historyListEl.innerHTML = '';
+      const waiting = FOLDERS.filter(f => !f.runs.length);   // website folders not processed yet
+      $('historyCount').textContent = `${plural(RUNS.length, 'run')}${waiting.length ? ` · ${waiting.length} not run` : ''}`;
+      const current = activeRun();
+      waiting.forEach(folder => {
+        const item = document.createElement('div');
+        item.className = 'history-item' + (selected.folder === folder.id ? ' active' : '');
+        item.innerHTML = `
+          <div class="history-left">
+            ${chip}
+            <div class="history-info">
+              <div class="history-name">${esc(folder.name)}.xlsx</div>
+              <div class="history-meta"><span>website</span><span>·</span><span>${when(folder.created)}</span></div>
+              <div class="history-meta"><span>${plural(folder.photos.length, 'photo')}</span><span>·</span><span class="fail-inline">${folder.going ? esc(folder.going.state) : 'not run yet'}</span></div>
+            </div>
+          </div>`;
+        item.addEventListener('click', () => {
+          selected = { folder: folder.id };
+          activeFolderId = folder.id;
+          renderAll();
+        });
+        historyListEl.appendChild(item);
+      });
+      RUNS.forEach(run => {
+        const c = lineCounts(run);
+        const item = document.createElement('div');
+        item.className = 'history-item' + (!selected.folder && run === current ? ' active' : '');
+        item.innerHTML = `
+          <div class="history-left">
+            ${chip}
+            <div class="history-info">
+              <div class="history-name">${esc(run.folder)}.xlsx</div>
+              <div class="history-meta">
+                <span>${esc(run.channel)}</span>
+                <span>·</span>
+                <span>${when(run.started)}</span>
+              </div>
+              <div class="history-meta">
+                <span>${run.parts ?? (run.photos.length || c.lines)} parts</span>
+                <span>·</span>
+                <span>${usd(run.spend.cost, 3)}</span>
+                ${run.going ? '<span>·</span><span class="fail-inline">running</span>' : ''}
+                ${c.failed ? `<span>·</span><span class="fail-inline">${c.failed} failed</span>` : ''}
+                ${run.has_sheet || run.going ? '' : '<span>·</span><span class="fail-inline">no sheet</span>'}
+              </div>
+            </div>
+          </div>
+          ${run.has_sheet ? `<button class="dl-icon-btn" type="button" title="Download ${esc(run.folder)}.xlsx" aria-label="Download ${esc(run.folder)}.xlsx">
+            <svg class="icon" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>` : ''}
+        `;
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('.dl-icon-btn')) {
+            e.stopPropagation();
+            downloadXlsx(run);
+            return;
+          }
+          selected = { run: run.id };
+          if (run.website_folder && FOLDERS.some(f => f.id === run.website_folder)) activeFolderId = run.website_folder;
+          renderAll();
+        });
+        historyListEl.appendChild(item);
+      });
+    }
+
+    function renderUpload() {
+      const folder = activeFolder();
+      const typing = el => document.activeElement === el;
+      if (folder) {
+        if (!typing(folderNameInput)) folderNameInput.value = folder.name;
+        if (!typing(carInput)) carInput.value = folder.car;
+      }
+      const busy = !!folder?.going;
+      folderNameInput.disabled = carInput.disabled = busy;
+      runStatusBadge.textContent = folderStatus(folder);
+      $('carList').innerHTML = (DATA?.cars || []).map(c => `<option value="${esc(c)}"></option>`).join('');
+
+      if (!uploading) {
+        $('dropzoneLink').textContent = 'Drop part photos here or browse';
+        $('dropzoneSub').textContent = folder ? `Adds to ${folder.name} · JPG, PNG, WEBP or ZIP · one photo per part`
+                                              : 'Type the folder name and car first · JPG, PNG, WEBP or ZIP';
+      }
+      photoStrip.innerHTML = folder
+        ? folder.photos.map(p => `
+          <div class="photo-slot">
+            <img class="part-thumb" src="${API}/folders/${folder.id}/photos/${encodeURIComponent(p.file)}" alt="${esc(p.from)}" title="${esc(p.from)}" loading="lazy" width="44" height="54">
+            ${busy ? '' : `<button class="photo-remove" type="button" data-file="${esc(p.file)}" title="Take ${esc(p.from)} out" aria-label="Take ${esc(p.from)} out">×</button>`}
+          </div>`).join('')
+          + (!folder.photos.length ? `<span class="photo-note">${folder.photos_cleared
+              ? 'The photos were deleted from the server a few days after the last run: upload them again to run it again.'
+              : 'No photos yet.'}</span>` : '')
+        : '<span class="photo-note">A new folder: type its name and the car, then add the part photos.</span>';
+
+      const run = latestRun(folder);
+      const cap = capUsd(), spent = run ? run.spend.cost : 0;
+      folderSpendText.textContent = `${usd(spent, 3)} / ${usd(cap)} cap`;
+      capFill.style.width = `${Math.min(100, (spent / cap) * 100)}%`;
+      runBtn.disabled = !folder || !folder.photos.length || busy || uploading;
+      runBtn.textContent = folder?.runs.length ? 'Process Again' : 'Process Folder';
+    }
+
+
+    function renderSheet() {
+      const run = activeRun();
+      if (!run) {
+        const folder = FOLDERS.find(f => f.id === selected.folder);
+        activeSheetNameEl.textContent = folder ? `${folder.name}.xlsx` : '—';
+        activeSheetSummaryEl.textContent = folder ? `Not run yet · ${plural(folder.photos.length, 'photo')} · website` : 'No runs yet';
+        sheetBodyEl.innerHTML = '';
+        return;
+      }
+      const c = lineCounts(run);
+      const total = (run.lines || []).filter(l => l.kind !== 'match' && l.price != null).reduce((s, l) => s + l.price, 0);
+
+      activeSheetNameEl.textContent = `${run.folder}.xlsx`;
+      activeSheetSummaryEl.textContent = run.lines
+        ? `${c.lines} lines · ${c.priced} priced · ${c.failed} FAILED · ${c.match} possible matches · Total ${gbp(total)} · ${run.channel}`
+        : run.going ? `${runStatus(run)} · ${run.channel}`
+        : run.problem ? `No spreadsheet: ${run.problem.code} ${run.problem.meaning} · ${run.channel}`
+        : `No spreadsheet for this run · ${run.channel}`;
+
+      const filtered = (run.lines || []).filter(l => {
+        if (activeFilter === 'ok') return l.kind === 'priced' || l.kind === 'null';
+        if (activeFilter === 'failed') return l.kind === 'failed';
+        return true;
+      });
+
+      sheetBodyEl.innerHTML = filtered.map(l => {
+        const tag = l.kind === 'null'
+          ? '<span class="tag tag-pn">Null part ID</span>'
+          : l.kind === 'match'
+            ? '<span class="tag tag-vis">Possible match · check by eye</span>'
+            : l.kind === 'failed'
+              ? '<span class="tag tag-err">FAILED</span>'
+              : '';
+        const item = (l.url.match(/\/itm\/(\d+)/) || [])[1];
+        const urlCell = /^https?:\/\//.test(l.url)
+          ? `<a class="url-link" href="${esc(l.url)}" target="_blank" rel="noopener">${item ? `ebay.co.uk/itm/${item.slice(-6)}` : 'listing'} <svg class="icon" style="width:12px;height:12px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></a>`
+          : `<span style="color:var(--ink-muted);font-size:12px;">${esc(l.url) || 'No listing'}</span>`;
+        const photo = run.photos.includes(l.image)
+          ? `<img class="part-thumb" src="${API}/photo?run=${encodeURIComponent(run.id)}&name=${encodeURIComponent(l.image)}" alt="${esc(l.image)}" loading="lazy" width="44" height="54">`
+          : '<span class="part-thumb" title="Photo deleted from the server after a few days"></span>';
+
+        return `
+          <tr class="${l.kind === 'failed' ? 'row-failed' : ''}">
+            <td>
+              <div class="part-info-cell">
+                <span class="part-title">${esc(l.info)}</span>
+                ${tag ? `<div class="part-sub">${tag}</div>` : ''}
+              </div>
+            </td>
+            <td class="price-cell ${l.kind === 'failed' ? 'failed' : ''}">${l.price != null ? gbp(l.price) : l.kind === 'failed' ? 'FAILED' : '—'}</td>
+            <td class="ebay-id">${esc(l.category) || '—'}</td>
+            <td>${urlCell}</td>
+            <td>
+              <div class="part-sub">
+                ${photo}
+                <span class="pn-code">${esc(l.image) || '—'}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderUsage() {
+      const s = DATA.snapshot, or = DATA.openrouter || {};
+      const all = { cost: 0, calls: 0, tokens: 0, models: {} };
+      const add = sp => {
+        all.cost += sp.cost; all.calls += sp.calls; all.tokens += sp.tokens;
+        Object.entries(sp.models).forEach(([m, v]) => {
+          const t = all.models[m] ||= { cost: 0, calls: 0 };
+          t.cost += v.cost; t.calls += v.calls;
+        });
+      };
+      s.runs.forEach(r => add(r.spend));
+      add(s.part_id_spend);
+      $('orCalls').textContent = count(all.calls);
+      $('orTokens').textContent = compact(all.tokens);
+      $('orSpend').textContent = usd(all.cost);
+      $('orKeySpent').textContent = usd(or.spent);
+      $('orLeft').textContent = or.ok === false && or.left == null ? 'check failed' : usd(or.left);
+      $('orPartId').textContent = usd(s.part_id_spend.cost);
+      $('orModels').innerHTML = Object.entries(all.models).sort((a, b) => b[1].cost - a[1].cost).slice(0, 3).map(([m, v]) => `
+        <div>
+          <div class="metric-val" style="font-size:12px">${usd(v.cost)}</div>
+          <div class="metric-lbl" title="${esc(m)}">${esc(m.split('/').pop())} · ${count(v.calls)}</div>
+        </div>`).join('');
+
+      const days = s.ebay_calls, today = s.ebay_today;
+      const limit = parseInt(s.settings.BEAR_EBAY_DAILY_LIMIT, 10) || 5000;
+      const weekAgo = new Date(Date.parse(today) - 6 * 864e5).toISOString().slice(0, 10);
+      $('ebayToday').textContent = count(days[today] || 0);
+      $('ebayWeek').textContent = count(Object.entries(days).filter(([d]) => d >= weekAgo).reduce((a, [, n]) => a + n, 0));
+      $('ebayLimit').textContent = count(limit);
+
+      const monday = new Date(); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+      const week = s.usage_runs.filter(u => u.t * 1000 >= monday.getTime());
+      $('weekSince').textContent = `since Mon ${monday.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+      $('weekRuns').textContent = count(week.length);
+      $('weekParts').textContent = count(week.reduce((a, u) => a + (u.parts || 0), 0));
+      $('weekCost').textContent = usd(week.reduce((a, u) => a + (u.cost || 0), 0));
+
+      $('serverVersion').textContent = s.version ? `v${s.version} · ${new Date(s.updated * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : '—';
+      $('serverBot').textContent = s.bot;
+      $('serverRunning').textContent = count(s.running.length);
+      $('serverDisk').textContent = s.disk.free == null ? '—' : `${(s.disk.free / 2 ** 30).toFixed(1)} GB`;
+
+      const parts = s.usage_runs.reduce((a, u) => a + (u.parts || 0), 0);
+      const cost = s.usage_runs.reduce((a, u) => a + (u.cost || 0), 0);
+      $('usageAvg').textContent = parts ? `Avg ${usd(cost / parts, 4)} / part · ${count(parts)} parts` : '—';
+      $('usageFresh').textContent = `as of ${new Date(DATA.snapshot_at * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+
+      const ok = s.bot === 'active' && or.ok !== false;
+      $('healthDot').style.background = ok ? '' : 'var(--tag-err-ink)';
+      $('healthText').textContent = `Discord bot ${s.bot}${s.settings.BEAR_SIM ? ' · TEST MODE' : ''} · ${or.text || 'key not checked'}`;
+    }
+
+    function renderAll() {
+      renderHistory();
+      renderUpload();
+      renderSheet();
+    }
+
+    let nextLoad;
+    async function load() {
+      clearTimeout(nextLoad);
+      try {
+        const res = await fetch(`${API}/data`, { cache: 'no-store' });
+        DATA = await res.json();
+      } catch (e) {
+        $('healthDot').style.background = 'var(--tag-err-ink)';
+        $('healthText').textContent = 'BEAR website unreachable';
+        nextLoad = setTimeout(load, 60000);
+        return;
+      }
+      RUNS = DATA.snapshot?.runs || [];
+      FOLDERS = DATA.folders || [];
+      if (activeFolderId === undefined || (activeFolderId && !activeFolder())) activeFolderId = FOLDERS[0]?.id ?? null;
+      if (DATA.snapshot) renderUsage();
+      renderAll();
+      // Every few seconds while something is processing, so the badge and the sheet keep up
+      const working = FOLDERS.some(f => f.going) || RUNS.some(r => r.going);
+      nextLoad = setTimeout(load, working ? 5000 : 60000);
+    }
+
+    document.querySelectorAll('.filter-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeFilter = btn.dataset.filter;
+        renderSheet();
+      });
+    });
+
+    $('downloadSheetBtn').addEventListener('click', () => {
+      const run = activeRun();
+      if (run) downloadXlsx(run);
+      else showToast('This folder has no spreadsheet yet');
+    });
+
+    $('newFolderBtn').addEventListener('click', () => {
+      activeFolderId = null;
+      folderNameInput.value = carInput.value = '';
+      renderUpload();
+      folderNameInput.focus();
+    });
+
+    // A folder's name and car can be changed until it is processing; a new folder is made at its first upload.
+    [folderNameInput, carInput].forEach(input => input.addEventListener('change', async () => {
+      const folder = activeFolder();
+      if (!folder) return;
+      try {
+        await api(`folders/${folder.id}`, 'PATCH', { name: folderNameInput.value, car: carInput.value });
+        showToast(`Saved: ${folderNameInput.value}`);
+      } catch (e) {
+        showToast(e.message);
+      }
+      load();
+    }));
+
+    async function folderForUpload() {
+      const folder = activeFolder();
+      if (folder) return folder;
+      if (!folderNameInput.value.trim()) { folderNameInput.focus(); throw new Error('Type the folder name first'); }
+      if (!carInput.value.trim()) { carInput.focus(); throw new Error('Type the car first (make first)'); }
+      const out = await api('folders', 'POST', { name: folderNameInput.value, car: carInput.value });
+      activeFolderId = out.folder.id;
+      selected = { folder: out.folder.id };
+      FOLDERS = [out.folder, ...FOLDERS];
+      return out.folder;
+    }
+
+    function send(folder, files) {
+      return new Promise((resolve, reject) => {
+        const form = new FormData();
+        files.forEach(f => form.append('files', f, f.name));
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${API}/folders/${folder.id}/photos`);
+        xhr.setRequestHeader('X-BEAR', '1');
+        xhr.upload.onprogress = e => {
+          if (e.lengthComputable) $('dropzoneLink').textContent = `Uploading ${plural(files.length, 'file')}… ${Math.round(e.loaded / e.total * 100)}%`;
+        };
+        xhr.onload = () => {
+          let out = {};
+          try { out = JSON.parse(xhr.responseText); } catch (e) { /* the message below says what happened */ }
+          xhr.status < 300 ? resolve(out) : reject(new Error(out.error || `The upload failed (${xhr.status})`));
+        };
+        xhr.onerror = () => reject(new Error('The upload didn’t reach the server: try again'));
+        xhr.send(form);
+      });
+    }
+
+    async function upload(files) {
+      if (!files.length || uploading) return;
+      try {
+        const folder = await folderForUpload();
+        if (folder.going) throw new Error('Wait for the folder to finish processing');
+        uploading = true;
+        renderUpload();
+        const before = folder.photos.length;
+        const out = await send(folder, files);
+        const added = out.folder.photos.length - before;
+        const refused = out.refused || [];
+        showToast(`${plural(added, 'photo')} added to ${out.folder.name}`
+                  + (refused.length ? ` · not added: ${refused.map(r => `${r.name} ${r.why}`).join('; ')}` : ''));
+      } catch (e) {
+        showToast(e.message);
+      } finally {
+        uploading = false;
+        load();
+      }
+    }
+
+    photoStrip.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.photo-remove');
+      const folder = activeFolder();
+      if (!btn || !folder) return;
+      try {
+        await api(`folders/${folder.id}/photos/${encodeURIComponent(btn.dataset.file)}`, 'DELETE');
+      } catch (err) {
+        showToast(err.message);
+      }
+      load();
+    });
+
+    runBtn.addEventListener('click', async () => {
+      const folder = activeFolder();
+      if (!folder) return;
+      try {
+        const out = await api(`folders/${folder.id}/process`, 'POST');
+        selected = { run: out.run };
+        showToast(`Processing ${folder.name}: ${plural(folder.photos.length, 'photo')}`);
+      } catch (e) {
+        showToast(e.message);
+      }
+      load();
+    });
+
+    const dropzone = $('dropzone');
+    const photoInput = $('photoInput');
+    photoInput.addEventListener('change', () => {
+      const files = [...photoInput.files];
+      photoInput.value = '';
+      upload(files);
+    });
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      upload([...e.dataTransfer.files]);
+    });
+
+    load();
+  </script>
+</body>
+</html>

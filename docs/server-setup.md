@@ -12,7 +12,8 @@ BEAR runs live on the VM; the Mac is not involved. Takes about 30 minutes.
 7. Is BEAR up? (down/up messages in the error channel)
 8. Update log (#update-log)
 9. Say something from the terminal (`bear-send:`)
-10. Part ID (#part-id, a framework for testing)
+10. Part ID (#part-id)
+11. The BEAR website
 
 ---
 
@@ -298,50 +299,104 @@ the same. A wrong channel name lists the real ones.
 
 ---
 
-## 10. Part ID (#part-id, a framework for testing)
+## 10. Part ID (#part-id)
 
-Post a part-number photo in `#part-id` and the bot replies to it with a card of up to 3 part numbers.
-How they're chosen: **The photo reader** (Gemini) reads the photo for every possible part number and every
-possible reading of it, then **Jev** scores all of them from most to least likely. The card shows Jev's
-top 3, best first, each with Jev's score. The order is always Jev's, never Gemini's. If Jev fails, the
-card says to send the photo again.
+`#part-id` puts parts into BEAR one checked photo at a time. It works in folders, like a car channel,
+but the car is typed in and every part number is checked on a card before pricing. There are five
+#part-id channels, `#part-id-1` to `#part-id-5`, all working the same. Each has its own open folder, so
+five people can each work on a folder at once, and a channel's `/sheet` only ever holds its own parts.
 
-Buttons **1**, **2**, **3**, **✏️ Type your own** and **🚫 No part number**. Until someone picks or
-types, the answer is **1**. A blank ✏️ box also means 1. Answers can be changed; the last one counts and
-the card shows who gave it. One card per photo, as soon as it is read (about 2 s). Text is left alone.
+1. **`/newfolder name car`**, e.g. `/newfolder Q184 HONDA CR-V MK3 2008 2.2 DIESEL`: the folder's name
+   (anything, kept exactly as typed) and the car, make first. Discord hides the **car** field until it is
+   picked from `/newfolder`'s list, so `/newfolder` with no car opens a box asking for both, the name
+   filled in with what was typed. One folder is open at a time: a second
+   `/newfolder` says the first is still open. (In a car channel the car is the channel topic, so typing
+   one there is refused.)
+2. **Post the part photos.** Each photo is one part and gets a card (about 2 s).
+3. **`/sheet`** ends the folder straight away, with no wait for uploads (`/run`'s 30 seconds): BEAR prices
+   it and posts `<folder name>.xlsx` on a run card, as a car channel's `/run` does. `/status` lists it and
+   `/quit` stops it.
 
-**🚫 No part number** is for a part with no number on it. The answer becomes *No part number* and the
-same photo is sent to eBay's search-by-image (car parts, UK sellers, used first). The 3 closest-looking
-listings appear on the card with their price, to check by eye. They are never a BEAR price. If the photo reader
-finds no number at all, the card starts as *No part number* and searches straight away. Clicking 🚫 again goes back
-to option 1; picking 1-3 or typing a number replaces it. The search is free (eBay's API only); if it
-fails, the card says so and `/sheet` tries it again.
+A photo posted with no folder open, or while the folder is being priced, is **deleted**, and a note that
+goes away after 20 seconds says why. Other files and text are left alone.
 
-Under them, four location buttons: **Near side rear**, **Near side front**, **Off side rear**,
-**Off side front**. Nothing picked leaves the location blank; clicking the picked one again clears it.
+**The card.** **The photo reader** (Gemini, given the folder's car) reads the photo for every possible part
+number and every possible reading of it, then **Jev** scores all of them from most to least likely. The
+card shows Jev's top 3, best first, each with Jev's score. The order is always Jev's, never Gemini's. If Jev
+fails, the card says to send the photo again. Buttons **1**, **2**, **3**, **✏️ Type your own** and
+**🚫 No part number**. Until someone picks or types, the answer is **1**. A blank ✏️ box also means 1.
+Answers can be changed; the last one counts and the card shows who gave it.
 
-**/sheet** (in `#part-id`) posts a spreadsheet of every part since the last `/sheet`, the first
-posted at the top: date & time posted, the number, its **ebay ID Category:** (the same column as the
-main sheet: the eBay category most listings with that number are filed under, blank if eBay has none),
-who got it (`jev option 1/2/3`, or `human` if typed
-with ✏️ or marked 🚫; nothing picked = `jev option 1`; `agent 1` if it found no number and nobody changed
-that), the location, and the photo (its name, a link to it in `#part-id`). A part with no number says
-`NO PART NUMBER` and has the eBay look-alikes as shaded rows right under it
-(`↳ POSSIBLE MATCH 1 (check by eye) - title - listed £x`, each with its own eBay category, the listing
-linked in the photo column). Run it once every photo is right: answers
-changed after a `/sheet` don't go in a later one. The first `/sheet` takes every card ever saved.
+**🚫 No part number** is for a part with no number on it. The same photo is sent to eBay's search-by-image
+(car parts, UK sellers, used first) and the 3 closest-looking listings appear on the card with their price,
+to check by eye. If the photo reader finds no number at all, the card starts as *No part number* and
+searches straight away. Clicking 🚫 again goes back to option 1; picking 1-3 or typing a number replaces it.
 
-Nothing here touches `/run`: `partid/read_numbers.py` is its own copy of the photo reader (one head-on read),
-`partid/score_readings.py` the scoring, `partid/find_part_number.py` runs the two, `partid/photo_search.py` is the eBay
-photo search (it uses `run_steps/possible_matches.py`'s eBay call as it is), `partid/ebay_category.py` looks a
-number's category up (with `run_steps/ebay_and_ai.py`'s eBay search, as it is). A number is looked up as soon as it
-becomes the answer, so `/sheet` is quick; any lookup that failed is done again at `/sheet`. Free. The card's look is `card_text()` in
-`partid/partid_channel.py`.
+Under them, four side location buttons (**Near side rear**, **Near side front**, **Off side rear**,
+**Off side front**), and separate **Front** and **Rear** buttons on their own row for parts with no side.
+One location per card: picking Front or Rear clears a side (and vice versa), nothing picked leaves the
+location blank, and clicking the picked button again clears it.
 
-The channel: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env`
-once (it adds `#part-id` under BEAR, open to everyone, and writes `PART_ID_CHANNEL_ID`), then
-`systemctl restart bear-bot`. Or make a text channel called exactly `part-id` by hand.
+**How `/sheet` prices.** It waits for photos still being read, then lays the folder out as a run, exactly as
+a car channel's: `photos/001.jpg ...` in the order they were posted, `photos.tsv`, and `reads.json`, one photo
+read per part whose only number is the answer on its card (option 1 if nobody touched it). The `/run` steps
+take that (`run_steps/run.py --s1 reads.json`) instead of reading the photos again, so nothing is paid for
+twice, and then check, price and name every part as they do for a car channel. A 🚫 part has no number, so it
+is priced as a null part. The location goes at the start of the part's name ("Near Side Front Door Handle",
+from `results/locations.json`). Once the spreadsheet is posted the folder is closed; if the run fails or is
+stopped, the folder stays open and `/sheet` can be typed again. A restart in the middle opens it again too.
 
-Photos are kept in `/var/lib/bear/runs/part-id/`, each card's answer and the whole read (the photo reader's raw answer, Jev's scores) in its
-`cards/` (one file per card), a copy of each `/sheet` in its `sheets/`, spend in its `spend.jsonl`. Test mode
-(`BEAR_SIM`) gives a made-up read and made-up look-alikes, no credit spent.
+The channels: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env`
+once (it adds `#part-id-1` to `#part-id-5` under BEAR, open to everyone, and writes `PART_ID_CHANNEL_ID`,
+the first one's ID), then `systemctl restart bear-bot`. Or make text channels called exactly `part-id-1`
+to `part-id-5` by hand: the bot finds them by name. The old single `#part-id` channel keeps working
+until then; the setup script renames it `#part-id-1`, keeping its messages and any folder open in it. If a
+`#part-id-1` is already there, the script leaves the old channel as it is and keeps `PART_ID_CHANNEL_ID` on
+it, so it still works and a folder open in it can still be priced.
+
+Under `/var/lib/bear/runs/part-id/`: the photos, `cards/<channel id>/` (each channel's own cards: each card's
+answer and the whole read, the photo reader's raw answer and Jev's scores; a card saved straight in `cards/` from
+when there was one channel still counts, and moves into its channel's folder when it changes), `folders/` (each channel's open folder; priced ones in `folders/done/`) and
+`spend.jsonl` (the photo reads' spend). Each `/sheet` run is in `/var/lib/bear/runs/<channel name>-<channel id>/` (e.g. `part-id-2-<channel id>/`),
+like a car channel's runs, so after the old `#part-id` is renamed its earlier runs stay in
+`part-id-<channel id>/` and new ones go in `part-id-1-<channel id>/`. Test mode (`BEAR_SIM`) gives a made-up read, made-up look-alikes and a made-up run,
+no credit spent. The code: `partid/partid_channel.py` (the channel and the card's look, `card_text()`),
+`partid/read_numbers.py` (its own copy of the photo reader), `partid/score_readings.py` (Jev),
+`partid/find_part_number.py` (runs the two), `partid/photo_search.py` (the eBay photo search); `/sheet` itself
+is in `discordbot/bot.py`.
+
+## 11. The BEAR website
+
+The BEAR website is a page for using BEAR from a browser on your own phone or computer, without
+Discord's upload limits. Why it is built this way: [adr/0001](adr/0001-bear-website-on-the-bear-server.md).
+
+- **A folder:** New Folder, type its name (kept exactly as typed; it names the spreadsheet) and the car
+  (make first; cars typed before are offered). Then drop part photos or zips on the upload box, in as many
+  goes as you like: each upload goes on the end, in file-name order, and a zip's photos go where the zip
+  was. HEIC, other files, and photos over 60 MB (zips over 2 GB) are turned away by name. × takes a photo
+  out. The name and car can be changed until it is processing.
+- **Process Folder** runs it like `/run`: it waits for a place if 2 folders (Discord's or the website's)
+  are already running, then the spreadsheet appears in Run History. **Process Again** runs the same
+  folder again, as a new run. A run that fails says its error code.
+- **Run History** lists every run, Discord's too, with its lines, photos and `<folder name>.xlsx`
+  download, and the website folders not run yet. The usage panel shows what BEAR is spending and how
+  the server is.
+- **Photos:** a website folder's photos are the only copy (Discord keeps its own; the website doesn't),
+  so they are kept until `BEAR_KEEP_DAYS` days (4) after the folder last ran or received photos,
+  whichever is later, never before it has run. Existing folders with photos and no recorded upload
+  date get a full retention period starting the first time cleanup checks them after a run.
+  They are in `/var/lib/bear/runs/website/folders/`, its runs in `/var/lib/bear/runs/website/`.
+
+- **Where:** `https://<the server's Tailscale name>/`, e.g. `https://bear-server-hostname.tail7704cc.ts.net/`.
+  Only devices signed in to your Tailscale network can open it (`tailscale serve`, never Funnel), so it
+  has no password. The server must be signed in to Tailscale.
+- **What runs it:** its own service, `bear-web` (`website/serve_website.py`, as the `bear` user, on
+  `127.0.0.1:8090`). It runs apart from the bot: if Discord or the bot is down, the website still works.
+  `setup.sh` installs it, restarts it on every update and points Tailscale at it.
+- **Look after it:** `systemctl status bear-web`, log `journalctl -u bear-web -f`, restart
+  `systemctl restart bear-web`. If the page won't open: `tailscale serve status` should list
+  `http://127.0.0.1:8090`; if not, `tailscale serve --bg --https=443 http://127.0.0.1:8090`.
+- **First time:** an update runs the setup.sh it already had, so the website starts at the update after
+  the one that brings it. Or run `bash /opt/bear/discordbot/deploy/setup.sh` once by hand.
+- It never shows a key: the only settings it reads for the page are the spend cap, the eBay daily
+  limit, test mode and the days photos are kept.

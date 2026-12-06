@@ -53,13 +53,15 @@ explain things in plain English.
   jargon.
 - **The agent skills' own files stay as the skills set them up:** the "Agent skills" part of
   `CLAUDE.md` and everything in `docs/agents/`. Don't edit or rename them.
-- **#part-id stays separate from the `/run` steps.** All its code is in `partid/`, which
-  deliberately has its own copy of the reader prompt. Never change `run_steps/` for #part-id.
+- **#part-id is a way to put parts into the `/run` steps.** Its channel code is in `partid/` (with its
+  own copy of the reader prompt); `/sheet` prices a #part-id folder with the `/run` steps, using the
+  number on each part's card (`run_steps/run.py --s1`). A change made for #part-id must leave `/run` in
+  the car channels working exactly as before.
 - **Some files can never be renamed or moved**: the 8 test files listed in
   `discordbot/deploy/setup.sh`, both `requirements.txt` files, everything in `discordbot/deploy/`,
-  and `discordbot/bot.py`, `autoupdate.py`, `heartbeat.py`. During an update the server keeps running
-  the old `setup.sh`, and its installed services start these by path: renaming one makes every
-  update fail and undo itself. `tests/test_repo_offline.py` has the full list.
+  and `discordbot/bot.py`, `autoupdate.py`, `heartbeat.py`, `website/serve_website.py`. During an update
+  the server keeps running the old `setup.sh`, and its installed services start these by path: renaming
+  one makes every update fail and undo itself. `tests/test_repo_offline.py` has the full list.
 - Every change keeps the offline tests passing and adds a test for what it changes.
 
 ## Map
@@ -68,11 +70,13 @@ explain things in plain English.
 |---|---|---|
 | `run_steps/` | The `/run` steps, in order: `run.py` (runs every step), `read_photos.py`, `check_on_ebay.py`, `retry_hard_reads.py`, `pick_and_price.py`, `price_without_number.py` (on unless `BEAR_NO_NUMBER=off`), `null_part_id.py` (null part ID, behind `BEAR_NULL_PART_ID`: `off`, `test` or `on`), `possible_matches.py` (search by photo for unpriced photos), `build_lines.py` (part names, finished lines), `final_check.py` (checks every line), `write_spreadsheet.py` (`results.xlsx`). Shared: `ebay_and_ai.py` (eBay search, model calls, cost log), `jev_client.py` (Jev), `model_setup.py` (which models) | Live |
 | `run_steps/fake_run.py` | Fake run for test mode (`BEAR_SIM`), no credits | Live (tests) |
+| `run_steps/collect_test_parts.py` | Saves parts whose own number was found (photo + finished line) as the part number test set, up to 120, behind `BEAR_TEST_SET` (off by default); called at the end of every run | Live (testing) |
 | `run_steps/score_null_parts.py` | Scores runs on null parts against the answer key (run by hand on the server, read-only; not a `/run` step) | Live (testing) |
-| `discordbot/` | The bot: `bot.py` (commands, runs), `discord_posts.py` (every post's look and wording), `folders.py` (folders, error codes), `upkeep.py` (usage log, weekly summary, housekeeping, health), `heartbeat.py` (is BEAR up?), `autoupdate.py` (nightly update), `rename_photos.py`, `bear_send.py` (`bear-send`), `setup_discord_server.py` (lays out the Discord server), `preview_posts.py` (draws the posts as a web page) | Live |
+| `discordbot/` | The bot: `bot.py` (commands, runs), `discord_posts.py` (every post's look and wording), `folders.py` (folders, error codes), `start_bear.py` (starts a run; the limit on runs at once, shared with the website), `upkeep.py` (usage log, weekly summary, housekeeping, health), `heartbeat.py` (is BEAR up?), `autoupdate.py` (nightly update), `rename_photos.py`, `bear_send.py` (`bear-send`), `setup_discord_server.py` (lays out the Discord server), `preview_posts.py` (draws the posts as a web page) | Live |
 | `discordbot/shadow.py`, `shadow_report.py` | Location shadow test | Dormant (off) |
 | `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example` = the settings template) | Live, never rename |
-| `partid/` | #part-id: `partid_channel.py` (the channel), `find_part_number.py` (one photo), `read_numbers.py`, `score_readings.py` (Jev), `ebay_category.py`, `photo_search.py`, `partid_sheet.py` (`/sheet`) | Live, separate |
+| `partid/` | #part-id: `partid_channel.py` (the five #part-id channels), `find_part_number.py` (one photo), `read_numbers.py`, `score_readings.py` (Jev), `photo_search.py` (eBay search by photo on a 🚫 card), `part_stickers.py` (draws a printable sticker for each part and a PDF of a folder's stickers; no command uses it yet) | Live |
+| `website/` | The BEAR website, its own service (`bear-web`): `serve_website.py` (the website), `server_state.py` (reads the runs, spend and health off disk), `website_folders.py` (folders made on the website, their photos), `process_folder.py` (runs a website folder), `page.html` (the page). Why it is built this way: `docs/adr/` | Live |
 | `tests/` | Offline tests; `run_all.py` runs them all | Live |
 | `docs/how-bear-works.md` | What BEAR does today, in one page: read this first | Live |
 | `docs/server-setup.md` | Setting up and looking after the server | Live |
@@ -81,12 +85,13 @@ explain things in plain English.
 | `docs/null-part-answer-key.md` | The right answer for each null part test photo, its layout, and how to score a run | Live (testing) |
 | `docs/agents/` | How agent skills use the issue tracker, labels and glossary | Live |
 | `docs/history/` | Earlier plans, research and checks, dated; may be out of date | History |
+| `docs/adr/` | Decisions that are hard to undo, and why they were made | Live |
 | `GLOSSARY.md` | BEAR's words and what they mean | Live |
 
 The old Mac `bear` command and `bear ui` web page (branch `main`) are retired and not coming back:
 don't build on them or copy from them.
 
-**Tests** (free, no network, need `discord.py` and Pillow): `python3 tests/run_all.py` runs every
+**Tests** (free, no network, need `discord.py`, Pillow and segno): `python3 tests/run_all.py` runs every
 `tests/test_*.py` and must end with "passed". GitHub runs it on every pull request. A new test file
 must also be added to the list in `discordbot/deploy/setup.sh` (the server runs that list on every
 update); `tests/test_repo_offline.py` fails until it is.

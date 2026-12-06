@@ -40,8 +40,9 @@ TAG = "\N{LABEL}\N{VARIATION SELECTOR-16}"
 # Discord's limit is 100 characters for each description.
 COMMANDS = {
     "newfolder": {
-        "description": "Start a new folder of parts in this car's channel",
-        "options": {"name": "Folder name, e.g. Q184"},
+        "description": "Start a new folder of parts (in #part-id, type the car too)",
+        "options": {"name": "Folder name, e.g. Q184",
+                    "car": "#part-id only: the car, make first, e.g. HONDA CR-V MK3 2008 2.2 DIESEL"},
     },
     "run": {
         "description": "Finish the folder and price every photo in it",
@@ -60,7 +61,7 @@ COMMANDS = {
         "options": {},
     },
     "sheet": {
-        "description": "#part-id: every part number since the last /sheet, as a spreadsheet",
+        "description": "#part-id: end the folder and get its spreadsheet straight away",
         "options": {},
     },
     "health": {
@@ -178,6 +179,14 @@ def folder_card(name, car, dev=False):
     folder by reading it back (folders.MARKER)."""
     how = ("**1.** Upload the **part-number photos**, any way you like\n"
            "**2.** **/run** when the folder is done")
+    return _post(_embed(BRAND, description=f"**{car}**\n\n{how}", footer=_footer(dev, "Every photo is one part")),
+                 content=f"{FOLDER} Folder **{shown(name)}**")
+
+
+def partid_folder_card(name, car, dev=False):
+    """The /newfolder reply in #part-id: the folder, its car, and what to do next."""
+    how = ("**1.** Post the **part photos**: each gets a card. Check its number and pick where it goes on the car\n"
+           "**2.** **/sheet** when the folder is done: BEAR prices it straight away")
     return _post(_embed(BRAND, description=f"**{car}**\n\n{how}", footer=_footer(dev, "Every photo is one part")),
                  content=f"{FOLDER} Folder **{shown(name)}**")
 
@@ -473,11 +482,24 @@ REPLIES = {
     "not_car_channel": "Use this in a car's channel (the ones under **Cars**).",
     "name_empty": "Type a folder name: anything you like, e.g. `Q184`.",
     "name_too_long": "That folder name is too long for a file name. Make it shorter (up to about 200 letters).",
-    "busy": "Folder **{folder}** here is still {state}. **/run** again once it's done.",
+    "busy": "Folder **{folder}** here is still {state}. **{command}** again once it's done.",
     "no_topic": "Folder **{name}** not started: this channel has no car in its topic yet.",
     "topic_order": "Check this channel's topic: it should start with the make (e.g. `FORD ...`), not "
                    "`{first}`. BEAR uses the first word as the make.",
     "on_it": "On it: the card below shows how it's going.",
+    "car_from_topic": "In a car channel the car is the **channel topic**: leave **car** empty. "
+                      "Typing the car is for the #part-id channels (#part-id-1 to #part-id-5).",
+    "partid_no_car": "Folder **{name}** not started: type the car too, make first "
+                     "(e.g. `HONDA CR-V MK3 2008 2.2 DIESEL`).",
+    "partid_open": "Folder **{folder}** is still open here. **/sheet** ends it and posts its spreadsheet; "
+                   "then start the next one.",
+    "partid_pricing": "Folder **{folder}** is being priced. Start the next one once its spreadsheet is posted.",
+    "car_order": "Check the car: it should start with the make (e.g. `FORD ...`), not `{first}`. "
+                 "BEAR uses the first word as the make.",
+    "sheet_where": "Use **/sheet** in a #part-id channel (#part-id-1 to #part-id-5). In a car channel, **/run** prices the folder.",
+    "sheet_no_folder": "No folder is open here. Start one with **/newfolder** (its name and the car), "
+                       "post the part photos, then **/sheet**.",
+    "sheet_empty": "Folder **{folder}** has no part photos yet. Post them, then **/sheet**.",
     "oops": "Something went wrong on BEAR's side (`BEAR-R01`). The owner can see it in the bot's log.",
     "sku_empty": "Type a SKU: anything you like, e.g. `MYSKU`.",
     "sku_too_long": "That SKU is too long for a file name. Make it shorter (up to about 200 letters).",

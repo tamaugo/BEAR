@@ -4,14 +4,17 @@ it finds what's already there and only adds what's missing, then updates the pin
 
     🐻 BEAR     #how-to-bear (guide, pinned; read-only)   #bear-errors (the error channel; read-only)
                #update-log (what changed in each update; read-only)
-               #part-id (post a part-number photo, pick 1/2/3 or type your own; for testing)
+               #part-id-1 ... #part-id-5 (folders of part photos: check each number on its card, /sheet
+               prices them; five the same, so several people can work at once)
     🚗 Cars     one channel per car, the topic is the car  (photos are priced; text is ignored)
     🗄️ Done     finished cars, dragged here by hand         (read-only, commands refused)
 
 Needs DISCORD_TOKEN and DISCORD_GUILD_ID in .env, and the bot invited with Manage Channels and
 Manage Roles (the setup invite link in docs/server-setup.md). Prints the IDs the bot needs;
 with --write-env it also puts them in .env (ERROR_CHANNEL_ID, CARS_CATEGORY_ID, UPDATE_CHANNEL_ID,
-PART_ID_CHANNEL_ID).
+PART_ID_CHANNEL_ID, which is #part-id-1). The old single #part-id channel is renamed #part-id-1, so its
+messages and any folder open in it carry on; if a #part-id-1 is already there, the old channel is left as it
+is and PART_ID_CHANNEL_ID stays on it, so it keeps working.
 
 usage: .venv/bin/python discordbot/setup_discord_server.py [--write-env]
 """
@@ -21,13 +24,17 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "run_steps"))
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "partid"))
 import jev_client  # noqa: E402
 import discord  # noqa: E402
 import discord_posts  # noqa: E402
+import partid_channel  # noqa: E402
 
 ENV = jev_client.ENV_FILE
 BEAR_CAT, CARS_CAT, DONE_CAT = "🐻 BEAR", "🚗 Cars", "🗄️ Done"
-GUIDE_CH, ERRORS_CH, UPDATES_CH, PART_ID_CH = "how-to-bear", "bear-errors", "update-log", "part-id"
+GUIDE_CH, ERRORS_CH, UPDATES_CH = "how-to-bear", "bear-errors", "update-log"
+PART_ID_TOPIC = ("/newfolder with the folder's name and the car, post the part photos and check each number on its "
+                 "card (nothing picked = 1), then /sheet.")
 GUIDE_TITLE = discord_posts.guide()["embeds"][0]["title"]
 O = discord.PermissionOverwrite
 
@@ -70,6 +77,30 @@ async def text_channel(guild, cat, name, topic, overwrites, wanted_id=None):
     else:
         await ch.edit(topic=topic, overwrites=overwrites)
     return ch
+
+
+async def part_id_channels(guild, cat, overwrites, old_id=None):
+    """(#part-id-1 ... #part-id-5 in order, the PART_ID_CHANNEL_ID to keep). The old single #part-id channel
+    (old_id, or the channel named part-id) becomes #part-id-1 when there is no #part-id-1 yet: a rename keeps
+    its messages, its ID and so any folder open in it (folders are kept by channel ID). If #part-id-1 is
+    already there, the old channel is left as it is and PART_ID_CHANNEL_ID stays on it, so it keeps working
+    and a folder open in it can still be priced."""
+    names = partid_channel.CHANNELS
+    old = guild.get_channel(old_id) if old_id else None
+    old = old or discord.utils.get(guild.text_channels, name=partid_channel.OLD_CHANNEL)
+    if old is not None and old.name in names:
+        old = None   # already one of the five
+    renamed = None
+    if old is not None:
+        if discord.utils.get(guild.text_channels, name=names[0]) is None:
+            print(f"  renaming #{old.name} to #{names[0]}")
+            await old.edit(name=names[0])
+            renamed = old.id   # found by ID below: Discord's channel list may not show the new name yet
+        else:
+            print(f"  #{names[0]} is already there, so #{old.name} is left as it is and still counts as #part-id")
+    out = [await text_channel(guild, cat, name, PART_ID_TOPIC, overwrites, renamed if name == names[0] else None)
+           for name in names]
+    return out, (old.id if old is not None and renamed is None else out[0].id)
 
 
 async def pin_guide(ch, me, errors_id):
@@ -119,15 +150,14 @@ async def lay_out(client, guild_id, write):
                                {everyone: read_only, me: bot_can})
     updates = await text_channel(guild, bear, UPDATES_CH, "What changed each time BEAR is updated. Only the bot posts here.",
                                  {everyone: read_only, me: bot_can}, int(setting("UPDATE_CHANNEL_ID") or 0) or None)
-    part_id = await text_channel(guild, bear, PART_ID_CH, "Post a part-number photo: pick 1, 2 or 3, or type your own "
-                                 "(nothing picked = 1). For testing.", {me: bot_can},
-                                 int(setting("PART_ID_CHANNEL_ID") or 0) or None)
+    _, part_id_setting = await part_id_channels(guild, bear, {me: bot_can},
+                                                int(setting("PART_ID_CHANNEL_ID") or 0) or None)
     cars = await category(guild, CARS_CAT, int(setting("CARS_CATEGORY_ID") or 0) or None, {me: bot_can})
     await category(guild, DONE_CAT, None, {everyone: read_only, me: O(view_channel=True, read_message_history=True)})
     await pin_guide(guide, me, errors.id)
 
     ids = {"DISCORD_GUILD_ID": guild.id, "ERROR_CHANNEL_ID": errors.id, "CARS_CATEGORY_ID": cars.id,
-           "UPDATE_CHANNEL_ID": updates.id, "PART_ID_CHANNEL_ID": find_part_number.id}
+           "UPDATE_CHANNEL_ID": updates.id, "PART_ID_CHANNEL_ID": part_id_setting}
     print("\nThe bot's settings:")
     for k, v in ids.items():
         print(f"  {k}={v}")
