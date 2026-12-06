@@ -17,7 +17,7 @@ CAR_FIELDS = (
     ("fuel", "Fuel"),
     ("engine_code", "Engine Code"),
     ("gearbox", "Gearbox"),
-    ("colour_code", "Colour Code"),
+    ("colour_code", "Color Code"),
 )
 
 # Use the same portable filename look-alikes as the photo downloads.
@@ -94,7 +94,7 @@ def encode_code128(text: str) -> list[bool]:
 
 
 def _load_font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont:
-    size = max(8, int(round(size)))
+    size = max(1, int(round(size)))
     paths = _FONT_BOLD if bold else _FONT_REGULAR
     for path in paths:
         if Path(path).is_file():
@@ -105,44 +105,25 @@ def _load_font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default(size=size)
 
 
-def _text_width(draw: ImageDraw.ImageDraw, text: str, font) -> float:
-    if not text:
-        return 0.0
-    box = draw.textbbox((0, 0), text, font=font)
-    return float(box[2] - box[0])
-
-
-def _wrap_text(draw, text, font, width):
-    """Wrap at spaces where possible, preserving every character."""
-    for line in text.split("\n"):
-        while _text_width(draw, line, font) > width:
-            end = 1
-            while end < len(line) and _text_width(draw, line[:end + 1], font) <= width:
-                end += 1
-            space = line.rfind(" ", 1, end)
-            if space != -1:
-                end = space + 1
-            yield line[:end]
-            line = line[end:]
-        yield line
-
-
-def _draw_text(draw, text, bounds, start_size, *, bold=False):
+def _draw_text(draw, text, bounds, start_size, *, bold=False, prefix=""):
+    """Shrink a line to fit its space without moving it or wrapping it."""
     if not text:
         return
     left, top, right, bottom = bounds
-    for size in range(max(8, start_size), 7, -1):
+    for size in range(max(1, start_size), 0, -1):
         font = _load_font(size, bold=bold)
-        rows = list(_wrap_text(draw, text, font, right - left))
-        step = sum(font.getmetrics())
-        if len(rows) * step > bottom - top:
+        prefix_font = _load_font(size, bold=True) if prefix else font
+        prefix_width = draw.textlength(prefix, font=prefix_font)
+        prefix_box = draw.textbbox((0, 0), prefix, font=prefix_font)
+        text_box = draw.textbbox((prefix_width, 0), text, font=font)
+        offset = min(prefix_box[0], text_box[0])
+        if max(prefix_box[2], text_box[2]) - offset > right - left:
             continue
-        if any(_text_width(draw, row, font) > right - left for row in rows):
+        if max(prefix_box[3], text_box[3]) > bottom - top:
             continue
-        for index, row in enumerate(rows):
-            # Account for overhanging glyphs so neither edge is clipped.
-            offset = font.getbbox(row)[0]
-            draw.text((left - offset, top + index * step), row, fill="black", font=font)
+        if prefix:
+            draw.text((left - offset, top), prefix, fill="black", font=prefix_font)
+        draw.text((left + prefix_width - offset, top), text, fill="black", font=font)
         return
     raise ValueError("The sticker text does not fit. Use a larger label.")
 
@@ -188,7 +169,7 @@ def _draw_code_in_box(image, draw, box, payload, code_type, border):
     if not payload:
         return
 
-    padding = border + 1
+    padding = border
     width, height = right - left - 2 * padding, bottom - top - 2 * padding
     code = _barcode_image(payload, width, height * 4 // 5) if code_type == "barcode" else None
     if code is None:
@@ -242,31 +223,41 @@ def render_sticker(
     part_number = " ".join(str(part.get("part_number") or "").split())
     part_name = " ".join(str(part.get("part_name") or "").split())
 
-    left = round(width * 0.04)
-    left_edge = round(width * 0.43)
-    right = round(width * 0.46)
-    right_edge = width - left
+    margin = round(width * 0.04)
     top = round(height * 0.07)
+    code_bottom = round(height * 0.48)
     border = max(1, round(min(width, height) * 0.008))
-    _draw_code_in_box(image, draw, (left, top, round(width * 0.41), round(height * 0.48)),
+    _draw_code_in_box(image, draw, (margin, top, round(width * 0.41), code_bottom),
                       sku, code_type, border)
 
+    right = round(width * 0.46)
+    right_edge = width - margin
+    car_top = top + round(height * 0.01)
+    car_step = max(1, round(height * 0.074))
     car_rows, car_line = _normalize_car(part.get("car"))
-    if car_rows:
-        for index, (label, value) in enumerate(car_rows):
-            row_top = top + round(height * 0.12 * index)
-            row_bottom = top + round(height * 0.12 * (index + 1))
-            _draw_text(draw, f"{label}: {value}", (right, row_top, right_edge, row_bottom),
-                       round(height * 0.056))
-    elif car_line:
-        _draw_text(draw, car_line, (right, top, right_edge, round(height * 0.93)),
+    for index, (label, value) in enumerate(car_rows):
+        row_top = car_top + car_step * index
+        _draw_text(draw, value, (right, row_top, right_edge, row_top + car_step),
+                   round(height * 0.056), prefix=f"{label}: ")
+    if car_line:
+        _draw_text(draw, car_line, (right, car_top, right_edge, car_top + car_step),
                    round(height * 0.068), bold=True)
+    car_bottom = car_top + car_step * (len(car_rows) or bool(car_line))
 
-    sku_top, number_top, name_top, bottom = (round(height * share) for share in (0.51, 0.72, 0.82, 0.96))
-    _draw_text(draw, f"SKU: {sku}" if sku else "SKU:", (left, sku_top, left_edge, number_top),
-               round(height * 0.070), bold=True)
-    _draw_text(draw, part_number, (left, number_top, left_edge, name_top), round(height * 0.066))
-    _draw_text(draw, part_name, (left, name_top, left_edge, bottom), round(height * 0.064), bold=True)
+    left = margin + round(width * 0.01)
+    left_edge = right - round(width * 0.02)
+    sku_top = code_bottom + round(height * 0.07)
+    part_step = round(height * 0.115)
+    # After the car details end, the part lines can use the full label width.
+    for index, (text, size, bold) in enumerate((
+        (f"SKU: {sku}" if sku else "SKU:", 0.070, True),
+        (part_number, 0.066, False),
+        (part_name, 0.064, True),
+    )):
+        row_top = sku_top + index * part_step
+        row_edge = left_edge if row_top < car_bottom else right_edge
+        _draw_text(draw, text.replace("\n", "␊").replace("\r", "␍"),
+                   (left, row_top, row_edge, row_top + part_step), round(height * size), bold=bold)
     return image
 
 

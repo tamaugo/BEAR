@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "partid"))
@@ -56,15 +56,18 @@ def main():
         ps.render_sticker({"sku": sku})
         qr.assert_called_once_with(sku)
 
-    # Long printed text wraps within its column without losing any characters.
-    draw = ImageDraw.Draw(sticker)
-    font = ps._load_font(40)
-    sku_text = "SKU: " + "W" * 35 + "  "
-    lines = list(ps._wrap_text(draw, sku_text, font, 460))
-    assert len(lines) > 1
-    assert "".join(lines) == sku_text
-    assert all(ps._text_width(draw, line, font) <= 460 for line in lines)
-    ps.render_sticker(dict(part, sku=sku_text))
+    # The reference layout keeps each field on its original line. Long text
+    # shrinks within that line and the other fields stay in the same place.
+    sku_bounds = (59, 325, 520, 393)
+    name_bounds = (59, 461, 1134, 529)
+    assert sticker.crop((520, 461, 620, 510)).convert("L").getextrema() == (0, 255)
+    assert sticker.crop((545, 345, 1100, 460)).convert("L").getextrema() == (255, 255)
+    long_sku = ps.render_sticker(dict(part, sku="W" * 70))
+    long_name = ps.render_sticker(dict(part, part_name=part["part_name"] * 4))
+    assert long_sku.crop(sku_bounds).convert("L").getextrema()[0] < 128
+    assert long_name.crop(name_bounds).convert("L").getextrema()[0] < 128
+    assert long_sku.crop((0, 393, 1181, 591)).tobytes() == sticker.crop((0, 393, 1181, 591)).tobytes()
+    assert long_name.crop((0, 0, 1181, 461)).tobytes() == sticker.crop((0, 0, 1181, 461)).tobytes()
 
     null_part = {"sku": "EXPSKU-2", "car": "HONDA CR-V MK3 2008 2.2 DIESEL"}
     assert ps.render_sticker(null_part).size == sticker.size
