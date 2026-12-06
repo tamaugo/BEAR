@@ -12,6 +12,7 @@ usage: python3 tests/test_website_offline.py
 """
 import asyncio, io, json, os, subprocess, sys, tempfile, time, zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "website"))
@@ -248,7 +249,8 @@ def restart_and_housekeeping_checks(storage):
     now = time.time()
     old, fresh, never, busy = (wf.create(storage, n, "FORD") for n in ("old", "fresh", "never", "busy"))
     for folder, last_run in ((old, now - 5 * 86400), (fresh, now - 86400), (never, None), (busy, now - 5 * 86400)):
-        wf.add_photos(storage, folder["id"], [("a.jpg", _saved(storage))])
+        with patch.object(wf.time, "time", return_value=now - 6 * 86400):
+            wf.add_photos(storage, folder["id"], [("a.jpg", _saved(storage))])
         if last_run:
             wf.ran(storage, folder["id"], "website/x", now=last_run)
     check("housekeeping: only folders that ran long enough ago", wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now), 1)
@@ -256,6 +258,48 @@ def restart_and_housekeeping_checks(storage):
                                                         for x in (old, fresh, never, busy)],
           [(0, True), (1, False), (1, False), (1, False)])
     check("housekeeping: 0 keeps them for good", wf.clear_old_photos(storage, 0, now=now + 999 * 86400), 0)
+
+    # A cleared folder can receive new photos long after its previous run.
+    with patch.object(wf.time, "time", return_value=now):
+        folder, _ = wf.add_photos(storage, old["id"], [("fresh.jpg", _saved(storage))])
+    photo = wf.photo_path(storage, old["id"], folder["photos"][0]["file"])
+    wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now)
+    check("housekeeping: a new upload to an old folder survives", (photo.exists(),
+          len(wf.load(storage, old["id"])["photos"])), (True, 1))
+    wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now + 4 * 86400)
+    check("housekeeping: upload kept for the full retention period", photo.exists(), True)
+    wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now + 4 * 86400 + 1)
+    check("housekeeping: new upload eventually expires", photo.exists(), False)
+
+    # The folder list can become stale while cleanup waits for an upload's lock.
+    with patch.object(wf.time, "time", return_value=now):
+        wf.add_photos(storage, old["id"], [("older.jpg", _saved(storage))])
+    snapshot = wf.all_folders(storage)
+    with patch.object(wf.time, "time", return_value=now + 5 * 86400):
+        folder, _ = wf.add_photos(storage, old["id"], [("newer.jpg", _saved(storage))])
+    photo = wf.photo_path(storage, old["id"], folder["photos"][0]["file"])
+    with patch.object(wf, "all_folders", return_value=snapshot):
+        wf.clear_old_photos(storage, 4, now=now + 5 * 86400)
+    check("housekeeping: rechecks uploads after listing folders", photo.exists(), True)
+
+    with patch.object(wf.time, "time", return_value=now + 20 * 86400):
+        wf.add_photos(storage, old["id"], [("notes.txt", _saved(storage))])
+    check("housekeeping: a refused upload does not extend retention",
+          wf.load(storage, old["id"])["photo_retention_start"], now + 5 * 86400)
+
+    legacy = wf.create(storage, "legacy", "FORD")
+    wf.add_photos(storage, legacy["id"], [("a.jpg", _saved(storage))])
+    legacy = wf.load(storage, legacy["id"])
+    legacy.pop("photo_retention_start")
+    wf.save(storage, legacy)
+    wf.ran(storage, legacy["id"], "website/legacy", now=now - 5 * 86400)
+    photo = wf.photo_path(storage, legacy["id"], legacy["photos"][0]["file"])
+    wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now)
+    check("housekeeping: a pre-update upload survives the first cleanup", photo.exists(), True)
+    wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now + 4 * 86400)
+    check("housekeeping: a pre-update upload gets the full retention period", photo.exists(), True)
+    wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now + 4 * 86400 + 1)
+    check("housekeeping: a pre-update upload eventually expires", photo.exists(), False)
 
 
 def _saved(storage):
