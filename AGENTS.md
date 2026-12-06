@@ -75,7 +75,7 @@ explain things in plain English.
 | `discordbot/` | The bot: `bot.py` (commands, runs), `discord_posts.py` (every post's look and wording), `folders.py` (folders, error codes), `start_bear.py` (starts a run; the limit on runs at once, shared with the website), `upkeep.py` (usage log, weekly summary, housekeeping, health), `heartbeat.py` (is BEAR up?), `autoupdate.py` (nightly update), `rename_photos.py`, `bear_send.py` (`bear-send`), `setup_discord_server.py` (lays out the Discord server), `preview_posts.py` (draws the posts as a web page) | Live |
 | `discordbot/shadow.py`, `shadow_report.py` | Location shadow test | Dormant (off) |
 | `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example` = the settings template) | Live, never rename |
-| `partid/` | #part-id: `partid_channel.py` (the five #part-id channels), `find_part_number.py` (one photo), `read_numbers.py`, `score_readings.py` (Jev), `photo_search.py` (eBay search by photo on a 🚫 card), `part_stickers.py` (printable part stickers and batch PDF) | Live |
+| `partid/` | #part-id: `partid_channel.py` (the five #part-id channels), `find_part_number.py` (one photo), `read_numbers.py`, `score_readings.py` (Jev), `photo_search.py` (eBay search by photo on a 🚫 card), `part_stickers.py` (draws a printable sticker for each part and a PDF of a folder's stickers; no command uses it yet) | Live |
 | `website/` | The BEAR website, its own service (`bear-web`): `serve_website.py` (the website), `server_state.py` (reads the runs, spend and health off disk), `website_folders.py` (folders made on the website, their photos), `process_folder.py` (runs a website folder), `page.html` (the page). Why it is built this way: `docs/adr/` | Live |
 | `tests/` | Offline tests; `run_all.py` runs them all | Live |
 | `docs/how-bear-works.md` | What BEAR does today, in one page: read this first | Live |
@@ -91,7 +91,7 @@ explain things in plain English.
 The old Mac `bear` command and `bear ui` web page (branch `main`) are retired and not coming back:
 don't build on them or copy from them.
 
-**Tests** (free, no network, need `discord.py` and Pillow): `python3 tests/run_all.py` runs every
+**Tests** (free, no network, need `discord.py`, Pillow and segno): `python3 tests/run_all.py` runs every
 `tests/test_*.py` and must end with "passed". GitHub runs it on every pull request. A new test file
 must also be added to the list in `discordbot/deploy/setup.sh` (the server runs that list on every
 update); `tests/test_repo_offline.py` fails until it is.

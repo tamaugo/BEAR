@@ -1,10 +1,14 @@
 """Draw a printable sticker for each part and write one PDF for a folder."""
 
+import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from PIL import Image, ImageDraw, ImageFont, features
 import segno
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "discordbot"))
+from rename_photos import file_name  # noqa: E402
 
 DEFAULT_WIDTH_MM = 100.0
 DEFAULT_HEIGHT_MM = 50.0
@@ -19,12 +23,6 @@ CAR_FIELDS = (
     ("gearbox", "Gearbox"),
     ("colour_code", "Color Code"),
 )
-
-# Use the same portable filename look-alikes as the photo downloads.
-_LOOK_ALIKE = str.maketrans({
-    "\0": "\u2400", "/": "\uff0f", "\\": "\uff3c", ":": "\uff1a", "*": "\uff0a", "?": "\uff1f",
-    '"': "\uff02", "<": "\uff1c", ">": "\uff1e", "|": "\uff5c",
-})
 
 _FONT_REGULAR = (
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -41,9 +39,9 @@ _FONT_BOLD = (
 
 
 def stickers_pdf_name(folder_name: str) -> str:
-    """The folder's sticker PDF filename: <folder name>-stickers.pdf, keeping the folder name as typed."""
-    safe = folder_name.translate(_LOOK_ALIKE)
-    return f"{safe}-stickers.pdf"
+    """The folder's sticker PDF filename: <folder name>-stickers.pdf, with the folder name written
+    exactly as in the spreadsheet's name (<folder name>.xlsx)."""
+    return f"{file_name(folder_name)}-stickers.pdf"
 
 
 def encode_qr(text: str) -> list[list[bool]]:

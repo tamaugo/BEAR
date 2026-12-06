@@ -11,7 +11,55 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "partid"))
+sys.path.insert(0, str(ROOT / "discordbot"))
+import folders as fo  # noqa: E402
 import part_stickers as ps  # noqa: E402
+
+
+def read_code128(row):
+    """The text held by a Code 128B barcode, read back from one row of pixels across it."""
+    widths, dark, run = [], row[0] < 128, 0
+    for pixel in row:
+        if (pixel < 128) == dark:
+            run += 1
+        else:
+            widths.append((dark, run))
+            dark, run = not dark, 1
+    widths.append((dark, run))
+    bars = [run for _, run in widths[1:-1]]  # drop the white quiet zones at both ends
+    assert widths[0][0] is False and widths[-1][0] is False and widths[1][0] is True
+    module = min(bars)
+    assert all(run % module == 0 for run in bars), "bars are not whole modules"
+    digits = "".join(str(run // module) for run in bars)
+    symbols, i = [], 0
+    while i < len(digits):
+        if digits[i:] == ps._CODE128_PATTERNS[ps._CODE128_STOP]:
+            symbols.append(ps._CODE128_STOP)
+            break
+        symbols.append(ps._CODE128_PATTERNS.index(digits[i:i + 6]))
+        i += 6
+    start, *data, check, stop = symbols
+    assert start == ps._CODE128_START_B and stop == ps._CODE128_STOP
+    assert (start + sum(k * v for k, v in enumerate(data, start=1))) % 103 == check
+    return "".join(chr(v + 32) for v in data)
+
+
+def read_qr(image, box):
+    """The QR code's modules, read back from the middle of each module drawn inside box."""
+    gray = image.convert("L").crop(box)
+    width, height = gray.size
+    dark = [(x, y) for y in range(height) for x in range(width) if gray.getpixel((x, y)) < 128]
+    left, top = min(x for x, _ in dark), min(y for _, y in dark)
+    right, bottom = max(x for x, _ in dark) + 1, max(y for _, y in dark) + 1
+    count = None
+    for size in range(21, 178, 4):
+        if (right - left) % size == 0 and (bottom - top) % size == 0:
+            count = size
+            break
+    assert count, "the QR code is not drawn on a whole-module grid"
+    scale = (right - left) // count
+    return [[gray.getpixel((left + c * scale + scale // 2, top + r * scale + scale // 2)) < 128
+             for c in range(count)] for r in range(count)]
 
 
 def main():
@@ -34,6 +82,15 @@ def main():
     assert sticker.mode == "RGB"
     assert sticker.crop((65, 60, 460, 270)).convert("L").getextrema() == (0, 255)
     assert sticker.crop((540, 44, 1100, 540)).convert("L").getextrema() == (0, 255)
+
+    # The codes scan back to the SKU exactly, spaces and symbols included.
+    for sku in ("CRV-0042", "  Q184  /  A*B  ", "SKU-£5 / 日本語"):
+        qr_sticker = ps.render_sticker(dict(part, sku=sku))
+        assert read_qr(qr_sticker, (70, 50, 470, 275)) == ps.encode_qr(sku)
+    for sku in ("CRV-0042", " a b~c{}| "):
+        bar_sticker = ps.render_sticker(dict(part, sku=sku), code_type="barcode")
+        row = [bar_sticker.getpixel((x, 160))[0] for x in range(60, 480)]
+        assert read_code128(row) == sku
 
     width, height = 62, 40
     dpi = 203
@@ -76,7 +133,10 @@ def main():
         assert ps.render_sticker(null_part).size == sticker.size
 
     assert ps.stickers_pdf_name("Q1/2") == "Q1／2-stickers.pdf"
-    assert ps.stickers_pdf_name(" A\u00a0B\u200d ") == " A\u00a0B\u200d -stickers.pdf"
+    assert ps.stickers_pdf_name(" Q 184 ") == " Q 184 -stickers.pdf"
+    # The sticker PDF carries the folder name exactly as the spreadsheet's name does.
+    for name in ("Q184", "Q1/2", " A\u00a0B\u200d ", "a:b*c?\"<>|\\", "SKU-£5 日本語", "x\ny"):
+        assert ps.stickers_pdf_name(name) == fo.xlsx_name(name)[:-len(".xlsx")] + "-stickers.pdf"
 
     with tempfile.TemporaryDirectory(prefix="bear-stickers-test-") as folder:
         pdf_path = Path(folder) / ps.stickers_pdf_name("Q184")
