@@ -4,7 +4,8 @@
   photos/       the part photos as uploaded. This is the only copy: a Discord folder's photos stay in
                 Discord, a website folder's don't. They are deleted BEAR_KEEP_DAYS days after the
                 folder last ran or received photos, whichever is later (clear_old_photos), never
-                before it has run.
+                before it has run. When no upload date was recorded, the first eligible cleanup
+                starts the retention period.
 
 The photos are in upload order, each upload in file-name order (phones name photos in the order they
 were taken), and a zip stands for the photos in it, at its own place in the upload. Kept free of
@@ -195,7 +196,7 @@ def add_photos(storage, fid, uploads):
                 folder["photos"].append({"file": file, "from": name})
                 added = True
             if added:
-                folder["last_upload"] = time.time()
+                folder["photo_retention_start"] = time.time()
             folder["photos_cleared"] = None if folder["photos"] else folder["photos_cleared"]
             save(storage, folder)
     finally:
@@ -235,21 +236,28 @@ def ran(storage, fid, run_id, now=None):
 
 def clear_old_photos(storage, keep_days, busy=(), now=None):
     """Delete photos keep_days after the latest run or upload (0 or less: never). A folder that hasn't
-    run yet, or is running (busy: folder ids), is left alone. Returns how many folders were cleared."""
+    run yet, or is running (busy: folder ids), is left alone. If there is no upload date, start the
+    retention period on the first eligible cleanup. Returns how many folders were cleared."""
     if keep_days <= 0:
         return 0
-    cutoff, cleared = (now or time.time()) - keep_days * 86400, 0
+    now = time.time() if now is None else now
+    cutoff, cleared = now - keep_days * 86400, 0
     for f in all_folders(storage):
         if f["id"] in busy:
             continue
         with LOCK:
             folder = load(storage, f["id"])
-            if (not folder["photos"] or not folder["last_run"]
-                    or max(folder["last_run"], folder.get("last_upload", 0)) >= cutoff):
+            if not folder["photos"] or not folder["last_run"]:
+                continue
+            if "photo_retention_start" not in folder:
+                folder["photo_retention_start"] = now
+                save(storage, folder)
+                continue
+            if max(folder["last_run"], folder["photo_retention_start"]) >= cutoff:
                 continue
             shutil.rmtree(root(storage) / f["id"] / "photos", ignore_errors=True)
             (root(storage) / f["id"] / "photos").mkdir()
-            folder.update(photos=[], photos_cleared=now or time.time())
+            folder.update(photos=[], photos_cleared=now)
             save(storage, folder)
         cleared += 1
     return cleared

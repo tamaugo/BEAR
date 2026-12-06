@@ -383,7 +383,8 @@ Discord's upload limits. Why it is built this way: [adr/0001](adr/0001-bear-webs
   the server is.
 - **Photos:** a website folder's photos are the only copy (Discord keeps its own; the website doesn't),
   so they are kept until `BEAR_KEEP_DAYS` days (4) after the folder last ran or received photos,
-  whichever is later, never before it has run.
+  whichever is later, never before it has run. Existing folders with photos and no recorded upload
+  date get a full retention period starting the first time cleanup checks them after a run.
   They are in `/var/lib/bear/runs/website/folders/`, its runs in `/var/lib/bear/runs/website/`.
 
 - **Where:** `https://<the server's Tailscale name>/`, e.g. `https://bear-server-hostname.tail7704cc.ts.net/`.

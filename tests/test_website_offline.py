@@ -285,16 +285,21 @@ def restart_and_housekeeping_checks(storage):
     with patch.object(wf.time, "time", return_value=now + 20 * 86400):
         wf.add_photos(storage, old["id"], [("notes.txt", _saved(storage))])
     check("housekeeping: a refused upload does not extend retention",
-          wf.load(storage, old["id"])["last_upload"], now + 5 * 86400)
+          wf.load(storage, old["id"])["photo_retention_start"], now + 5 * 86400)
 
     legacy = wf.create(storage, "legacy", "FORD")
     wf.add_photos(storage, legacy["id"], [("a.jpg", _saved(storage))])
     legacy = wf.load(storage, legacy["id"])
-    legacy.pop("last_upload", None)
+    legacy.pop("photo_retention_start")
     wf.save(storage, legacy)
     wf.ran(storage, legacy["id"], "website/legacy", now=now - 5 * 86400)
-    check("housekeeping: older folders without an upload date still expire",
-          wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now), 1)
+    photo = wf.photo_path(storage, legacy["id"], legacy["photos"][0]["file"])
+    wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now)
+    check("housekeeping: a pre-update upload survives the first cleanup", photo.exists(), True)
+    wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now + 4 * 86400)
+    check("housekeeping: a pre-update upload gets the full retention period", photo.exists(), True)
+    wf.clear_old_photos(storage, 4, busy={busy["id"]}, now=now + 4 * 86400 + 1)
+    check("housekeeping: a pre-update upload eventually expires", photo.exists(), False)
 
 
 def _saved(storage):
