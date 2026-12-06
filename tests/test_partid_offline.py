@@ -211,6 +211,9 @@ async def main():
     i = Command(car)
     await B.newfolder.callback(i, "Q3", CAR)
     check("car typed in a car channel", i.said[0][0], B.discord_posts.reply("car_from_topic"))
+    check("replies that send people to #part-id name the five channels",
+          [all(f"#{n}" in B.discord_posts.reply(k) for n in (P.CHANNELS[0], P.CHANNELS[-1]))
+           for k in ("car_from_topic", "sheet_where")], [True, True])
     i = Command(Channel(8))
     await B.newfolder.callback(i, "Q9", "2008 HONDA")
     check("car not starting with the make", i.said[-1][0], B.discord_posts.reply("car_order", first="2008"))

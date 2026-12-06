@@ -488,7 +488,7 @@ REPLIES = {
                    "`{first}`. BEAR uses the first word as the make.",
     "on_it": "On it: the card below shows how it's going.",
     "car_from_topic": "In a car channel the car is the **channel topic**: leave **car** empty. "
-                      "Typing the car is for #part-id.",
+                      "Typing the car is for the #part-id channels (#part-id-1 to #part-id-5).",
     "partid_no_car": "Folder **{name}** not started: type the car too, make first "
                      "(e.g. `HONDA CR-V MK3 2008 2.2 DIESEL`).",
     "partid_open": "Folder **{folder}** is still open here. **/sheet** ends it and posts its spreadsheet; "
@@ -496,7 +496,7 @@ REPLIES = {
     "partid_pricing": "Folder **{folder}** is being priced. Start the next one once its spreadsheet is posted.",
     "car_order": "Check the car: it should start with the make (e.g. `FORD ...`), not `{first}`. "
                  "BEAR uses the first word as the make.",
-    "sheet_where": "Use **/sheet** in #part-id. In a car channel, **/run** prices the folder.",
+    "sheet_where": "Use **/sheet** in a #part-id channel (#part-id-1 to #part-id-5). In a car channel, **/run** prices the folder.",
     "sheet_no_folder": "No folder is open here. Start one with **/newfolder** (its name and the car), "
                        "post the part photos, then **/sheet**.",
     "sheet_empty": "Folder **{folder}** has no part photos yet. Post them, then **/sheet**.",
