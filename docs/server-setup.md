@@ -12,7 +12,7 @@ BEAR runs live on the VM; the Mac is not involved. Takes about 30 minutes.
 7. Is BEAR up? (down/up messages in the error channel)
 8. Update log (#update-log)
 9. Say something from the terminal (`bear-send:`)
-10. Part ID (#part-id, a framework for testing)
+10. Part ID (#part-id)
 11. The BEAR website
 
 ---
@@ -299,53 +299,59 @@ the same. A wrong channel name lists the real ones.
 
 ---
 
-## 10. Part ID (#part-id, a framework for testing)
+## 10. Part ID (#part-id)
 
-Post a part-number photo in `#part-id` and the bot replies to it with a card of up to 3 part numbers.
-How they're chosen: **The photo reader** (Gemini) reads the photo for every possible part number and every
-possible reading of it, then **Jev** scores all of them from most to least likely. The card shows Jev's
-top 3, best first, each with Jev's score. The order is always Jev's, never Gemini's. If Jev fails, the
-card says to send the photo again.
+`#part-id` puts parts into BEAR one checked photo at a time. It works in folders, like a car channel,
+but the car is typed in and every part number is checked on a card before pricing.
 
-Buttons **1**, **2**, **3**, **✏️ Type your own** and **🚫 No part number**. Until someone picks or
-types, the answer is **1**. A blank ✏️ box also means 1. Answers can be changed; the last one counts and
-the card shows who gave it. One card per photo, as soon as it is read (about 2 s). Text is left alone.
+1. **`/newfolder name car`**, e.g. `/newfolder Q184 HONDA CR-V MK3 2008 2.2 DIESEL`: the folder's name
+   (anything, kept exactly as typed) and the car, make first. One folder is open at a time: a second
+   `/newfolder` says the first is still open. (In a car channel the car is the channel topic, so typing
+   one there is refused.)
+2. **Post the part photos.** Each photo is one part and gets a card (about 2 s).
+3. **`/sheet`** ends the folder straight away, with no wait for uploads (`/run`'s 30 seconds): BEAR prices
+   it and posts `<folder name>.xlsx` on a run card, as a car channel's `/run` does. `/status` lists it and
+   `/quit` stops it.
 
-**🚫 No part number** is for a part with no number on it. The answer becomes *No part number* and the
-same photo is sent to eBay's search-by-image (car parts, UK sellers, used first). The 3 closest-looking
-listings appear on the card with their price, to check by eye. They are never a BEAR price. If the photo reader
-finds no number at all, the card starts as *No part number* and searches straight away. Clicking 🚫 again goes back
-to option 1; picking 1-3 or typing a number replaces it. The search is free (eBay's API only); if it
-fails, the card says so and `/sheet` tries it again.
+A photo posted with no folder open, or while the folder is being priced, is **deleted**, and a note that
+goes away after 20 seconds says why. Other files and text are left alone.
+
+**The card.** **The photo reader** (Gemini, given the folder's car) reads the photo for every possible part
+number and every possible reading of it, then **Jev** scores all of them from most to least likely. The
+card shows Jev's top 3, best first, each with Jev's score. The order is always Jev's, never Gemini's. If Jev
+fails, the card says to send the photo again. Buttons **1**, **2**, **3**, **✏️ Type your own** and
+**🚫 No part number**. Until someone picks or types, the answer is **1**. A blank ✏️ box also means 1.
+Answers can be changed; the last one counts and the card shows who gave it.
+
+**🚫 No part number** is for a part with no number on it. The same photo is sent to eBay's search-by-image
+(car parts, UK sellers, used first) and the 3 closest-looking listings appear on the card with their price,
+to check by eye. If the photo reader finds no number at all, the card starts as *No part number* and
+searches straight away. Clicking 🚫 again goes back to option 1; picking 1-3 or typing a number replaces it.
 
 Under them, four location buttons: **Near side rear**, **Near side front**, **Off side rear**,
 **Off side front**. Nothing picked leaves the location blank; clicking the picked one again clears it.
 
-**/sheet** (in `#part-id`) posts a spreadsheet of every part since the last `/sheet`, the first
-posted at the top: date & time posted, the number, its **ebay ID Category:** (the same column as the
-main sheet: the eBay category most listings with that number are filed under, blank if eBay has none),
-who got it (`jev option 1/2/3`, or `human` if typed
-with ✏️ or marked 🚫; nothing picked = `jev option 1`; `agent 1` if it found no number and nobody changed
-that), the location, and the photo (its name, a link to it in `#part-id`). A part with no number says
-`NO PART NUMBER` and has the eBay look-alikes as shaded rows right under it
-(`↳ POSSIBLE MATCH 1 (check by eye) - title - listed £x`, each with its own eBay category, the listing
-linked in the photo column). Run it once every photo is right: answers
-changed after a `/sheet` don't go in a later one. The first `/sheet` takes every card ever saved.
-
-Nothing here touches `/run`: `partid/read_numbers.py` is its own copy of the photo reader (one head-on read),
-`partid/score_readings.py` the scoring, `partid/find_part_number.py` runs the two, `partid/photo_search.py` is the eBay
-photo search (it uses `run_steps/possible_matches.py`'s eBay call as it is), `partid/ebay_category.py` looks a
-number's category up (with `run_steps/ebay_and_ai.py`'s eBay search, as it is). A number is looked up as soon as it
-becomes the answer, so `/sheet` is quick; any lookup that failed is done again at `/sheet`. Free. The card's look is `card_text()` in
-`partid/partid_channel.py`.
+**How `/sheet` prices.** It waits for photos still being read, then lays the folder out as a run, exactly as
+a car channel's: `photos/001.jpg ...` in the order they were posted, `photos.tsv`, and `reads.json`, one photo
+read per part whose only number is the answer on its card (option 1 if nobody touched it). The `/run` steps
+take that (`run_steps/run.py --s1 reads.json`) instead of reading the photos again, so nothing is paid for
+twice, and then check, price and name every part as they do for a car channel. A 🚫 part has no number, so it
+is priced as a null part. The location goes at the start of the part's name ("Near Side Front Door Handle",
+from `results/locations.json`). Once the spreadsheet is posted the folder is closed; if the run fails or is
+stopped, the folder stays open and `/sheet` can be typed again. A restart in the middle opens it again too.
 
 The channel: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env`
 once (it adds `#part-id` under BEAR, open to everyone, and writes `PART_ID_CHANNEL_ID`), then
 `systemctl restart bear-bot`. Or make a text channel called exactly `part-id` by hand.
 
-Photos are kept in `/var/lib/bear/runs/part-id/`, each card's answer and the whole read (the photo reader's raw answer, Jev's scores) in its
-`cards/` (one file per card), a copy of each `/sheet` in its `sheets/`, spend in its `spend.jsonl`. Test mode
-(`BEAR_SIM`) gives a made-up read and made-up look-alikes, no credit spent.
+Under `/var/lib/bear/runs/part-id/`: the photos, `cards/` (each card's answer and the whole read: the photo
+reader's raw answer, Jev's scores), `folders/` (each channel's open folder; priced ones in `folders/done/`) and
+`spend.jsonl` (the photo reads' spend). Each `/sheet` run is in `/var/lib/bear/runs/part-id-<channel id>/`,
+like a car channel's runs. Test mode (`BEAR_SIM`) gives a made-up read, made-up look-alikes and a made-up run,
+no credit spent. The code: `partid/partid_channel.py` (the channel and the card's look, `card_text()`),
+`partid/read_numbers.py` (its own copy of the photo reader), `partid/score_readings.py` (Jev),
+`partid/find_part_number.py` (runs the two), `partid/photo_search.py` (the eBay photo search); `/sheet` itself
+is in `discordbot/bot.py`.
 
 ## 11. The BEAR website
 

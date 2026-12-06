@@ -63,8 +63,13 @@ all 120 are different parts. Each is saved in `<storage>/test-set/` on the serve
 `photos/001.jpg ...` and `parts.jsonl` (its number, finished line, price, listing, the photo read and the run
 notes). It costs nothing. `python3 run_steps/collect_test_parts.py` says how many are saved.
 
-`#part-id` is separate: a photo posted there gets Jev's top 3 part numbers to pick from (`partid/`). A part
-with no number is marked 🚫 and looked up on eBay by its photo; `/sheet` lists the look-alikes under it.
+`#part-id` is a second way in, one checked photo at a time (`partid/`). `/newfolder` there takes the folder's
+name and the car. Each part photo gets a card with Jev's top 3 part numbers (read with the car given) to pick
+from, ✏️ to type the right one, 🚫 for a part with no number (its eBay look-alikes are shown on the card), and
+where the part goes on the car. `/sheet` ends the folder straight away, with no wait for uploads: the `/run`
+steps above price each part with the number on its card (nothing is read twice), a 🚫 part as a null part,
+and the picked place goes at the start of the part's name ("Near Side Front Door Handle"). It posts
+`<folder name>.xlsx`, the same spreadsheet a car channel gets. A photo posted with no folder open is deleted.
 
 **Cost**, per part: about **0.5p** for a part with a number (the photo check on each number is most of it)
 and about **0.15p** for a null part (no number), with null part ID adding about 0.02p of that. The search by

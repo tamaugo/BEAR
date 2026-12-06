@@ -53,8 +53,10 @@ explain things in plain English.
   jargon.
 - **The agent skills' own files stay as the skills set them up:** the "Agent skills" part of
   `CLAUDE.md` and everything in `docs/agents/`. Don't edit or rename them.
-- **#part-id stays separate from the `/run` steps.** All its code is in `partid/`, which
-  deliberately has its own copy of the reader prompt. Never change `run_steps/` for #part-id.
+- **#part-id is a way to put parts into the `/run` steps.** Its channel code is in `partid/` (with its
+  own copy of the reader prompt); `/sheet` prices a #part-id folder with the `/run` steps, using the
+  number on each part's card (`run_steps/run.py --s1`). A change made for #part-id must leave `/run` in
+  the car channels working exactly as before.
 - **Some files can never be renamed or moved**: the 8 test files listed in
   `discordbot/deploy/setup.sh`, both `requirements.txt` files, everything in `discordbot/deploy/`,
   and `discordbot/bot.py`, `autoupdate.py`, `heartbeat.py`, `website/serve_website.py`. During an update
@@ -73,7 +75,7 @@ explain things in plain English.
 | `discordbot/` | The bot: `bot.py` (commands, runs), `discord_posts.py` (every post's look and wording), `folders.py` (folders, error codes), `start_bear.py` (starts a run; the limit on runs at once, shared with the website), `upkeep.py` (usage log, weekly summary, housekeeping, health), `heartbeat.py` (is BEAR up?), `autoupdate.py` (nightly update), `rename_photos.py`, `bear_send.py` (`bear-send`), `setup_discord_server.py` (lays out the Discord server), `preview_posts.py` (draws the posts as a web page) | Live |
 | `discordbot/shadow.py`, `shadow_report.py` | Location shadow test | Dormant (off) |
 | `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example` = the settings template) | Live, never rename |
-| `partid/` | #part-id: `partid_channel.py` (the channel), `find_part_number.py` (one photo), `read_numbers.py`, `score_readings.py` (Jev), `ebay_category.py`, `photo_search.py`, `partid_sheet.py` (`/sheet`) | Live, separate |
+| `partid/` | #part-id: `partid_channel.py` (the channel), `find_part_number.py` (one photo), `read_numbers.py`, `score_readings.py` (Jev), `photo_search.py` (eBay search by photo on a 🚫 card) | Live |
 | `website/` | The BEAR website, its own service (`bear-web`): `serve_website.py` (the website), `server_state.py` (reads the runs, spend and health off disk), `website_folders.py` (folders made on the website, their photos), `process_folder.py` (runs a website folder), `page.html` (the page). Why it is built this way: `docs/adr/` | Live |
 | `tests/` | Offline tests; `run_all.py` runs them all | Live |
 | `docs/how-bear-works.md` | What BEAR does today, in one page: read this first | Live |

@@ -106,7 +106,7 @@ def scenes():
               note="Owner has to fix it: the uploader is told there's nothing to do")
         + bot(discord_posts.problem_card("Q192", "BEAR-K02", ERRORS_ID, partial=True),
               note="Spreadsheet posted, but some parts lost to the spend cap")
-        + bot({"content": discord_posts.reply("busy", folder="Q192", state="running"), "embeds": []},
+        + bot({"content": discord_posts.reply("busy", folder="Q192", state="running", command="/run"), "embeds": []},
               used="/run", ephemeral=True, note="Small refusals are only shown to the person who typed")
         + bot(discord_posts.status_card([
             {"folder": "Q184", "channel_id": CAR_ID, "state": "running", "parts": 12, "since": NOW - 420},

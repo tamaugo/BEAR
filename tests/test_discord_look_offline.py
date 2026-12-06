@@ -91,8 +91,9 @@ check("update log: PR linked", "[#40](https://github.com/tamaugo/BEAR/pull/40) D
 check("update log: older ones counted", "3 older changes" in e["description"])
 fits("update log, long", discord_posts.update_log([(i, "x" * 300) for i in range(15)], "0.4.13", more=40))
 fits("guide", discord_posts.guide(9))
+fits("#part-id folder card", discord_posts.partid_folder_card("Q1", "HONDA CR-V MK3 2008 2.2 DIESEL"))
 for key in discord_posts.REPLIES:
-    text = discord_posts.reply(key, folder="Q1", state="running", name="Q1", first="2012", wait=60, sku="MYSKU", what="Q1", n="2 folders")
+    text = discord_posts.reply(key, folder="Q1", state="running", name="Q1", first="2012", wait=60, sku="MYSKU", what="Q1", n="2 folders", command="/run")
     check(f"reply {key} fits", 0 < len(text) <= 2000)
 for name, c in discord_posts.COMMANDS.items():
     check(f"/{name} name", re.fullmatch(r"[a-z0-9_-]{1,32}", name) is not None)

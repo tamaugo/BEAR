@@ -12,9 +12,9 @@ SKU-1, SKU-2 ... and posts them as zips. /run's offer to do the same is dormant 
 The shadow test (shadow.py) is switched off since 2026-11-13; its code and data are kept. With
 BEAR_SHADOW=1, after each /run it quietly asks Decisions models to read the location on every photo
 in the folder and logs the answers; nothing is posted until there is enough data to look at.
-#part-id (partid_channel.py) is apart from all of this: a photo posted there is read by the photo reader, Jev scores
-the readings, and the top 3 come back to pick from, or type your own, plus the location. /sheet there
-posts every part number since the last /sheet as a spreadsheet.
+#part-id (partid_channel.py) is a second way in: /newfolder there takes the name and the car, each part photo
+posted gets a card (Jev's top 3 part numbers to pick from, or type your own, plus the location), and /sheet ends
+the folder at once and prices it like /run, with the number on each card (partid_run below).
 Anywhere that is not a car channel, any message from a person gets a brick wall picture back, deleted 4 seconds later.
 How every post looks and reads is in discord_posts.py (docs/discord-posts.md): each /run is one card,
 edited as it goes, that ends green with the spreadsheet or red with what to do.
@@ -240,14 +240,15 @@ class Bot(discord.Client):
         except (discord.DiscordException, OSError, ValueError):
             log.exception("can't post to the error channel %s", ERROR_CHANNEL_ID)
 
-    async def fail(self, ch, folder, code, detail="", logfile=None, card=None, partial=False, jump_url=None):
+    async def fail(self, ch, folder, code, detail="", logfile=None, card=None, partial=False, jump_url=None, car=None):
         """Post a problem to the error channel (the owner's fix, the log) and to the car channel
-        (only what the uploader can do, with links to the photos it is about)."""
+        (only what the uploader can do, with links to the photos it is about). car: a #part-id folder's
+        (a car channel's is its topic)."""
         label = folder or "(no folder)"
         log.warning("%s %s %s: %s", ch, label, code, detail[:300])
         files = [discord.File(logfile, filename=f"{label}-log.txt")] if logfile and Path(logfile).exists() else []
         meaning, fix = fo.ERRORS[code]
-        await self.to_errors(discord_posts.error_report(label, code, meaning, fix, ch.id, car_of(ch) or None,
+        await self.to_errors(discord_posts.error_report(label, code, meaning, fix, ch.id, car or car_of(ch) or None,
                                                detail, jump_url, dev()), files)
         links = LINK.findall(detail) if code in ("BEAR-D05", "BEAR-D06", "BEAR-D07") else []
         post = discord_posts.problem_card(folder, code, ERROR_CHANNEL_ID, links, dev(), partial)
@@ -259,13 +260,15 @@ class Bot(discord.Client):
     async def on_message(self, msg):
         """Only #part-id photos are handled here. Text in car channels is left alone: notes
         people type are never read, so they can't change a folder or the sheet. Photos in
-        #part-id go to its own photo reader (partid_channel.py). A message anywhere else (not a car
-        channel) gets the brick wall picture, which deletes itself a few seconds later."""
+        #part-id go to its own photo reader (partid_channel.py), and #part-id gets no brick wall. A
+        message anywhere else (not a car channel) gets the brick wall picture, which deletes itself a
+        few seconds later."""
+        if partid_channel.is_partid(msg.channel, PART_ID_CHANNEL_ID):   # a working channel: no brick wall
+            if msg.attachments and not msg.author.bot and msg.guild:
+                await partid_channel.handle(msg, sb.run_env())
+            return
         if wants_brick_wall(msg):
             await brick_wall(msg)
-        if (msg.attachments and not msg.author.bot and msg.guild
-                and partid_channel.is_partid(msg.channel, PART_ID_CHANNEL_ID)):
-            return await partid_channel.handle(msg, sb.run_env())
 
 
 bot = Bot()
@@ -313,8 +316,12 @@ def never_run(msgs):
 
 @bot.tree.command(name="newfolder", description=discord_posts.COMMANDS["newfolder"]["description"])
 @app_commands.describe(**discord_posts.COMMANDS["newfolder"]["options"])
-async def newfolder(inter: discord.Interaction, name: str):
+async def newfolder(inter: discord.Interaction, name: str, car: str = None):
     ch = inter.channel
+    if partid_channel.is_partid(ch, PART_ID_CHANNEL_ID):
+        return await partid_newfolder(inter, name, car)
+    if car and car.strip():
+        return await inter.response.send_message(discord_posts.reply("car_from_topic"), ephemeral=True)
     problem = car_channel_problem(ch)
     if problem:
         return await inter.response.send_message(problem, ephemeral=True)
@@ -358,9 +365,16 @@ async def run(inter: discord.Interaction):
     problem = car_channel_problem(ch)
     if problem:
         return await inter.response.send_message(problem, ephemeral=True)
+    await start_job(inter, ch, "/run", lambda card, a: whole_run(ch, card, a))
+
+
+async def start_job(inter, ch, command, job):
+    """One folder at a time per channel (ACTIVE, which /status and /quit read): job(card, a) does the work.
+    command: the one to type again, for the busy reply."""
     if ch.id in ACTIVE:
         a = ACTIVE[ch.id]
-        return await inter.response.send_message(discord_posts.reply("busy", folder=a["folder"] or "(checking)", state=a["state"]),
+        return await inter.response.send_message(discord_posts.reply("busy", folder=a["folder"] or "(checking)",
+                                                                     state=a["state"], command=command),
                                                   ephemeral=True)
     # Claimed before the first await, so a second /run straight after this one is refused.
     a = ACTIVE[ch.id] = {"folder": None, "state": "being checked", "parts": 0, "since": time.time(),
@@ -370,7 +384,7 @@ async def run(inter: discord.Interaction):
     try:
         await inter.response.send_message(discord_posts.reply("on_it"), ephemeral=True)
         if not a.get("quit"):
-            a["task"] = asyncio.create_task(whole_run(ch, card, a))   # /quit cancels this
+            a["task"] = asyncio.create_task(job(card, a))   # /quit cancels this
             await a["task"]
     except asyncio.CancelledError:
         if not a.get("quit"):   # the bot is stopping, not /quit: the note stays for the restart
@@ -529,9 +543,76 @@ async def status(inter: discord.Interaction):
 
 @bot.tree.command(name="sheet", description=discord_posts.COMMANDS["sheet"]["description"])
 async def sheet(inter: discord.Interaction):
-    if not partid_channel.is_partid(inter.channel, PART_ID_CHANNEL_ID):
-        return await inter.response.send_message("Use /sheet in #part-id.", ephemeral=True)
-    await partid_channel.sheet(inter)
+    """#part-id's /run: ends the channel's folder at once (no wait for uploads) and prices it."""
+    ch = inter.channel
+    if not partid_channel.is_partid(ch, PART_ID_CHANNEL_ID):
+        return await inter.response.send_message(discord_posts.reply("sheet_where"), ephemeral=True)
+    folder = partid_channel.open_folder(ch.id)
+    if ch.id not in ACTIVE:
+        if folder is None:
+            return await inter.response.send_message(discord_posts.reply("sheet_no_folder"), ephemeral=True)
+        if not partid_channel.READING.get(folder["id"]) and not partid_channel.folder_cards(folder["id"]):
+            return await inter.response.send_message(discord_posts.reply("sheet_empty", folder=folder["name"]),
+                                                     ephemeral=True)
+    await start_job(inter, ch, "/sheet", lambda card, a: partid_run(ch, card, a, folder))
+
+
+async def partid_newfolder(inter, name, car):
+    """/newfolder in #part-id: the folder's name and its car are typed in. One folder open at a time."""
+    ch = inter.channel
+    problem = fo.name_problem(name)
+    if problem:
+        return await inter.response.send_message(discord_posts.reply(f"name_{problem}"), ephemeral=True)
+    car = fo.one_line(car or "")
+    if not car:
+        return await inter.response.send_message(discord_posts.reply("partid_no_car", name=name), ephemeral=True)
+    folder, now = partid_channel.start_folder(ch.id, name, car, inter.user)
+    if now:
+        key = "partid_pricing" if now.get("state") == "pricing" else "partid_open"
+        return await inter.response.send_message(discord_posts.reply(key, folder=now["name"]), ephemeral=True)
+    await inter.response.send_message(**discord_posts.kwargs(discord_posts.partid_folder_card(name, car, dev())))
+    first = car.split()[0]
+    if first.isdigit():
+        try:
+            await inter.followup.send(discord_posts.reply("car_order", first=first), ephemeral=True)
+        except discord.DiscordException:
+            pass
+
+
+async def partid_run(ch, card, a, folder):
+    """Everything one /sheet in #part-id does: wait for the photos still being read, then price the folder's
+    parts with the numbers on their cards and post <folder name>.xlsx. New photos are refused meanwhile;
+    once the sheet is posted the folder is closed, and if it isn't (a problem, /quit) it is open again
+    so /sheet can be typed again."""
+    name, car = folder["name"], folder["car"]
+    a.update(folder=name)
+    partid_channel.set_state(ch.id, "pricing")
+    try:
+        try:
+            await card.show(discord_posts.run_card("checking", name, car, dev=dev()))
+            await partid_channel.reads_done(folder["id"])
+            cards = await asyncio.to_thread(partid_channel.folder_cards, folder["id"])
+            if not cards:   # every photo's read failed: nothing to price
+                raise fo.FolderError("BEAR-D03")
+            run_dir = sb.new_dir(STORAGE / f"{fo.slug(ch.name)}-{ch.id}", fo.file_name(name))
+            a.update(run_dir=run_dir, parts=len(cards))
+            _, _, reads = await asyncio.to_thread(partid_channel.prepare_run, cards, run_dir)
+            await price(ch, card, a, name, car, run_dir, reads=reads)
+        except fo.FolderError as e:
+            await bot.fail(ch, name, e.code, e.detail, card=card, car=car)
+        except Exception:
+            log.exception("/sheet failed in %s", ch)
+            await bot.fail(ch, name, "BEAR-R01", traceback.format_exc()[-1400:], card=card, car=car)
+        a["bear_finished"] = True
+        forget_run(ch)   # its card is final now (spreadsheet or problem): a restart leaves it alone
+        record_run(ch, a, "sheet" if a.get("sheet") else "failed")
+    finally:
+        if not a.get("recorded"):   # stopped part way (/quit, a restart): what it spent still counts
+            record_run(ch, a, "stopped")
+        if a.get("sheet"):
+            partid_channel.close_folder(ch.id)
+        else:
+            partid_channel.set_state(ch.id, "open")
 
 
 @bot.tree.command(name="update", description=discord_posts.COMMANDS["update"]["description"])
@@ -653,26 +734,34 @@ async def run_folder(ch, card, a, ready):
         f"{n}\t{att.filename + '/' + member if member else att.filename}\t{m.jump_url}\n"
         for n, (m, att, member) in zip(names, picks)))
 
+    await price(ch, card, a, folder, car, run_dir, lambda: late_uploads(ch, marker, msgs))
+    return folder
+
+
+async def price(ch, card, a, folder, car, run_dir, late=None, reads=None):
+    """BEAR on run_dir/photos once a run slot is free (queued until then), the names retried if they
+    failed, then the spreadsheet or the problem on the card. late(): uploads that came after the folder
+    was read. reads: #part-id's checked numbers (run.py --s1) instead of reading the photos."""
+    photos, results, parts = run_dir / "photos", run_dir / "results", a.get("parts", 0)
     started = time.time()
     if not SLOTS.free():
         a.update(state="queued", queued_at=time.time())
         ahead = sum(1 for o in ACTIVE.values() if o is not a and o["state"] == "queued"
                     and o.get("queued_at", 0) < a["queued_at"])
-        await card.show(discord_posts.run_card("queued", folder, car, parts=len(picks), queue_ahead=ahead,
+        await card.show(discord_posts.run_card("queued", folder, car, parts=parts, queue_ahead=ahead,
                                       max_runs=MAX_RUNS, dev=dev()))
     async with SLOTS.hold():
         a.update(state="running", since=time.time())
-        await card.show(discord_posts.run_card("running", folder, car, parts=len(picks), since=a["since"], dev=dev()))
-        rc = await sb.run_bear(photos, car, results, run_dir / "bear.log", RUN_TIMEOUT)
+        await card.show(discord_posts.run_card("running", folder, car, parts=parts, since=a["since"], dev=dev()))
+        rc = await sb.run_bear(photos, car, results, run_dir / "bear.log", RUN_TIMEOUT, reads=reads)
 
     def retrying(code, wait):
         a.update(state="retrying the part names")
         log.info("names failed (%s), retrying only the names in %ss", code, wait)
     rc, log_from = await sb.retry_names(photos, car, results, run_dir / "bear.log", rc, SLOTS, NAME_RETRY_WAITS,
                                         RUN_TIMEOUT, retrying)
-    late = await late_uploads(ch, marker, msgs)
-    a["sheet"] = await report(ch, card, folder, car, rc, run_dir, results, started, a.get("marker_url"), log_from, late)
-    return folder
+    a["sheet"] = await report(ch, card, folder, car, rc, run_dir, results, started, a.get("marker_url"), log_from,
+                              await late() if late else 0)
 
 
 async def late_uploads(ch, marker, msgs):
@@ -982,9 +1071,9 @@ async def report(ch, card, folder, car, rc, run_dir, results, started, jump_url=
     text = logfile.read_text(errors="replace")[log_from:] if logfile.exists() else ""
     xlsx = results / "results.xlsx"
     if rc is None:
-        return await bot.fail(ch, folder, "BEAR-T01", text[-1200:], logfile, card, jump_url=jump_url)
+        return await bot.fail(ch, folder, "BEAR-T01", text[-1200:], logfile, card, jump_url=jump_url, car=car)
     if rc != 0 or not xlsx.exists():
-        return await bot.fail(ch, folder, fo.classify(text), text[-1200:], logfile, card, jump_url=jump_url)
+        return await bot.fail(ch, folder, fo.classify(text), text[-1200:], logfile, card, jump_url=jump_url, car=car)
     a2 = results / "agent2_results.md"
     photos, priced = fo.count_results(a2.read_text() if a2.exists() else "")
     name = fo.xlsx_name(folder)
@@ -996,7 +1085,7 @@ async def report(ch, card, folder, car, rc, run_dir, results, started, jump_url=
     code = code or fo.outage_problem(a2.read_text() if a2.exists() else "")
     if code:   # a new message under the green card, which keeps its spreadsheet
         await bot.fail(ch, folder, code, "The spreadsheet was posted, but some parts failed because of this.",
-                       logfile, partial=True, jump_url=jump_url)
+                       logfile, partial=True, jump_url=jump_url, car=car)
     code, flagged = fo.validator_problem(text)
     if code:   # for the owner only: the uploader's card stays green
         meaning, fix = fo.ERRORS[code]
