@@ -557,8 +557,30 @@ async def sheet(inter: discord.Interaction):
     await start_job(inter, ch, "/sheet", lambda card, a: partid_run(ch, card, a, folder))
 
 
+class FolderBox(discord.ui.Modal, title="Start a folder"):
+    """The box /newfolder opens in #part-id when no car was typed. Discord hides /newfolder's car field
+    until it is picked from its list, so people type the whole thing into the name: the box shows
+    that as the name, ready to split into the name and the car."""
+    name = discord.ui.TextInput(label="Folder name", placeholder="e.g. Q184")
+    car = discord.ui.TextInput(label="Car, make first", placeholder="e.g. HONDA CR-V MK3 2008 2.2 DIESEL")
+
+    def __init__(self, name):
+        super().__init__()
+        self.name.default = name
+
+    async def on_submit(self, inter):
+        await partid_start(inter, self.name.value, self.car.value)
+
+
 async def partid_newfolder(inter, name, car):
-    """/newfolder in #part-id: the folder's name and its car are typed in. One folder open at a time."""
+    """/newfolder in #part-id: the folder's name and its car. No car typed: the box asks for both."""
+    if not fo.one_line(car or ""):
+        return await inter.response.send_modal(FolderBox(name))
+    await partid_start(inter, name, car)
+
+
+async def partid_start(inter, name, car):
+    """Start a #part-id folder. One folder open at a time."""
     ch = inter.channel
     problem = fo.name_problem(name)
     if problem:
