@@ -34,7 +34,6 @@ A `/run` goes through these steps, in this order. Call them by these names (see 
 | **The photo read** | An AI reads every possible part number on the photo, plus what the part is. | `run_steps/read_photos.py` |
 | **The eBay check** | Each reading is searched on eBay UK. A number nobody lists isn't used. | `run_steps/check_on_ebay.py` |
 | **The hard-read retry** | For hard-to-read parts (cast metal, faded labels), tries look-alike letters (0/O, 8/B…). | `run_steps/retry_hard_reads.py` |
-| **Number family** | The last try when every number read failed and none is strongly listed: the same part number under its other revisions (82450-3Z000 → 82450-3Z010), through the same checks, and priced only when its listings agree (same version, one vote per seller, prices within 2x, one side). The line keeps the number read. On trial (`BEAR_NUMBER_FAMILY=trial`, the default) it prices nothing on the main tab: its answers go to the **Number family trial** tab beside today's. | `run_steps/retry_hard_reads.py` |
 | **Pick and price** | Jev picks the number and the listings, then the price is set. | `run_steps/pick_and_price.py` |
 | **No-number pricing** | Prices a part with no usable number (a door handle, a badge) by what it is, searching eBay for this car plus that part. | `run_steps/price_without_number.py` |
 | **Possible matches** | eBay's search by photo, for photos still unpriced. | `run_steps/possible_matches.py` |

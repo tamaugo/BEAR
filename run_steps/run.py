@@ -166,8 +166,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     live = s3.drop_substring_readings(verified)
     # Rescue unless a PRIMARY-role reading is strongly listed. Secondary junk like "10 10 3"
     # (150 substring hits) must not suppress the rescue (IMG_3931, pt2).
-    strong = any(len(v["listings"]) >= s2b.STRONG and v["cand"].get("role") == "primary" for v in live)
-    if not strong:
+    if not any(len(v["listings"]) >= s2b.STRONG and v["cand"].get("role") == "primary" for v in live):
         # hard read: try confusable-character / revision-suffix rescues
         rescued = s2b.rescue(s1, make, ebay_errors)
         tr["rescued"] = [{"text": v["text"], "n": len(v["listings"]), "from": v["cand"].get("read_as"),
@@ -184,70 +183,46 @@ def process_number(name, s1, vehicle, make, photo_path=None):
             if items:
                 live = [{"text": tok, "cand": {"role": "primary", "rescue": "image-corroborated"},
                          "listings": items, "make_hits": 0}]
-    got = None
-    tr["gate"], tr["type_check"], tr["veto_all"] = {"tried": []}, [], []
-    if live:
-        chosen, info = s3.choose_number(s1, live, vehicle)
-        tr["choose"] = {"text": chosen["text"], **info}
-        weak = len(chosen["listings"]) < s2b.STRONG or chosen["cand"].get("rescue")
-        if info.get("method") == "jev" and (info.get("confidence") or 0) < 0.5:
-            prim = [v for v in live if v["cand"].get("role") == "primary" and not v["cand"].get("rescue")]
-            if not (len(prim) == 1 and prim[0] is chosen):
-                weak = True  # low confidence: see if the photo search knows a better number
-        if weak and photo_path:
-            st, tok = possible_matches.corroborate(photo_path, chosen["text"], raw_reads)
-            tr["image_corroboration"] = (st, tok)
-            if st == "better" and c.norm(tok) not in {c.norm(v["text"]) for v in live}:
-                items, err = s2.ebay_for(tok)
-                if items:
-                    alt = {"text": tok, "cand": {"role": "primary", "rescue": "image-corroborated"},
-                           "listings": items, "make_hits": 0}
-                    live = [alt] + live
-                    chosen = alt
-                    info = {"method": "image-corroborated", "probs": {"R1": 1.0}}
-                    tr["choose"] = {"text": tok, **info}
-        # Every number BEAR might use passes every check (owner, 28 Nov 2026), whichever way it was chosen:
-        # the part-type check (Jev, text), the photo check (gemini-3.5-flash with the photo) and Jev's
-        # listing check, whose "no" is final. The first of the top 3 numbers to pass all three is used.
-        ranked = sorted(live, key=lambda v: -(info.get("probs") or {}).get(f"R{live.index(v)+1}", 1 if v is chosen else 0))
-        for v in ranked[:3]:
-            got = check_number(s1, v, vehicle, photo_path, tr)
-            if got:
-                break
-    family_mode = s2b.family_mode()
-    if not got and not strong and family_mode != "off":
-        # Last try, only when no number read is strongly listed: the read number's family (its other
-        # revisions), through the same three checks. In trial mode its answer goes only in the run notes
-        # (family_trial) for the 'Number family trial' tab, and the part carries on as if it were off.
-        tried = [v["text"] for v in verified] + [r["text"] for r in tr.get("rescued") or []] + [v["text"] for v in live]
-        fam = s2b.family(s1, tried, ebay_errors)
-        tr["family"] = [{"text": v["text"], "n": len(v["listings"]), "from": v["cand"]["read_as"]} for v in fam]
-        ftr = tr if family_mode == "on" else {"gate": {"tried": []}, "type_check": [], "veto_all": []}
-        fgot = None
-        for v in fam:
-            fgot = check_number(s1, v, vehicle, photo_path, ftr)
-            if fgot:
-                break
-        if family_mode == "on":
-            got = fgot
-            if got:
-                tr["choose"] = {"text": got[0]["text"], "method": "number-family"}
-            live = live or fam
-        elif fam:
-            tr["family_trial"] = s2b.trial_answer(fam, fgot, ftr)
-    if not got:
-        if not live and ebay_errors:   # a search that failed might have found it: say eBay, not "no listing"
+    if not live:
+        if ebay_errors:   # a search that failed might have found it: say eBay, not "no listing"
             tr["ebay_errors"] = ebay_errors[:20]
             return f"{name} | {FAIL_UN}", tr
+        return f"{name} | {no_match_fail(s1)}", tr
+    chosen, info = s3.choose_number(s1, live, vehicle)
+    tr["choose"] = {"text": chosen["text"], **info}
+    weak = len(chosen["listings"]) < s2b.STRONG or chosen["cand"].get("rescue")
+    if info.get("method") == "jev" and (info.get("confidence") or 0) < 0.5:
+        prim = [v for v in live if v["cand"].get("role") == "primary" and not v["cand"].get("rescue")]
+        if not (len(prim) == 1 and prim[0] is chosen):
+            weak = True  # low confidence: see if the photo search knows a better number
+    if weak and photo_path:
+        st, tok = possible_matches.corroborate(photo_path, chosen["text"], raw_reads)
+        tr["image_corroboration"] = (st, tok)
+        if st == "better" and c.norm(tok) not in {c.norm(v["text"]) for v in live}:
+            items, err = s2.ebay_for(tok)
+            if items:
+                alt = {"text": tok, "cand": {"role": "primary", "rescue": "image-corroborated"},
+                       "listings": items, "make_hits": 0}
+                live = [alt] + live
+                chosen = alt
+                info = {"method": "image-corroborated", "probs": {"R1": 1.0}}
+                tr["choose"] = {"text": tok, **info}
+    # Every number BEAR might use passes every check (owner, 28 Nov 2026), whichever way it was chosen:
+    # the part-type check (Jev, text), the photo check (gemini-3.5-flash with the photo) and Jev's
+    # listing check, whose "no" is final. The first of the top 3 numbers to pass all three is used.
+    ranked = sorted(live, key=lambda v: -(info.get("probs") or {}).get(f"R{live.index(v)+1}", 1 if v is chosen else 0))
+    tr["gate"], tr["type_check"], tr["veto_all"] = {"tried": []}, [], []
+    for v in ranked[:3]:
+        got = check_number(s1, v, vehicle, photo_path, tr)
+        if got:
+            break
+    else:
         return f"{name} | {no_match_fail(s1)}", tr
     chosen, item, pinfo = got
     tr["choose"]["text"] = chosen["text"]
     if tr["choose"].get("method") == "image-corroborated" and chosen["cand"].get("rescue") != "image-corroborated":
         tr["choose"]["method"] = "ranked-fallback"
-    # A family number (suffix-family, number-family) is priced by its listings, but the line shows the
-    # number read off the part, the number on the part being sold.
-    out_number = chosen["cand"].get("read_as") if chosen["cand"].get("rescue") in ("suffix-family", "number-family") \
-        else chosen["text"]
+    out_number = chosen["cand"].get("read_as") if chosen["cand"].get("rescue") == "suffix-family" else chosen["text"]
     s = c.summarize(item)
     title = (s["title"] or "").replace("|", " ")
     # Operator-rule sell price (x.99, floor 19.99) computed here so Agent 3's own
@@ -269,12 +244,6 @@ def check_number(s1, v, vehicle, photo_path, tr):
         if not ok:
             return None
     scored = s3.listing_match(s1, v["listings"], vehicle)
-    if v["cand"].get("rescue") == "number-family":
-        # A family's listings are other versions of the part: price them only when they agree.
-        scored, why = s2b.family_pool(scored)
-        if why:
-            tr.setdefault("family_refused", []).append({"text": v["text"], "why": why})
-            return None
     tr["scored"] = [((it.get("legacyItemId") or it.get("itemId")), round(p, 2), it.get("title"),
                      it["price"]["value"], it.get("condition")) for it, p in scored]
     item, pinfo = s3.pick_listing(scored, v["text"], vehicle)
