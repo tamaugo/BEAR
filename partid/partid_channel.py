@@ -25,17 +25,19 @@ answer for the part.
 Storage, all under <storage>/part-id/:
   folders/<channel id>.json   the channel's open folder: name, car, who started it, and its state
                               (open, or pricing while /sheet runs). A priced folder moves to folders/done/.
-  cards/<reply message id>.json  each photo's card: its folder, the photo, the options, the answer
-                              (choice 1-3, "typed" or "none"; how: default / picked / typed / none; by whom,
-                              when), the location, when the photo was posted, the whole read.
+  cards/<channel id>/<reply message id>.json  each photo's card, in its channel's own folder of cards: its
+                              folder, the photo, the options, the answer (choice 1-3, "typed" or "none"; how:
+                              default / picked / typed / none; by whom, when), the location, when the photo was
+                              posted, the whole read. A card saved straight in cards/ (from when there was one
+                              #part-id channel) still counts, and moves into its channel's folder when it changes.
   <message id>-<n>.<ext>      the photos; spend.jsonl, the readers' spend, apart from the runs.
 The priced folder is a run like a car channel's, in <storage>/<channel>-<channel id>/<folder>-<time>/.
 
 There are five #part-id channels, part-id-1 to part-id-5 (setup_discord_server.py makes them), all working the
-same, so several people can each have a folder open at once. Each channel has its own open folder, its
-folder's cards and its own runs, so one channel's /sheet never holds another's parts. The first #part-id
-channel, from before there were five, still counts: PART_ID_CHANNEL_ID, or else the channel named part-id
-(setup_discord_server.py renames it part-id-1, keeping its messages and any open folder).
+same, so several people can each have a folder open at once. Each channel has its own open folder, its own
+folder of cards and its own runs, so one channel's /sheet never holds another's parts. The old single #part-id
+channel still counts: PART_ID_CHANNEL_ID, or else the channel named part-id (setup_discord_server.py renames
+it part-id-1, keeping its messages and any open folder).
 How a card looks is card_text() and Buttons below. The buttons keep working after a restart: the bot
 registers Buttons() once (bot.py setup_hook) and each click finds its card file by the message id.
 """
@@ -49,7 +51,7 @@ from rename_photos import is_image
 log = logging.getLogger("bear-bot")
 RUN = Path(__file__).resolve().parent.parent / "partid" / "find_part_number.py"
 SEARCH = Path(__file__).resolve().parent.parent / "partid" / "photo_search.py"
-CHANNEL = "part-id"            # the one #part-id channel from before there were five
+OLD_CHANNEL = "part-id"        # the old single #part-id channel's name
 CHANNELS = [f"part-id-{n}" for n in range(1, 6)]   # the five #part-id channels, all working the same
 HOW_MANY = 3                   # options shown (partid/find_part_number.py HOW_MANY)
 READS = asyncio.Semaphore(4)   # photos read at once
@@ -80,12 +82,12 @@ def setup(storage, env=None):
 
 
 def is_partid(channel, channel_id):
-    """One of the five #part-id channels (found by name), or the first #part-id channel: channel_id is
-    PART_ID_CHANNEL_ID (None: that channel is the one named part-id)."""
+    """One of the five #part-id channels (found by name), or the old single #part-id channel: channel_id is
+    PART_ID_CHANNEL_ID (None: the old channel is the one named part-id)."""
     name = getattr(channel, "name", None)
     if name in CHANNELS:
         return True
-    return channel.id == channel_id if channel_id else name == CHANNEL
+    return channel.id == channel_id if channel_id else name == OLD_CHANNEL
 
 
 # --- Folders -------------------------------------------------------------------------------------
@@ -150,9 +152,11 @@ async def reads_done(folder_id, limit=TIMEOUT + 30):
 
 
 def folder_cards(folder_id):
-    """Every saved card of the folder, first posted first: the sheet's order, top to bottom."""
+    """Every saved card of the folder, first posted first: the sheet's order, top to bottom. Only its own
+    channel's cards are looked at (and any saved straight in cards/ from when there was one channel)."""
     cards = []
-    for path in (FOLDER / "cards").glob("*.json"):
+    cards_dir = FOLDER / "cards"
+    for path in [*(cards_dir / channel_of_folder(folder_id)).glob("*.json"), *cards_dir.glob("*.json")]:
         try:
             card = json.loads(path.read_text())
         except (OSError, ValueError):
@@ -385,8 +389,16 @@ def answer(card, choice, text, how, user):
     save(card)
 
 
+def channel_of_folder(folder_id):
+    """The channel ID a folder belongs to, as text: a folder's ID is <channel id>-<when it was started>."""
+    return str(folder_id).rsplit("-", 1)[0]
+
+
 def card_path(card_id):
-    return FOLDER / "cards" / f"{card_id}.json"
+    """Where a card is saved: in its channel's folder of cards (a card's ID is its reply's message ID, never
+    the same in two channels), or straight in cards/ for a card from when there was one #part-id channel."""
+    cards_dir = FOLDER / "cards"
+    return next(cards_dir.glob(f"*/{card_id}.json"), cards_dir / f"{card_id}.json")
 
 
 def load(card_id):
@@ -397,11 +409,13 @@ def load(card_id):
 
 
 def save(card):
-    path = card_path(card["card"])
+    """Into its channel's folder of cards. A card saved straight in cards/ moves there."""
+    path = FOLDER / "cards" / channel_of_folder(card["folder"]) / f"{card['card']}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(card, indent=1, ensure_ascii=False))
     os.replace(tmp, path)
+    (FOLDER / "cards" / f"{card['card']}.json").unlink(missing_ok=True)
 
 
 # --- Reading a photo -----------------------------------------------------------------------------

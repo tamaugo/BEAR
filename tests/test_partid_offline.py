@@ -227,7 +227,7 @@ async def main():
     check("buttons", [b.custom_id for b in card_msg.view.children],
           ["partid:pick:1", "partid:pick:2", "partid:pick:3", "partid:type", "partid:none", *LOC])
     check("1 is green", styles(card_msg.view), ["success", "secondary", "secondary", "primary", "secondary"])
-    saved = json.loads((TMP / "part-id" / "cards" / f"{card_msg.id}.json").read_text())
+    saved = json.loads((TMP / "part-id" / "cards" / "5" / f"{card_msg.id}.json").read_text())   # its channel's cards
     check("saved default", (saved["choice"], saved["answer"], saved["how"]), (1, "39R293-1200", "default"))
     check("card is in the folder", (saved["folder"], saved["car"]), (folder["id"], folder["car"]))
     check("raw read kept", saved["read"]["agent1"]["raw"], A.SIM_RAW)
@@ -454,42 +454,73 @@ async def main():
     await B.sheet.callback(Command(part_id))
     check("/sheet again: done", ("Q2 · Done" in part_id.text(), P.open_folder(5)), (True, None))
 
-    # Five #part-id channels, part-id-1 to part-id-5, found by name; the single #part-id from before there
-    # were five still counts (by PART_ID_CHANNEL_ID, or by its name when that is blank).
+    # Five #part-id channels, part-id-1 to part-id-5, found by name; the old single #part-id channel still
+    # counts (by PART_ID_CHANNEL_ID, or by its name when that is blank).
     five = [Channel(30 + n, f"part-id-{n}") for n in range(1, 6)]
     check("five #part-id channels", [P.is_partid(ch, None) for ch in five], [True] * 5)
     check("five #part-id channels, with PART_ID_CHANNEL_ID", [P.is_partid(ch, 31) for ch in five], [True] * 5)
     check("not a #part-id channel", [P.is_partid(Channel(40, n), None) for n in ("part-id-6", "part-id-0", "car-x")],
           [False] * 3)
     check("the old #part-id by its name", P.is_partid(Channel(41, "part-id"), None), True)
+    check("the old #part-id by PART_ID_CHANNEL_ID", P.is_partid(Channel(41, "parts-check"), 41), True)
 
-    # Two channels at once: each keeps its own folder and cards, and each /sheet prices only its own.
-    one, two = five[0], five[1]
-    await B.newfolder.callback(Command(one), "A1", CAR)
-    await B.newfolder.callback(Command(two), "B1", "FORD FIESTA MK7 2012 1.4 DIESEL")
-    check("a folder open in each", (P.open_folder(one.id)["name"], P.open_folder(two.id)["name"]), ("A1", "B1"))
-    for ch, files, mid in ((one, ["one-a.jpg"], 600), (two, ["two-a.jpg"], 601), (one, ["one-b.jpg"], 602),
-                           (two, ["two-b.jpg", "two-c.jpg"], 603)):
-        m, replies = message(ch, files, mid)
-        await B.bot.on_message(m)
-        check(f"card in #{ch.name}", (len(replies), m.deleted), (len(files), False))
-    a1, b1 = P.open_folder(one.id), P.open_folder(two.id)
-    check("each channel's cards", ([c["photo_name"] for c in P.folder_cards(a1["id"])],
-                                   [c["photo_name"] for c in P.folder_cards(b1["id"])]),
-          (["one-a.jpg", "one-b.jpg"], ["two-a.jpg", "two-b.jpg", "two-c.jpg"]))
-    await B.sheet.callback(Command(one))
-    check("/sheet in #part-id-1: done", ("A1 · Done" in one.text(), one.sent[-1]["file"].filename),
-          (True, B.fo.xlsx_name("A1")))
-    check("/sheet in #part-id-1 leaves #part-id-2's folder open", (P.open_folder(one.id), P.open_folder(two.id)["name"]),
-          (None, "B1"))
-    run1 = next((TMP / f"part-id-1-{one.id}").iterdir())
-    check("#part-id-1's sheet: only its parts", (run1 / "photos.tsv").read_text().count("\n"), 2)
-    check("#part-id-1's sheet: its car", json.loads(argv.read_text())[2], CAR)
-    await B.sheet.callback(Command(two))
-    run2 = next((TMP / f"part-id-2-{two.id}").iterdir())
-    check("#part-id-2's sheet: only its parts", [ln.split("\t")[1] for ln in (run2 / "photos.tsv").read_text().splitlines()],
-          ["two-a.jpg", "two-b.jpg", "two-c.jpg"])
-    check("#part-id-2's sheet: its car", json.loads(argv.read_text())[2], "FORD FIESTA MK7 2012 1.4 DIESEL")
+    # All five at once: each keeps its own folder and cards, and each /sheet prices only its own.
+    cars = {ch.id: f"FORD FIESTA MK{n + 4} 201{n} 1.{n} DIESEL" for n, ch in enumerate(five, 1)}
+    for ch in five:
+        await B.newfolder.callback(Command(ch), f"F{ch.name[-1]}", cars[ch.id])
+    check("a folder open in each", [P.open_folder(ch.id)["name"] for ch in five], ["F1", "F2", "F3", "F4", "F5"])
+    posts, mid = {ch.id: [] for ch in five}, 600
+    for k in range(2):   # photos posted in turn into all five, so their reads overlap
+        for ch in five:
+            files = [f"{ch.name}-{k}{x}.jpg" for x in ("a", "b")[: 1 + (ch.id % 2) * k]]
+            m, replies = message(ch, files, mid)
+            mid += 1
+            await B.bot.on_message(m)
+            check(f"card in #{ch.name}", (len(replies), m.deleted), (len(files), False))
+            posts[ch.id] += [(f, r) for f, r in zip(files, replies)]
+    for ch in five:
+        check(f"#{ch.name}'s cards in its own folder of cards",
+              sorted(p.name for p in (TMP / "part-id" / "cards" / str(ch.id)).glob("*.json")),
+              sorted(f"{r.id}.json" for _, r in posts[ch.id]))
+        check(f"#{ch.name}'s folder: only its cards", [c["photo_name"] for c in P.folder_cards(P.open_folder(ch.id)["id"])],
+              [f for f, _ in posts[ch.id]])
+
+    # A button pressed on a card in #part-id-3 changes that card only.
+    three_card = posts[five[2].id][0][1]
+    i = Inter(three_card)
+    await button(three_card.view, "partid:pick:2").callback(i)
+    check("#part-id-3: pick 2", "picked by <@Sam>" in (i.edited or ""), True)
+    check("#part-id-3: other channels' cards untouched",
+          {c["how"] for ch in five if ch is not five[2] for c in P.folder_cards(P.open_folder(ch.id)["id"])}, {"default"})
+    i = Inter(three_card)
+    await button(three_card.view, "partid:loc:osf").callback(i)
+    check("#part-id-3: location", P.load(three_card.id)["location"], "off side front")
+
+    # A card saved straight in cards/ (from when there was one #part-id channel) still counts, and moves
+    # into its channel's folder of cards when it changes.
+    four = five[3]
+    moved = posts[four.id][0][1]
+    new_place = TMP / "part-id" / "cards" / str(four.id) / f"{moved.id}.json"
+    old_place = TMP / "part-id" / "cards" / f"{moved.id}.json"
+    os.replace(new_place, old_place)
+    check("old card: still in its folder", [c["card"] for c in P.folder_cards(P.open_folder(four.id)["id"])].count(moved.id), 1)
+    check("old card: other folders don't get it",
+          [c["card"] for c in P.folder_cards(P.open_folder(five[0].id)["id"])].count(moved.id), 0)
+    i = Inter(moved)
+    await button(moved.view, "partid:pick:3").callback(i)
+    check("old card: a click works and moves it", (old_place.exists(), json.loads(new_place.read_text())["choice"]),
+          (False, 3))
+
+    for n, ch in enumerate(five):
+        await B.sheet.callback(Command(ch))
+        check(f"/sheet in #{ch.name}: done", (f"F{n + 1} · Done" in ch.text(), ch.sent[-1]["file"].filename),
+              (True, B.fo.xlsx_name(f"F{n + 1}")))
+        check(f"/sheet in #{ch.name}: its car", json.loads(argv.read_text())[2], cars[ch.id])
+        run = next((TMP / f"{ch.name}-{ch.id}").iterdir())
+        check(f"#{ch.name}'s sheet: only its parts",
+              [ln.split("\t")[1] for ln in (run / "photos.tsv").read_text().splitlines()], [f for f, _ in posts[ch.id]])
+        check(f"/sheet in #{ch.name} leaves the others open",
+              [P.open_folder(c.id) is not None for c in five], [False] * (n + 1) + [True] * (4 - n))
 
     # The photo reader only lists: every reading in its own order, each other reading tied to its number.
     raw = json.dumps({"part_description": "door mirror", "candidates": [
@@ -589,33 +620,43 @@ class Guild:
 
 async def server_layout():
     """setup_discord_server.py makes #part-id-1 to #part-id-5, renaming the old #part-id to #part-id-1
-    (same channel, so its messages and open folder carry on). Run again, it changes nothing."""
+    (same channel, so its messages and open folder carry on). Run again, it changes nothing. If a #part-id-1
+    is already there, the old channel is left alone and PART_ID_CHANNEL_ID stays on it, so it keeps working."""
     import contextlib, io
     import setup_discord_server as L
     with contextlib.redirect_stdout(io.StringIO()):
         g = Guild(["bear-errors", "part-id"])
         old = g.text_channels[1]
-        chans = await L.part_id_channels(g, None, {})
+        chans, setting = await L.part_id_channels(g, None, {})
         check("layout: five channels, in order", [c.name for c in chans], P.CHANNELS)
         check("layout: the old #part-id is #part-id-1", (chans[0] is old, old.renamed), (True, [("part-id", "part-id-1")]))
+        check("layout: PART_ID_CHANNEL_ID is #part-id-1", setting, old.id)
         check("layout: the other four made", g.made, P.CHANNELS[1:])
         check("layout: each has the topic", {c.topic for c in chans}, {L.PART_ID_TOPIC})
-        again = await L.part_id_channels(g, None, {}, old.id)
-        check("layout again: nothing new", ([c.id for c in again], g.made, old.renamed),
-              ([c.id for c in chans], P.CHANNELS[1:], [("part-id", "part-id-1")]))
+        again, setting = await L.part_id_channels(g, None, {}, old.id)
+        check("layout again: nothing new", ([c.id for c in again], g.made, old.renamed, setting),
+              ([c.id for c in chans], P.CHANNELS[1:], [("part-id", "part-id-1")], old.id))
 
         g = Guild(["parts-check"])   # PART_ID_CHANNEL_ID names a channel called something else
-        chans = await L.part_id_channels(g, None, {}, g.text_channels[0].id)
-        check("layout: the PART_ID_CHANNEL_ID channel is #part-id-1", (chans[0].id, chans[0].name), (700, "part-id-1"))
+        chans, setting = await L.part_id_channels(g, None, {}, g.text_channels[0].id)
+        check("layout: the PART_ID_CHANNEL_ID channel is #part-id-1", (chans[0].id, chans[0].name, setting),
+              (700, "part-id-1", 700))
 
         g = Guild(["part-id", "part-id-1"])   # #part-id-1 already made by hand: the old one is left alone
-        chans = await L.part_id_channels(g, None, {})
+        chans, setting = await L.part_id_channels(g, None, {})
         check("layout: #part-id-1 already there", (chans[0].id, g.text_channels[0].name, g.made),
               (701, "part-id", P.CHANNELS[1:]))
+        check("layout: the old one left alone still counts", (setting, P.is_partid(g.text_channels[0], setting)),
+              (700, True))
+
+        g = Guild(["parts-check", "part-id-1"])   # the same, with PART_ID_CHANNEL_ID on the old one
+        chans, setting = await L.part_id_channels(g, None, {}, 700)
+        check("layout: PART_ID_CHANNEL_ID stays on the old one", (g.text_channels[0].name, setting,
+              P.is_partid(g.text_channels[0], setting), P.is_partid(chans[0], setting)), ("parts-check", 700, True, True))
 
         g = Guild([])
-        check("layout: from nothing", ([c.name for c in await L.part_id_channels(g, None, {})], g.made),
-              (P.CHANNELS, P.CHANNELS))
+        chans, setting = await L.part_id_channels(g, None, {})
+        check("layout: from nothing", ([c.name for c in chans], g.made, setting), (P.CHANNELS, P.CHANNELS, chans[0].id))
 
 
 asyncio.run(main())

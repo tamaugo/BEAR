@@ -12,8 +12,9 @@ it finds what's already there and only adds what's missing, then updates the pin
 Needs DISCORD_TOKEN and DISCORD_GUILD_ID in .env, and the bot invited with Manage Channels and
 Manage Roles (the setup invite link in docs/server-setup.md). Prints the IDs the bot needs;
 with --write-env it also puts them in .env (ERROR_CHANNEL_ID, CARS_CATEGORY_ID, UPDATE_CHANNEL_ID,
-PART_ID_CHANNEL_ID, which is #part-id-1). A #part-id channel from before there were five is renamed
-#part-id-1, so its messages and any folder open in it carry on.
+PART_ID_CHANNEL_ID, which is #part-id-1). The old single #part-id channel is renamed #part-id-1, so its
+messages and any folder open in it carry on; if a #part-id-1 is already there, the old channel is left as it
+is and PART_ID_CHANNEL_ID stays on it, so it keeps working.
 
 usage: .venv/bin/python discordbot/setup_discord_server.py [--write-env]
 """
@@ -79,26 +80,27 @@ async def text_channel(guild, cat, name, topic, overwrites, wanted_id=None):
 
 
 async def part_id_channels(guild, cat, overwrites, old_id=None):
-    """#part-id-1 ... #part-id-5, in order. The #part-id channel from before there were five (old_id, or the
-    channel named part-id) becomes #part-id-1 when there is no #part-id-1 yet: a rename keeps its messages,
-    its ID and so any folder open in it (folders are kept by channel ID)."""
-    first = partid_channel.CHANNELS[0]
+    """(#part-id-1 ... #part-id-5 in order, the PART_ID_CHANNEL_ID to keep). The old single #part-id channel
+    (old_id, or the channel named part-id) becomes #part-id-1 when there is no #part-id-1 yet: a rename keeps
+    its messages, its ID and so any folder open in it (folders are kept by channel ID). If #part-id-1 is
+    already there, the old channel is left as it is and PART_ID_CHANNEL_ID stays on it, so it keeps working
+    and a folder open in it can still be priced."""
+    names = partid_channel.CHANNELS
     old = guild.get_channel(old_id) if old_id else None
-    old = old or discord.utils.get(guild.text_channels, name=partid_channel.CHANNEL)
-    if old is not None and old.name not in partid_channel.CHANNELS \
-            and discord.utils.get(guild.text_channels, name=first) is None:
-        print(f"  renaming #{old.name} to #{first}")
-        await old.edit(name=first)
-    else:
-        old = None
-    out = []
-    for name in partid_channel.CHANNELS:
-        if name == first and old is not None:   # just renamed: Discord's channel list may not show it yet
-            await old.edit(topic=PART_ID_TOPIC, overwrites=overwrites)
-            out.append(old)
+    old = old or discord.utils.get(guild.text_channels, name=partid_channel.OLD_CHANNEL)
+    if old is not None and old.name in names:
+        old = None   # already one of the five
+    renamed = None
+    if old is not None:
+        if discord.utils.get(guild.text_channels, name=names[0]) is None:
+            print(f"  renaming #{old.name} to #{names[0]}")
+            await old.edit(name=names[0])
+            renamed = old.id   # found by ID below: Discord's channel list may not show the new name yet
         else:
-            out.append(await text_channel(guild, cat, name, PART_ID_TOPIC, overwrites))
-    return out
+            print(f"  #{names[0]} is already there, so #{old.name} is left as it is and still counts as #part-id")
+    out = [await text_channel(guild, cat, name, PART_ID_TOPIC, overwrites, renamed if name == names[0] else None)
+           for name in names]
+    return out, (old.id if old is not None and renamed is None else out[0].id)
 
 
 async def pin_guide(ch, me, errors_id):
@@ -148,13 +150,14 @@ async def lay_out(client, guild_id, write):
                                {everyone: read_only, me: bot_can})
     updates = await text_channel(guild, bear, UPDATES_CH, "What changed each time BEAR is updated. Only the bot posts here.",
                                  {everyone: read_only, me: bot_can}, int(setting("UPDATE_CHANNEL_ID") or 0) or None)
-    part_ids = await part_id_channels(guild, bear, {me: bot_can}, int(setting("PART_ID_CHANNEL_ID") or 0) or None)
+    _, part_id_setting = await part_id_channels(guild, bear, {me: bot_can},
+                                                int(setting("PART_ID_CHANNEL_ID") or 0) or None)
     cars = await category(guild, CARS_CAT, int(setting("CARS_CATEGORY_ID") or 0) or None, {me: bot_can})
     await category(guild, DONE_CAT, None, {everyone: read_only, me: O(view_channel=True, read_message_history=True)})
     await pin_guide(guide, me, errors.id)
 
     ids = {"DISCORD_GUILD_ID": guild.id, "ERROR_CHANNEL_ID": errors.id, "CARS_CATEGORY_ID": cars.id,
-           "UPDATE_CHANNEL_ID": updates.id, "PART_ID_CHANNEL_ID": part_ids[0].id}
+           "UPDATE_CHANNEL_ID": updates.id, "PART_ID_CHANNEL_ID": part_id_setting}
     print("\nThe bot's settings:")
     for k, v in ids.items():
         print(f"  {k}={v}")
