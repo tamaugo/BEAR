@@ -302,7 +302,9 @@ the same. A wrong channel name lists the real ones.
 ## 10. Part ID (#part-id)
 
 `#part-id` puts parts into BEAR one checked photo at a time. It works in folders, like a car channel,
-but the car is typed in and every part number is checked on a card before pricing.
+but the car is typed in and every part number is checked on a card before pricing. There are five
+#part-id channels, `#part-id-1` to `#part-id-5`, all working the same. Each has its own open folder, so
+five people can each work on a folder at once, and a channel's `/sheet` only ever holds its own parts.
 
 1. **`/newfolder name car`**, e.g. `/newfolder Q184 HONDA CR-V MK3 2008 2.2 DIESEL`: the folder's name
    (anything, kept exactly as typed) and the car, make first. Discord hides the **car** field until it is
@@ -344,14 +346,20 @@ is priced as a null part. The location goes at the start of the part's name ("Ne
 from `results/locations.json`). Once the spreadsheet is posted the folder is closed; if the run fails or is
 stopped, the folder stays open and `/sheet` can be typed again. A restart in the middle opens it again too.
 
-The channel: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env`
-once (it adds `#part-id` under BEAR, open to everyone, and writes `PART_ID_CHANNEL_ID`), then
-`systemctl restart bear-bot`. Or make a text channel called exactly `part-id` by hand.
+The channels: run `/opt/bear/.venv/bin/python /opt/bear/discordbot/setup_discord_server.py --write-env`
+once (it adds `#part-id-1` to `#part-id-5` under BEAR, open to everyone, and writes `PART_ID_CHANNEL_ID`,
+the first one's ID), then `systemctl restart bear-bot`. Or make text channels called exactly `part-id-1`
+to `part-id-5` by hand: the bot finds them by name. The old single `#part-id` channel keeps working
+until then; the setup script renames it `#part-id-1`, keeping its messages and any folder open in it. If a
+`#part-id-1` is already there, the script leaves the old channel as it is and keeps `PART_ID_CHANNEL_ID` on
+it, so it still works and a folder open in it can still be priced.
 
-Under `/var/lib/bear/runs/part-id/`: the photos, `cards/` (each card's answer and the whole read: the photo
-reader's raw answer, Jev's scores), `folders/` (each channel's open folder; priced ones in `folders/done/`) and
-`spend.jsonl` (the photo reads' spend). Each `/sheet` run is in `/var/lib/bear/runs/part-id-<channel id>/`,
-like a car channel's runs. Test mode (`BEAR_SIM`) gives a made-up read, made-up look-alikes and a made-up run,
+Under `/var/lib/bear/runs/part-id/`: the photos, `cards/<channel id>/` (each channel's own cards: each card's
+answer and the whole read, the photo reader's raw answer and Jev's scores; a card saved straight in `cards/` from
+when there was one channel still counts, and moves into its channel's folder when it changes), `folders/` (each channel's open folder; priced ones in `folders/done/`) and
+`spend.jsonl` (the photo reads' spend). Each `/sheet` run is in `/var/lib/bear/runs/<channel name>-<channel id>/` (e.g. `part-id-2-<channel id>/`),
+like a car channel's runs, so after the old `#part-id` is renamed its earlier runs stay in
+`part-id-<channel id>/` and new ones go in `part-id-1-<channel id>/`. Test mode (`BEAR_SIM`) gives a made-up read, made-up look-alikes and a made-up run,
 no credit spent. The code: `partid/partid_channel.py` (the channel and the card's look, `card_text()`),
 `partid/read_numbers.py` (its own copy of the photo reader), `partid/score_readings.py` (Jev),
 `partid/find_part_number.py` (runs the two), `partid/photo_search.py` (the eBay photo search); `/sheet` itself

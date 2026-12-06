@@ -36,7 +36,8 @@ Settings come from the environment, then .env at the repo root (docs/server-setu
   BEAR_SHADOW_PING_USER   a Discord user ID to @mention in that note (blank: no mention)
   BEAR_HEARTBEAT_URL   the healthchecks.io ping URL checked in with every 10 minutes (blank: off)
   UPDATE_CHANNEL_ID    where the update log goes (blank: the channel named update-log; none: no log)
-  PART_ID_CHANNEL_ID   the #part-id channel (blank: the channel named part-id)
+  PART_ID_CHANNEL_ID   the first #part-id channel, part-id-1 (blank: the channel named part-id); part-id-1 to
+                       part-id-5 are #part-id channels by their names
   BEAR_KEEP_DAYS       days a run's photos stay on the server (4; 0 = for good). They stay in Discord
   BEAR_EBAY_DAILY_LIMIT  eBay's daily call allowance (5000); the error channel hears at 80% of it
   BEAR_NO_NUMBER       off stops pricing parts with no part number by what they are (on); read at each /run
