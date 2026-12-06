@@ -54,7 +54,7 @@ SEARCHING = set()              # cards whose photo search is running now
 READING = {}                   # folder id: photos of that folder being read now
 TIMEOUT = 180                  # seconds before a read or a photo search is stopped
 LOCATIONS = {"nsr": "near side rear", "nsf": "near side front", "osr": "off side rear", "osf": "off side front"}
-END_LOCATIONS = {"front": "front", "rear": "rear"}
+FRONT_REAR = ("front", "rear")
 NOTICE_SECONDS = 20            # how long the note on a deleted photo stays up
 FOLDER = Path("part-id")       # set by setup()
 ENV = lambda: dict(os.environ)   # noqa: E731  the photo search's environment (bot.py: run_env)
@@ -182,8 +182,8 @@ def photo_read(card):
 
 
 def side_code(card):
-    """NSF, OSR, FRONT, REAR ... for the card's picked place on the car, or None."""
-    names = {v: k.upper() for k, v in {**LOCATIONS, **END_LOCATIONS}.items()}
+    """NSF, OSR, FRONT, REAR ... for the card's picked location on the car, or None."""
+    names = {**{v: k.upper() for k, v in LOCATIONS.items()}, **{name: name.upper() for name in FRONT_REAR}}
     return names.get(card.get("location"))
 
 
@@ -277,8 +277,8 @@ class Buttons(discord.ui.View):
         self.add_item(NoNumber(chosen == "none"))
         for key, name in LOCATIONS.items():
             self.add_item(Location(key, name, bool(card) and card.get("location") == name, row=1))
-        for key, name in END_LOCATIONS.items():
-            self.add_item(Location(key, name, bool(card) and card.get("location") == name, row=2))
+        for name in FRONT_REAR:
+            self.add_item(Location(name, name, bool(card) and card.get("location") == name, row=2))
 
 
 class Pick(discord.ui.Button):

@@ -228,8 +228,9 @@ def market_titles(run, trace=None):
     return {img: t.get("market_titles") or [] for img, t in tr.items() if isinstance(t, dict)}
 
 
-POSITION_WORDS = {"front", "rear", "left", "right", "near", "off", "side", "nearside", "offside", "n/s", "o/s",
-                  "ns", "os", "nsf", "osf", "nsr", "osr", "lh", "rh", "driver", "passenger"}
+FRONT_REAR_WORDS = {"front", "rear"}
+POSITION_WORDS = FRONT_REAR_WORDS | {"left", "right", "near", "off", "side", "nearside", "offside", "n/s", "o/s",
+                                     "ns", "os", "nsf", "osf", "nsr", "osr", "lh", "rh", "driver", "passenger"}
 
 
 def no_number_sides(run, trace=None):
@@ -247,16 +248,16 @@ def no_number_sides(run, trace=None):
 
 
 CARD_LOCATIONS = "locations.json"
-END_PLACES = {"FRONT": "Front", "REAR": "Rear"}
+FRONT_REAR = {"FRONT": "Front", "REAR": "Rear"}
 
 
-def place_name(code):
-    """The words put at the start of a part name for a side or Front/Rear code, or ''."""
-    return price_without_number.SIDES.get(code or "") or END_PLACES.get(code or "", "")
+def location_name(code):
+    """The words put at the start of a part name for a location code (side or Front/Rear), or ''."""
+    return price_without_number.SIDES.get(code or "") or FRONT_REAR.get(code or "", "")
 
 
 def card_locations(run):
-    """{photo name: place code} for the parts whose place on the car was picked on their #part-id card
+    """{photo name: location code} for the parts whose location on the car was picked on their #part-id card
     (locations.json, written by the bot before the run; {} for a car channel's run, which has none)."""
     try:
         data = json.loads((Path(run) / CARD_LOCATIONS).read_text())
@@ -264,7 +265,7 @@ def card_locations(run):
         return {}
     if not isinstance(data, dict):
         return {}
-    return {str(k): v for k, v in data.items() if isinstance(v, str) and place_name(v)}
+    return {str(k): v for k, v in data.items() if isinstance(v, str) and location_name(v)}
 
 
 NULL_PART_FAILURES = {
@@ -300,12 +301,15 @@ def failed_info(f, trace):
 
 
 def no_number_name(name, side):
-    """The name of a part priced with no part number (no-number pricing), or of any part whose place on the
-    car was picked on its #part-id card. Its listing can be for another side or position of the same part
-    (owner: a door handle is a door handle), so the listing's position words are dropped and our part's
-    own side goes first: "Near Side Front Door Handle"."""
-    words = [w for w in name.split() if w.lower() not in POSITION_WORDS] or name.split()
-    lead = place_name(side)
+    """The name of a part priced with no part number (no-number pricing), or of any part whose location on
+    the car was picked on its #part-id card. Its listing can be for another side or position of the same
+    part (owner: a door handle is a door handle), so for a side (NSF, OSR ...) every position word is
+    dropped and the part's own location goes first ("Near Side Front Door Handle"). For Front or Rear on
+    its own, only front and rear words are dropped so Left, Right and other side words stay ("Front Left
+    Door Handle", "Front Headlight Right")."""
+    drop = FRONT_REAR_WORDS if side in FRONT_REAR else POSITION_WORDS
+    words = [w for w in name.split() if w.lower() not in drop] or name.split()
+    lead = location_name(side)
     return " ".join(([lead] if lead else []) + words)
 
 

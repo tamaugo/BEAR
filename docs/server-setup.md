@@ -330,8 +330,10 @@ Answers can be changed; the last one counts and the card shows who gave it.
 to check by eye. If the photo reader finds no number at all, the card starts as *No part number* and
 searches straight away. Clicking 🚫 again goes back to option 1; picking 1-3 or typing a number replaces it.
 
-Under them, four location buttons: **Near side rear**, **Near side front**, **Off side rear**,
-**Off side front**. Nothing picked leaves the location blank; clicking the picked one again clears it.
+Under them, four side location buttons (**Near side rear**, **Near side front**, **Off side rear**,
+**Off side front**), and separate **Front** and **Rear** buttons on their own row for parts with no side.
+One location per card: picking Front or Rear clears a side (and vice versa), nothing picked leaves the
+location blank, and clicking the picked button again clears it.
 
 **How `/sheet` prices.** It waits for photos still being read, then lays the folder out as a run, exactly as
 a car channel's: `photos/001.jpg ...` in the order they were posted, `photos.tsv`, and `reads.json`, one photo

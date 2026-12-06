@@ -96,6 +96,9 @@ def unit_checks():
     check("name, side first", a.no_number_name("Rear Door Handle", "NSF"), "Near Side Front Door Handle")
     check("name, no side", a.no_number_name("Towing Eye", None), "Towing Eye")
     check("name, only position words", a.no_number_name("Front", "OS"), "Off Side Front")
+    check("name, Front keeps Left", a.no_number_name("Front Left Door Handle", "FRONT"), "Front Left Door Handle")
+    check("name, Front replaces Rear but keeps Left", a.no_number_name("Rear Light Left", "FRONT"), "Front Light Left")
+    check("name, Front keeps Right", a.no_number_name("Headlight Right", "FRONT"), "Front Headlight Right")
     check("other generation", s4.fits_car("FORD FOCUS MK2 05-12 ACCELERATOR PEDAL", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), False)
     check("same generation", s4.fits_car("Ford Focus Mk3 Front Door Lock Latch", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
     check("both generations", s4.fits_car("Ford Focus Mk2 Mk3 handle", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
@@ -281,16 +284,18 @@ def card_location_checks():
           "002.jpg |  | MAZDA 6 FRONT LEFT EXTERIOR DOOR HANDLE | 33716 | 24.99 | https://www.ebay.co.uk/itm/1",
           "003.jpg | 1K0615601 | VW BRAKE CALIPER | 33564 | 30.99 | https://www.ebay.co.uk/itm/2",
           "004.jpg | 8E0955711 | AUDI REAR WIPER MOTOR | 33657 | 29.99 | https://www.ebay.co.uk/itm/3",
-          "005.jpg |  | FORD REAR BUMPER | 33640 | 79.99 | https://www.ebay.co.uk/itm/4"]
+          "005.jpg |  | FORD REAR BUMPER | 33640 | 79.99 | https://www.ebay.co.uk/itm/4",
+          "006.jpg | 8K0941030 | AUDI HEADLIGHT RIGHT | 33710 | 89.99 | https://www.ebay.co.uk/itm/5"]
     (run / "agent2_results.md").write_text("\n".join(a2) + "\n")
     (run / "trace.json").write_text(json.dumps({"002.jpg": {"no_number": {"side": "NSF"}}}))
     (run / "locations.json").write_text(json.dumps(
-        {"001.jpg": "NSF", "002.jpg": "OSR", "003.jpg": "middle", "004.jpg": "REAR", "005.jpg": "FRONT"}))
+        {"001.jpg": "NSF", "002.jpg": "OSR", "003.jpg": "middle", "004.jpg": "REAR", "005.jpg": "FRONT",
+         "006.jpg": "FRONT"}))
     check("card locations read", a.card_locations(run),
-          {"001.jpg": "NSF", "002.jpg": "OSR", "004.jpg": "REAR", "005.jpg": "FRONT"})
+          {"001.jpg": "NSF", "002.jpg": "OSR", "004.jpg": "REAR", "005.jpg": "FRONT", "006.jpg": "FRONT"})
     check("no locations file", a.card_locations(TMP), {})
     names = {"i0": "Rear Left Door Handle", "i1": "Front Left Exterior Door Handle", "i2": "Front Brake Caliper",
-             "i3": "Rear Wiper Motor", "i4": "Rear Bumper"}
+             "i3": "Rear Wiper Motor", "i4": "Rear Bumper", "i5": "Headlight Right"}
     was = a.clean_names, a.start_model
     a.clean_names, a.start_model = (lambda rows, model=None, others=None: {k: names[k] for k in rows}), (lambda: "m")
     try:
@@ -304,6 +309,8 @@ def card_location_checks():
     check("no place picked: name as before", lines[2].split(" | ")[0], f"{V} - Front Brake Caliper 1K0615601")
     check("rear card place: Rear first, not doubled", lines[3].split(" | ")[0], f"{V} - Rear Wiper Motor 8E0955711")
     check("front card place: replaces listing's Rear", lines[4].split(" | ")[0], f"{V} - Front Bumper")
+    check("front card place on numbered part: keeps Right", lines[5].split(" | ")[0],
+          f"{V} - Front Headlight Right 8K0941030")
 
 
 def fallback_checks():
