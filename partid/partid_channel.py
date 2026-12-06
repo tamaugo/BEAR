@@ -6,7 +6,12 @@
                         reply card has the top 3 by Jev's score, most likely first (Jev's order, never Gemini's).
                         Buttons 1, 2, 3 pick one; ✏️ Type your own opens a box for a correction; 🚫 No part
                         number marks a part with no number. Until someone picks, the answer is 1, or no part
-                        number when the reader found none. A second row of buttons gives the part's side on
+                        number when the reader found none. BEAR also finds the part's name (partid/find_part_name.py:
+                        from the number's eBay listings, or null part ID for null parts behind
+                        BEAR_PARTID_NULL_PART_ID): ✅ Name OK verifies it and ✏️ Change name lets you type
+                        the right name and looks it up on eBay UK. Number and name are changed independently
+                        (a name a person checked or typed stays when the number changes; a name BEAR found
+                        is looked up again for the new number). A second row of buttons gives the part's side on
                         the car (near side rear, near side front, off side rear, off side front), and a third
                         row gives Front and Rear on their own for parts with no side; clicking the picked one
                         again clears it. Answers can be changed; the last one counts.
@@ -42,7 +47,7 @@ it part-id-1, keeping its messages and any open folder).
 How a card looks is card_text() and Buttons below. The buttons keep working after a restart: the bot
 registers Buttons() once (bot.py setup_hook) and each click finds its card file by the message id.
 """
-import asyncio, json, logging, os, shutil, signal, sys, time
+import asyncio, json, logging, os, shutil, signal, sys, tempfile, time
 from pathlib import Path, PurePath
 
 import discord
@@ -52,12 +57,15 @@ from rename_photos import is_image
 log = logging.getLogger("bear-bot")
 RUN = Path(__file__).resolve().parent.parent / "partid" / "find_part_number.py"
 SEARCH = Path(__file__).resolve().parent.parent / "partid" / "photo_search.py"
+NAME = Path(__file__).resolve().parent.parent / "partid" / "find_part_name.py"
 OLD_CHANNEL = "part-id"        # the old single #part-id channel's name
 CHANNELS = [f"part-id-{n}" for n in range(1, 6)]   # the five #part-id channels, all working the same
 HOW_MANY = 3                   # options shown (partid/find_part_number.py HOW_MANY)
 READS = asyncio.Semaphore(4)   # photos read at once
 SEARCHES = asyncio.Semaphore(2)   # eBay photo searches at once
+NAMES = asyncio.Semaphore(3)   # part name lookups at once
 SEARCHING = set()              # cards whose photo search is running now
+NAMING = set()                 # cards whose name lookup is running now
 READING = {}                   # folder id: photos of that folder being read now
 TIMEOUT = 180                  # seconds before a read or a photo search is stopped
 LOCATIONS = {"nsr": "near side rear", "nsf": "near side front", "osr": "off side rear", "osf": "off side front"}
@@ -180,7 +188,11 @@ def posted(card):
 def photo_read(card):
     """The /run steps' photo read (run_steps/read_photos.py's layout) for one card: the photo reader's
     description of the part, with the card's answer as the one number. A no-part-number card has no
-    number, so the /run steps price it as a part with no number."""
+    number, so the /run steps price it as a part with no number.
+    The description is replaced by the card's part name when a person checked or typed it, or, on a
+    no-part-number card, when null part ID found it. A name BEAR took from a number's own top eBay listing
+    is never passed on: the /run steps check that number's listings against what the photo shows, and a
+    name taken from those same listings would always agree with them."""
     raw = ((card.get("read") or {}).get("agent1") or {}).get("raw")
     try:
         read = json.loads(raw) if raw else {}
@@ -188,6 +200,9 @@ def photo_read(card):
         read = {}
     read = {k: read[k] for k in ("has_any_text", "part_description", "item_count", "visual_features")
             if isinstance(read, dict) and k in read}
+    if card.get("part_name") and (named_by_person(card) or (
+            name_key(card) == "none" and card.get("name_source") in ("null_part_id", "null_part_id_fallback"))):
+        read["part_description"] = card["part_name"]
     number = card.get("answer") if card.get("how") != "none" else None
     read["candidates"] = ([{"text": number, "role": "primary", "legibility": "clear", "alt_readings": [],
                             "note": f"the answer on its #part-id card ({card.get('how')})"}] if number else [])
@@ -242,7 +257,6 @@ def card_text(card):
     if card.get("how") == "none":
         lines.append(f"Answer: 🚫 **No part number**, marked by {card['by']}" if card.get("by")
                      else "Answer: 🚫 **No part number** (Agent 1 found none)")
-        lines += matches_text(card)
     elif card["answer"] is None:
         lines.append("Answer: none yet")
     elif card["how"] == "default":
@@ -251,11 +265,66 @@ def card_text(card):
         lines.append(f"Answer: **{card['choice']}** `{shown(card['answer'])}`, picked by {card['by']}")
     else:
         lines.append(f"Answer: ✏️ `{shown(card['answer'])}`, typed by {card['by']}")
+    lines += name_lines(card)
+    if card.get("how") == "none" and card.get("name_source") != "null_part_id":
+        lines += matches_text(card)
     if card.get("location"):
         lines.append(f"Location: **{card['location']}**, picked by {card['location_by']}")
     else:
         lines.append("Location: none yet")
     return "\n".join(lines)
+
+
+def _format_listing(listing):
+    """One eBay listing formatted for a card: title link, price and eBay category."""
+    title = discord.utils.escape_markdown(" ".join(str(listing.get("title") or "listing").split())[:80])
+    title = title.replace("[", "(").replace("]", ")")
+    url = listing.get("url") or ""
+    parts = [f"[{title}](<{url}>)" if url else title]
+    price = listing.get("sell_price") if listing.get("sell_price") is not None else listing.get("price")
+    if price is not None and float(price) > 0:
+        parts.append(f"£{float(price):.2f}")
+    if listing.get("category"):
+        parts.append(f"cat {listing['category']}")
+    return " · ".join(parts)
+
+
+def name_lines(card):
+    """The part name, who verified or changed it, and its eBay / null part ID listing."""
+    lines = []
+    name = card.get("part_name")
+    how = card.get("name_how")
+    src = card.get("name_source")
+    looking = card.get("name_looking")
+    src_note = {"null_part_id": " (from null part ID)", "number": " (from eBay)",
+                "null_part_id_fallback": " (null part ID not sure)"}.get(src, "")
+    if looking and not name:
+        lines.append("Part name: looking…")
+    elif name:
+        if how == "verified":
+            lines.append(f"Part name: ✅ **{shown(name)}**{src_note}, verified by {card['name_by']}")
+        elif how == "typed":
+            lines.append(f"Part name: ✏️ **{shown(name)}**, changed by {card['name_by']}")
+        else:
+            lines.append(f"Part name: **{shown(name)}**{src_note} (not verified yet)")
+    elif card.get("name_error"):
+        lines.append("Part name: lookup failed")
+    elif src == "null_part_id_fallback":
+        lines.append("Part name: none (null part ID not sure)")
+    else:
+        lines.append("Part name: none yet")
+
+    listing = card.get("name_listing")
+    if how == "typed" and looking:
+        lines.append("eBay lookup: looking…")
+    elif how == "typed" and card.get("name_error"):
+        lines.append("eBay lookup: failed")
+    elif listing:
+        prefix = "Null part ID" if src == "null_part_id" else "eBay"
+        lines.append(f"{prefix}: {_format_listing(listing)}")
+    elif how == "typed":
+        lines.append("eBay lookup: no matching listing found")
+    return lines
 
 
 def matches_text(card):
@@ -277,7 +346,7 @@ def matches_text(card):
 class Buttons(discord.ui.View):
     """1, 2, 3 (as many as there are options), ✏️ Type your own and 🚫 No part number; the current answer's
     button is green.
-    Under them the four side locations, and Front / Rear on their own row, the picked one green.
+    Under them the four side locations, Front / Rear on row 2, and ✅ Name OK / ✏️ Change name on row 3.
     Buttons() with no card has all of them, for registering after a restart."""
 
     def __init__(self, card=None):
@@ -292,6 +361,8 @@ class Buttons(discord.ui.View):
             self.add_item(Location(key, name, bool(card) and card.get("location") == name, row=1))
         for name in FRONT_REAR:
             self.add_item(Location(name, name, bool(card) and card.get("location") == name, row=2))
+        self.add_item(VerifyName(bool(card) and card.get("name_how") == "verified"))
+        self.add_item(ChangeName(bool(card) and card.get("name_how") == "typed"))
 
 
 class Pick(discord.ui.Button):
@@ -305,7 +376,9 @@ class Pick(discord.ui.Button):
         if card is None or self.i > len(card["options"]):
             return await inter.response.send_message("This card isn't saved any more.", ephemeral=True)
         answer(card, self.i, card["options"][self.i - 1]["text"], "picked", inter.user)
+        look_up = number_changed(card)
         await inter.response.edit_message(content=card_text(card), view=Buttons(card))
+        await after_number_change(card, inter.message, look_up)
 
 
 class TypeOwn(discord.ui.Button):
@@ -338,9 +411,9 @@ class TypeBox(discord.ui.Modal, title="Type the part number"):
             answer(card, "typed", typed, "typed", inter.user)
         else:   # blank: back to the most likely (none found: back to no part number)
             default(card)
+        look_up = number_changed(card)
         await inter.response.edit_message(content=card_text(card), view=Buttons(card))
-        if card["how"] == "none":
-            await find_matches(card["card"], inter.message)
+        await after_number_change(card, inter.message, look_up)
 
 
 class NoNumber(discord.ui.Button):
@@ -356,9 +429,79 @@ class NoNumber(discord.ui.Button):
             default(card)
         else:
             answer(card, "none", None, "none", inter.user)
+        look_up = number_changed(card)
         await inter.response.edit_message(content=card_text(card), view=Buttons(card))
-        if card["how"] == "none":
-            await find_matches(card["card"], inter.message)
+        await after_number_change(card, inter.message, look_up)
+
+
+class VerifyName(discord.ui.Button):
+    def __init__(self, verified):
+        super().__init__(label="Name OK", emoji="\N{WHITE HEAVY CHECK MARK}", custom_id="partid:name:ok", row=3,
+                         style=discord.ButtonStyle.success if verified else discord.ButtonStyle.secondary)
+
+    async def callback(self, inter):
+        card = load(inter.message.id)
+        if card is None:
+            return await inter.response.send_message("This card isn't saved any more.", ephemeral=True)
+        if card.get("name_how") == "typed":
+            return await inter.response.send_message(
+                f"This name was typed by {card.get('name_by')}, so it already counts as checked. Change it with "
+                "✏️ Change name, or leave that box blank to go back to the name BEAR found.", ephemeral=True)
+        if not card.get("part_name"):
+            return await inter.response.send_message(
+                "No part name to verify yet — type one with ✏️ Change name.", ephemeral=True)
+        look_up = False
+        if card.get("name_how") == "verified":   # unticked: back to the name BEAR found for the card's number
+            look_up = not use_found_name(card)
+        else:
+            card.update(name_how="verified", name_by=inter.user.mention,
+                        name_by_name=str(inter.user), name_at=time.time())
+        save(card)
+        await inter.response.edit_message(content=card_text(card), view=Buttons(card))
+        if look_up:
+            await find_name(card["card"], inter.message)
+
+
+class ChangeName(discord.ui.Button):
+    def __init__(self, typed):
+        super().__init__(label="Change name", emoji="\N{PENCIL}\N{VARIATION SELECTOR-16}",
+                         custom_id="partid:name:edit", row=3,
+                         style=discord.ButtonStyle.success if typed else discord.ButtonStyle.primary)
+
+    async def callback(self, inter):
+        card = load(inter.message.id)
+        if card is None:
+            return await inter.response.send_message("This card isn't saved any more.", ephemeral=True)
+        await inter.response.send_modal(NameBox(card))
+
+
+class NameBox(discord.ui.Modal, title="Change the part name"):
+    part_name = discord.ui.TextInput(label="Part name (leave blank for automatic)", required=False, max_length=100)
+
+    def __init__(self, card):
+        super().__init__()
+        self.card_id = card["card"]
+        if card.get("part_name"):
+            self.part_name.placeholder = card["part_name"][:100]
+
+    async def on_submit(self, inter):
+        card = load(self.card_id)
+        if card is None:
+            return await inter.response.send_message("This card isn't saved any more.", ephemeral=True)
+        typed = " ".join(self.part_name.value.split())
+        if typed:
+            card.update(part_name=typed, name_source="typed", name_how="typed",
+                        name_by=inter.user.mention, name_by_name=str(inter.user), name_at=time.time(),
+                        name_listing=None, name_error=None, name_looking=True)
+            save(card)
+            await inter.response.edit_message(content=card_text(card), view=Buttons(card))
+            await lookup_name(card["card"], inter.message, typed)
+        else:   # blank: back to the name BEAR found for the card's number (looked up if not found yet)
+            look_up = not use_found_name(card)
+            save(card)
+            await inter.response.edit_message(content=card_text(card), view=Buttons(card))
+            if look_up:
+                await find_name(card["card"], inter.message)
 
 
 class Location(discord.ui.Button):
@@ -457,6 +600,7 @@ async def refuse(msg, folder):
 
 
 async def one(msg, att, n, env, folder):
+    reply = None
     try:
         FOLDER.mkdir(parents=True, exist_ok=True)
         path = FOLDER / f"{msg.id}-{n}{PurePath(att.filename).suffix.lower()}"
@@ -470,6 +614,9 @@ async def one(msg, att, n, env, folder):
                     "posted": msg.created_at.timestamp(), "location": None, "location_by": None,
                     "options": options, "choice": 1 if options else "none", "answer": options[0]["text"] if options else None,
                     "how": "default" if options else "none", "by": None, "by_name": None, "at": time.time(),
+                    "part_name": None, "name_source": None, "name_how": None, "name_by": None,
+                    "name_by_name": None, "name_at": None, "name_listing": None, "name_error": None,
+                    "name_looking": True, "name_found": {},
                     "matches": None, "matches_error": None, "read": out}
             reply = await msg.reply(card_text(card), view=Buttons(card), mention_author=False)
             card["card"] = reply.id
@@ -485,15 +632,165 @@ async def one(msg, att, n, env, folder):
         READING[folder["id"]] -= 1
         if READING[folder["id"]] <= 0:
             del READING[folder["id"]]
-    if card["how"] == "none":   # no number found: look for the part by its photo straight away
-        await find_matches(card["card"], reply, env)
+    # The card is saved, so the photo no longer counts as being read: /sheet doesn't wait for its name,
+    # and uses the photo reader's description if the name isn't found by then.
+    await find_name(card["card"], reply, env)
+
+
+def name_key(card):
+    """What the card's name is found for: "none" for a part with no number, else "number:<its number>"."""
+    if card.get("how") == "none" or not card.get("answer"):
+        return "none"
+    return f"number:{card['answer']}"
+
+
+def named_by_person(card):
+    """True when a person checked (✅ Name OK) or typed (✏️ Change name) the card's part name."""
+    return card.get("name_how") in ("verified", "typed")
+
+
+def use_found_name(card):
+    """Put the name BEAR found for the card's number (or for no number) on the card, so a name found for
+    another number is never left showing. Each number's name is kept on the card (name_found), so going
+    back to a number costs nothing. Returns False when it hasn't been found yet: the name is left empty
+    and shown as being looked up."""
+    found = (card.get("name_found") or {}).get(name_key(card))
+    name = (found or {}).get("part_name")
+    card.update(part_name=name, name_source=(found or {}).get("name_source"),
+                name_how="auto" if name else None, name_by=None, name_by_name=None, name_at=time.time(),
+                name_listing=(found or {}).get("name_listing"), name_error=None, name_looking=not found)
+    return bool(found)
+
+
+def number_changed(card):
+    """After the card's number changes (picked, typed or 🚫): a name a person checked or typed stays; any
+    other name is swapped for the one found for the new number. Saves the card. Returns True when that
+    name still has to be looked up."""
+    if named_by_person(card):
+        return False
+    look_up = not use_found_name(card)
+    save(card)
+    return look_up
+
+
+async def after_number_change(card, message, look_up, env=None):
+    """Looks the name up for the card's new number when needed; a no-part-number card also gets its eBay
+    look-alikes, unless null part ID is sure what the part is."""
+    if look_up:
+        await find_name(card["card"], message, env)
+    elif card.get("how") == "none":
+        await find_matches(card["card"], message, env)
+
+
+def _read_dict(card):
+    """The photo reader's raw JSON dict for passing to partid/find_part_name.py."""
+    raw = ((card.get("read") or {}).get("agent1") or {}).get("raw")
+    try:
+        d = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+async def _name_for(card, key, run_env):
+    """partid/find_part_name.py on the card's photo: by its number, or by null part ID for no number.
+    Returns (its answer, None), or (None, the error) when it failed or was stopped after TIMEOUT."""
+    tmp_read = None
+    try:
+        fd, tmp_read = tempfile.mkstemp(prefix="partid-read-", suffix=".json")
+        with os.fdopen(fd, "w") as f:
+            json.dump(_read_dict(card), f)
+        if key == "none":
+            args = ["null", card["photo"], card.get("car") or "", tmp_read]
+        else:
+            args = ["number", card["photo"], card.get("car") or "", card["answer"], tmp_read]
+        async with NAMES:
+            return await script(NAME, args, run_env), None
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        log.warning("part-id name lookup failed for %s: %s", card.get("photo_name"), e)
+        return None, str(e)[-300:]
+    finally:
+        if tmp_read:
+            try:
+                os.unlink(tmp_read)
+            except OSError:
+                pass
+
+
+async def find_name(card_id, message, env=None):
+    """Find the part's name for the card's number (from the number's eBay listings) or, for a part with no
+    number, from null part ID. A name a person checked or typed is never replaced. If the number changes
+    while the name is looked up, it is looked up again for the new number (up to 3 times in all), so the
+    card never shows a name found for a number it no longer has. Redraws the card."""
+    card = load(card_id)
+    if card is None or card_id in NAMING:
+        return   # the lookup already running sees a changed number when it ends, and looks again
+    NAMING.add(card_id)
+    run_env = {**(env or ENV()), "BEAR_SPEND_LEDGER": str(FOLDER / "spend.jsonl")}
+    try:
+        key, tries = name_key(card), 0
+        while True:
+            out, error = await _name_for(card, key, run_env)
+            tries += 1
+            card = load(card_id) or card   # buttons may have been clicked while the name was looked up
+            if out is not None and not out.get("error"):
+                card["name_found"] = {**(card.get("name_found") or {}), key: {
+                    "part_name": out.get("name"), "name_source": out.get("source"),
+                    "name_listing": out.get("listing")}}
+            if key == "none" and out is not None and out.get("fallback_matches") is not None:
+                card.update(matches=out["fallback_matches"], matches_error=None, matches_at=time.time())
+            now = name_key(card)
+            if now == key or now in (card.get("name_found") or {}) or tries >= 3:
+                break
+            key = now
+        if not named_by_person(card) and not use_found_name(card) and name_key(card) == key:
+            # Not found: the lookup failed or answered with an error. Shown on the card; tried again next time.
+            got = out or {}
+            card.update(part_name=got.get("name"), name_source=got.get("source"),
+                        name_how="auto" if got.get("name") else None, name_listing=got.get("listing"),
+                        name_error=got.get("error") or error)
+        card["name_looking"] = False
+        save(card)
+    finally:
+        NAMING.discard(card_id)
+    if message is not None:
+        await safe(message.edit(content=card_text(card), view=Buttons(card)))
+    if card.get("how") == "none" and card.get("matches") is None:
+        await find_matches(card_id, message, env)
+
+
+async def lookup_name(card_id, message, typed_name, env=None):
+    """Look up a user-changed part name on eBay UK with the folder's car and redraw the card."""
+    card = load(card_id)
+    if card is None:
+        return
+    run_env = {**(env or ENV()), "BEAR_SPEND_LEDGER": str(FOLDER / "spend.jsonl")}
+    listing, error = None, None
+    try:
+        async with NAMES:
+            out = await script(NAME, ["lookup", card.get("car") or "", typed_name], run_env)
+        listing, error = out.get("listing"), out.get("error")
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        log.warning("part-id typed name lookup failed for %s: %s", card.get("photo_name"), e)
+        error = str(e)[-300:]
+    card = load(card_id) or card
+    if card.get("name_how") == "typed" and card.get("part_name") == typed_name:
+        card.update(name_listing=listing, name_error=error, name_looking=False)
+        save(card)
+        if message is not None:
+            await safe(message.edit(content=card_text(card), view=Buttons(card)))
 
 
 async def find_matches(card_id, message, env=None):
     """eBay photo search for a card marked no part number: once per card (a failed search is tried again
-    when the card is marked again). The look-alikes are saved on the card and the card's message (if given) is redrawn."""
+    when the card is marked again), and not at all when null part ID is sure what the part is. The look-alikes are saved on the card and the card's message (if given) is redrawn."""
     card = load(card_id)
-    if card is None or card.get("matches") is not None or card_id in SEARCHING:
+    if (card is None or card.get("matches") is not None or card_id in SEARCHING
+            or card.get("name_source") == "null_part_id"):   # null part ID is sure: no look-alikes needed
         return
     SEARCHING.add(card_id)
     try:
@@ -510,7 +807,7 @@ async def find_matches(card_id, message, env=None):
         save(card)
     finally:
         SEARCHING.discard(card_id)
-    if message is not None and card.get("how") == "none":
+    if message is not None and card.get("how") == "none" and card.get("name_source") != "null_part_id":
         await safe(message.edit(content=card_text(card), view=Buttons(card)))
 
 

@@ -43,6 +43,7 @@ Settings come from the environment, then .env at the repo root (docs/server-setu
   BEAR_NO_NUMBER       off stops pricing parts with no part number by what they are (on); read at each /run
   BEAR_NO_NUMBER_NAMER a vision model that names those parts (blank: the photo read's description, no extra cost)
   BEAR_NULL_PART_ID    null part ID mode: off (default), test (side-by-side tab), or on; read at each /run
+  BEAR_PARTID_NULL_PART_ID  null part ID on #part-id cards: on (default) or off, independent of BEAR_NULL_PART_ID
   BEAR_TEST_SET        on collects the part number test set (run_steps/collect_test_parts.py); off by default; read at each /run
 Looking after itself (upkeep.py): every /run is added to the usage log; once a day old photos are
 cleared and the keys, credit and disk are checked (the error channel hears only about problems);

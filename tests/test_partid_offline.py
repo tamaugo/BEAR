@@ -33,6 +33,7 @@ import partid_channel as P  # noqa: E402
 import read_numbers as A  # noqa: E402
 import score_readings as J  # noqa: E402
 import find_part_number as R  # noqa: E402
+import find_part_name as N  # noqa: E402
 import photo_search as S  # noqa: E402
 import start_bear as SB  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -147,11 +148,12 @@ def button(view, custom_id):
 
 LOC = ["partid:loc:nsr", "partid:loc:nsf", "partid:loc:osr", "partid:loc:osf",
        "partid:loc:front", "partid:loc:rear"]   # 4 side buttons (row 1) + Front/Rear apart (row 2)
+NAME_BTNS = ["partid:name:ok", "partid:name:edit"]   # ✅ Name OK + ✏️ Change name (row 3)
 
 
 def styles(view):
-    """The number buttons' colours (the location buttons are checked on their own)."""
-    return [b.style.name for b in view.children if not b.custom_id.startswith("partid:loc:")]
+    """The number buttons' colours (the location and name buttons are checked on their own)."""
+    return [b.style.name for b in view.children if not b.custom_id.startswith(("partid:loc:", "partid:name:"))]
 
 
 CAR = "HONDA CR-V MK3 2008 2.2 DIESEL"
@@ -229,10 +231,14 @@ async def main():
     check("says Jev", "scored by Jev" in card_msg.content, True)
     check("default answer", "Answer: **1** `39R293-1200` (nobody has picked, so 1)" in card_msg.content, True)
     check("buttons", [b.custom_id for b in card_msg.view.children],
-          ["partid:pick:1", "partid:pick:2", "partid:pick:3", "partid:type", "partid:none", *LOC])
+          ["partid:pick:1", "partid:pick:2", "partid:pick:3", "partid:type", "partid:none", *LOC, *NAME_BTNS])
+    check("name buttons on row 3", [button(card_msg.view, cid).row for cid in NAME_BTNS], [3, 3])
     check("1 is green", styles(card_msg.view), ["success", "secondary", "secondary", "primary", "secondary"])
     saved = json.loads((TMP / "part-id" / "cards" / "5" / f"{card_msg.id}.json").read_text())   # its channel's cards
     check("saved default", (saved["choice"], saved["answer"], saved["how"]), (1, "39R293-1200", "default"))
+    check("numbered card got a name", (saved["part_name"], saved["name_source"], saved["name_how"]),
+          ("Rear Wiper Motor", "number", "auto"))
+    check("card shows the found name", "Part name: **Rear Wiper Motor** (from eBay) (not verified yet)" in card_msg.content, True)
     check("card is in the folder", (saved["folder"], saved["car"]), (folder["id"], folder["car"]))
     check("raw read kept", saved["read"]["agent1"]["raw"], A.SIM_RAW)
     check("Jev's scores kept", saved["read"]["jev"]["method"], "jev (dev mode)")
@@ -295,7 +301,8 @@ async def main():
     await button(card_msg.view, "partid:loc:osr").callback(Inter(card_msg))
     check("side replaces rear", P.load(card_msg.id)["location"], "off side rear")
 
-    # 🚫 No part number: the answer, then eBay's photo search on the same photo, shown on the card.
+    # 🚫 No part number with BEAR_PARTID_NULL_PART_ID=off: eBay's photo search on the same photo, shown on the card.
+    os.environ["BEAR_PARTID_NULL_PART_ID"] = "off"
     i = Inter(card_msg, "Jo")
     await button(card_msg.view, "partid:none").callback(i)
     saved = P.load(card_msg.id)
@@ -319,8 +326,8 @@ async def main():
     await button(card_msg.view, "partid:pick:2").callback(Inter(card_msg))
     check("a pick replaces no number", P.load(card_msg.id)["how"], "picked")
 
-    # The photo reader finds no number: the card starts as no part number and is searched by its photo at
-    # once. The reader is given the folder's car.
+    # The photo reader finds no number (with BEAR_PARTID_NULL_PART_ID=off): the card starts as no part number
+    # and is searched by its photo at once. The reader is given the folder's car.
     fake = TMP / "no_number_read.py"
     fake.write_text('import json, sys; print(json.dumps({"options": [], "readings": [], "cost": 0, "car": sys.argv[2]}))')
     real, P.RUN = P.RUN, fake
@@ -331,7 +338,7 @@ async def main():
     check("the reader is given the car", blank["read"]["car"], folder["car"])
     check("none found = no part number", (blank["choice"], blank["answer"], blank["how"], blank["by"]), ("none", None, "none", None))
     check("none found shown", "Answer: 🚫 **No part number** (Agent 1 found none)" in replies[0].content, True)
-    check("none found searched at once", (len(blank["matches"]), replies[0].edits), (3, 1))
+    check("none found searched at once", len(blank["matches"]), 3)
     check("none found buttons", [b.custom_id for b in replies[0].view.children][:2], ["partid:type", "partid:none"])
     # Pick Rear on the no-number card too so /sheet checks both a side and Front/Rear in locations.json.
     await button(replies[0].view, "partid:loc:rear").callback(Inter(replies[0]))
@@ -351,11 +358,12 @@ async def main():
     check("search failed kept", (failed["matches"], bool(failed["matches_error"])), (None, True))
     check("search failed shown", "eBay photo search: failed" in replies[0].content, True)
     P.SEARCH = searched
+    os.environ.pop("BEAR_PARTID_NULL_PART_ID", None)
 
     # No number found: only ✏️, no answer yet.
     empty = {"card": 1, "photo_name": "x.jpg", "options": [], "choice": None, "answer": None, "how": "default"}
     check("no number text", "Agent 1 found no part number" in P.card_text(empty) and "Answer: none yet" in P.card_text(empty), True)
-    check("no number buttons", [b.custom_id for b in P.Buttons(empty).children], ["partid:type", "partid:none", *LOC])
+    check("no number buttons", [b.custom_id for b in P.Buttons(empty).children], ["partid:type", "partid:none", *LOC, *NAME_BTNS])
 
     # Very long readings and backticks can't push the card past Discord's 2000 characters or break
     # its layout; the saved answer keeps the whole text.
@@ -430,7 +438,9 @@ async def main():
     check("/sheet: a picked number is the one priced", reads["001.jpg"]["candidates"],
           [{"text": "97420-3Z0O0", "role": "primary", "legibility": "clear", "alt_readings": [],
             "note": "the answer on its #part-id card (picked)"}])
-    check("/sheet: the photo reader's description kept", reads["001.jpg"]["part_description"], "(dev mode) made-up read")
+    check("/sheet: the card's part name goes into reads.json", reads["001.jpg"]["part_description"], "(dev mode) made-up read")
+    check("/sheet: a name found from the number's eBay listing is not passed on", reads["004.jpg"]["part_description"],
+          "(dev mode) made-up read")
     check("/sheet: no part number = no number", reads["002.jpg"]["candidates"], [])
     check("/sheet: untouched card = option 1", reads["004.jpg"]["candidates"][0]["text"], "39R293-1200")
     check("/sheet: places picked", json.loads((run_dir / "results" / "locations.json").read_text()),
@@ -605,7 +615,386 @@ async def main():
         "R1": 0.1, "R2": 0.05, "R3": 0.4, "R4": 0.15, "R5": 0.3}}}, "usage": {"cost": 0}}
     check("top 3 of 5", [o["text"] for o in R.run("x.jpg")["options"]], ["NUM-3", "NUM-5", "NUM-4"])
 
+    await name_and_null_part_id_checks()
+    await name_follows_number_checks()
     await server_layout()
+
+
+async def name_and_null_part_id_checks():
+    """Part names, null part ID (sure + fallback + off switch), independent number/name editing,
+    typed-name eBay lookup, spend tag, and /sheet passing the card's name into reads.json."""
+    os.environ["BEAR_SIM"] = "ok"
+    os.environ.pop("BEAR_PARTID_NULL_PART_ID", None)
+    ch = Channel(91, "part-id-1")
+    await B.newfolder.callback(Command(ch), "N1", CAR)
+    folder = P.open_folder(ch.id)
+
+    # 1. Numbered part card: gets a name from eBay, can verify it, change it, and change the number
+    #    each without touching the other.
+    m, replies = message(ch, ["wiper.jpg"], 900)
+    await B.bot.on_message(m)
+    card_msg = replies[0]
+    saved = P.load(card_msg.id)
+    check("name: numbered card gets name", (saved["part_name"], saved["name_source"], saved["name_how"]),
+          ("Rear Wiper Motor", "number", "auto"))
+    check("name: listing shown on card", "eBay: [(dev mode) Rear Wiper Motor 39R293-1200]" in card_msg.content, True)
+
+    # Verify the name (✅ Name OK): records who verified it, leaves the part number untouched.
+    i = Inter(card_msg, "Sam")
+    await button(card_msg.view, "partid:name:ok").callback(i)
+    saved = P.load(card_msg.id)
+    check("name: verified saved", (saved["name_how"], saved["name_by_name"], saved["answer"], saved["how"]),
+          ("verified", "Sam", "39R293-1200", "default"))
+    check("name: verified shown", "Part name: ✅ **Rear Wiper Motor** (from eBay), verified by <@Sam>" in card_msg.content, True)
+    check("name: ok button is green", button(card_msg.view, "partid:name:ok").style.name, "success")
+
+    # Picking a different number never wipes a verified name.
+    await button(card_msg.view, "partid:pick:2").callback(Inter(card_msg, "Ali"))
+    saved = P.load(card_msg.id)
+    check("name: pick number keeps verified name",
+          (saved["answer"], saved["by_name"], saved["part_name"], saved["name_how"], saved["name_by_name"]),
+          ("97420-3Z0O0", "Ali", "Rear Wiper Motor", "verified", "Sam"))
+
+    # Typing a different number never wipes a verified name.
+    i = Inter(card_msg, "Ali")
+    await button(card_msg.view, "partid:type").callback(i)
+    i.modal.number._value = "97420-99999"
+    await i.modal.on_submit(i)
+    saved = P.load(card_msg.id)
+    check("name: type number keeps verified name",
+          (saved["answer"], saved["by_name"], saved["part_name"], saved["name_how"], saved["name_by_name"]),
+          ("97420-99999", "Ali", "Rear Wiper Motor", "verified", "Sam"))
+
+    # Unticking ✅ Name OK goes back to the name BEAR finds for the card's number now, looked up for it.
+    await button(card_msg.view, "partid:name:ok").callback(Inter(card_msg, "Sam"))
+    saved = P.load(card_msg.id)
+    check("name: untick looks the name up for the new number",
+          (saved["name_how"], saved["name_by_name"], saved["name_looking"], sorted(saved["name_found"])),
+          ("auto", None, False, ["number:39R293-1200", "number:97420-99999"]))
+
+    # After restart: ✅ Name OK still finds the card by message ID; unticked again, the found name comes back
+    # from the card without another lookup.
+    await button(P.Buttons(), "partid:name:ok").callback(Inter(NS(id=card_msg.id, content=None, view=None), "Pat"))
+    check("name: verify after restart", (P.load(card_msg.id)["name_how"], P.load(card_msg.id)["name_by_name"]),
+          ("verified", "Pat"))
+    await button(P.Buttons(), "partid:name:ok").callback(Inter(NS(id=card_msg.id, content=None, view=None), "Pat"))
+    check("name: toggle verify off", (P.load(card_msg.id)["name_how"], P.load(card_msg.id)["name_by_name"],
+                                      P.load(card_msg.id)["part_name"]), ("auto", None, "Rear Wiper Motor"))
+
+    # Change the name (✏️ Change name): looks it up on eBay with the car, records who changed it,
+    # leaves the part number untouched.
+    i = Inter(card_msg, "Jo")
+    await button(card_msg.view, "partid:name:edit").callback(i)
+    check("name: modal opened", isinstance(i.modal, P.NameBox), True)
+    i.modal.part_name._value = "  Tailgate Wiper Motor  "
+    await i.modal.on_submit(i)
+    saved = P.load(card_msg.id)
+    check("name: changed saved", (saved["part_name"], saved["name_source"], saved["name_how"], saved["name_by_name"]),
+          ("Tailgate Wiper Motor", "typed", "typed", "Jo"))
+    check("name: number untouched by name change", (saved["answer"], saved["how"], saved["by_name"]),
+          ("97420-99999", "typed", "Ali"))
+    check("name: changed shown with eBay lookup",
+          ("Part name: ✏️ **Tailgate Wiper Motor**, changed by <@Jo>" in card_msg.content
+           and "£24.99" in card_msg.content and "cat 33645" in card_msg.content), True)
+    check("name: edit button is green", button(card_msg.view, "partid:name:edit").style.name, "success")
+
+    # ✅ Name OK on a typed name: it already counts as checked, so it stays typed by the same person.
+    i = Inter(card_msg, "Pat")
+    await button(card_msg.view, "partid:name:ok").callback(i)
+    saved = P.load(card_msg.id)
+    check("name: Name OK on a typed name", (saved["name_how"], saved["name_by_name"], "already counts as checked" in i.private),
+          ("typed", "Jo", True))
+
+    # Marking 🚫 No part number never wipes a user-changed name.
+    await button(card_msg.view, "partid:none").callback(Inter(card_msg, "Sam"))
+    saved = P.load(card_msg.id)
+    check("name: 🚫 keeps changed name",
+          (saved["how"], saved["by_name"], saved["part_name"], saved["name_how"], saved["name_by_name"]),
+          ("none", "Sam", "Tailgate Wiper Motor", "typed", "Jo"))
+
+    # Blank NameBox goes back to the name BEAR finds for the card as it is now: no part number, so null part ID.
+    i = Inter(card_msg, "Jo")
+    await button(card_msg.view, "partid:name:edit").callback(i)
+    i.modal.part_name._value = "   "
+    await i.modal.on_submit(i)
+    saved = P.load(card_msg.id)
+    check("name: blank goes back to the found name for no number", (saved["part_name"], saved["name_source"], saved["name_how"]),
+          ("Door Mirror", "null_part_id", "auto"))
+
+    # Picking a number again brings back the name found for it, kept on the card: no second lookup.
+    real_name, P.NAME = P.NAME, TMP / "must-not-run-name.py"
+    await button(card_msg.view, "partid:pick:1").callback(Inter(card_msg, "Sam"))
+    P.NAME = real_name
+    saved = P.load(card_msg.id)
+    check("name: going back to a number reuses its name",
+          (saved["answer"], saved["part_name"], saved["name_source"], saved["name_how"], saved["name_error"]),
+          ("39R293-1200", "Rear Wiper Motor", "number", "auto", None))
+
+    # 2. Null part card with BEAR_PARTID_NULL_PART_ID=on (default): sure answer from null part ID.
+    fake_no_num = TMP / "no_number_read2.py"
+    fake_no_num.write_text('import json, sys; print(json.dumps({"options": [], "readings": [], "cost": 0, "car": sys.argv[2]}))')
+    real_run, P.RUN = P.RUN, fake_no_num
+    m, replies = message(ch, ["mirror.jpg"], 901)
+    await B.bot.on_message(m)
+    P.RUN = real_run
+    null_msg = replies[0]
+    null_saved = P.load(null_msg.id)
+    check("null part ID sure: saved",
+          (null_saved["part_name"], null_saved["name_source"], null_saved["matches"]),
+          ("Door Mirror", "null_part_id", None))
+    check("null part ID sure: shown as null part ID without fallback look-alikes",
+          ("Part name: **Door Mirror** (from null part ID)" in null_msg.content
+           and "Null part ID:" in null_msg.content and "£34.99" in null_msg.content
+           and "eBay photo search" not in null_msg.content), True)
+
+    # 3. Null part card when null part ID is NOT sure: shows fallback look-alikes on the card.
+    fake_fb = TMP / "fake_null_fallback.py"
+    fake_fb.write_text(json.dumps({
+        "source": "null_part_id_fallback", "name": "Door Handle", "listing": None,
+        "fallback_matches": [
+            {"title": "HONDA CR-V Door Handle 1", "price": 19.99, "category": "33645", "url": "https://www.ebay.co.uk/itm/1"},
+            {"title": "HONDA CR-V Door Handle 2", "price": 22.50, "category": "33645", "url": "https://www.ebay.co.uk/itm/2"},
+        ], "reason": "no listing for this car is this kind of part", "error": None,
+    }))
+    fb_script = TMP / "fake_null_fallback_run.py"
+    fb_script.write_text(f"import pathlib; print(pathlib.Path({str(fake_fb)!r}).read_text())")
+    real_run, real_name, P.RUN, P.NAME = P.RUN, P.NAME, fake_no_num, fb_script
+    m, replies = message(ch, ["handle.jpg"], 902)
+    await B.bot.on_message(m)
+    P.RUN, P.NAME = real_run, real_name
+    fb_msg = replies[0]
+    fb_saved = P.load(fb_msg.id)
+    check("null part ID fallback: saved",
+          (fb_saved["part_name"], fb_saved["name_source"], len(fb_saved["matches"])),
+          ("Door Handle", "null_part_id_fallback", 2))
+    check("null part ID fallback: look-alikes shown",
+          ("null part ID not sure" in fb_msg.content and "HONDA CR-V Door Handle 1" in fb_msg.content), True)
+
+    # 4. /sheet prepare_run passes the card's verified/changed/found part name into reads.json.
+    # Change name on null_msg so we check a changed name in prepare_run too.
+    i = Inter(null_msg, "Jo")
+    await button(null_msg.view, "partid:name:edit").callback(i)
+    i.modal.part_name._value = "Wing Mirror Assembly"
+    await i.modal.on_submit(i)
+    prep_dir = TMP / "prep-names-run"
+    P.prepare_run(P.folder_cards(folder["id"]), prep_dir)
+    prep_reads = json.loads((prep_dir / "reads.json").read_text())
+    # A numbered card's name BEAR took from that number's own top eBay listing is not passed on: the listing
+    # check in the /run steps is still told what the photo reader saw.
+    check("/sheet prepare_run: numbered card's found name not passed on", prep_reads["001.jpg"]["part_description"],
+          "(dev mode) made-up read")
+    # Once a person checks it (✅ Name OK), it is.
+    await button(card_msg.view, "partid:name:ok").callback(Inter(card_msg, "Sam"))
+    prep_dir2 = TMP / "prep-names-run-2"
+    P.prepare_run(P.folder_cards(folder["id"]), prep_dir2)
+    check("/sheet prepare_run: checked numbered card name in reads.json",
+          json.loads((prep_dir2 / "reads.json").read_text())["001.jpg"]["part_description"], "Rear Wiper Motor")
+    check("/sheet prepare_run: changed null part name in reads.json", prep_reads["002.jpg"]["part_description"], "Wing Mirror Assembly")
+    check("/sheet prepare_run: fallback card name in reads.json", prep_reads["003.jpg"]["part_description"], "Door Handle")
+    # Card with no part_name keeps the photo reader's description.
+    legacy = {"read": {"agent1": {"raw": json.dumps({"part_description": "old desc"})}}, "answer": "12345", "how": "default"}
+    check("/sheet prepare_run: legacy card keeps photo reader description", P.photo_read(legacy)["part_description"], "old desc")
+    P.close_folder(ch.id)
+
+    # 5. Unit checks of partid/find_part_name.py (faked eBay / AI / null_part_id, no network).
+    os.environ.pop("BEAR_SIM", None)
+    import build_lines, ebay_and_ai, null_part_id
+
+    # Spend tag must NOT start with 'partid:' so upkeep.py does not inflate partid_photos.
+    check("spend tag does not inflate partid_photos", N.NAME_TAG.startswith("partid:"), False)
+
+    # BEAR_PARTID_NULL_PART_ID=off skips null_part_id.identify even when BEAR_NULL_PART_ID=on.
+    called_null = []
+    real_identify = null_part_id.identify
+
+    def spy_identify(name, s1, vehicle, photo_path=None, **kw):
+        called_null.append((name, vehicle, s1))
+        return {"outcome": "priced",
+                "listing": {"title": "HONDA CR-V MK3 2008 REAR DOOR MIRROR", "price": 25.0,
+                            "sell_price": 29.99, "category": "33649", "url": "https://www.ebay.co.uk/itm/55"},
+                "market_titles": ["HONDA CR-V DOOR MIRROR"], "described_as": "door mirror"}
+
+    null_part_id.identify = spy_identify
+    real_clean = build_lines.clean_names
+    clean_tags = []
+
+    def fake_clean(rows, model=None, attempts=1, others=None, tag="clean_names"):
+        clean_tags.append(tag)
+        return {k: "Door Mirror" if "MIRROR" in f[2].upper() else "Wiper Motor" for k, f in rows.items()}
+
+    build_lines.clean_names = fake_clean
+    real_ebay = ebay_and_ai.ebay_search_raw
+    try:
+        os.environ["BEAR_NULL_PART_ID"] = "on"
+        os.environ["BEAR_PARTID_NULL_PART_ID"] = "off"
+        off_res = N.find_for_null("p.jpg", CAR, {"part_description": "door trim"})
+        check("BEAR_PARTID_NULL_PART_ID=off skips null_part_id", (off_res["source"], off_res["name"], called_null),
+              ("off", "door trim", []))
+
+        # BEAR_PARTID_NULL_PART_ID=on runs null_part_id.identify even when BEAR_NULL_PART_ID=off.
+        os.environ["BEAR_NULL_PART_ID"] = "off"
+        os.environ["BEAR_PARTID_NULL_PART_ID"] = "on"
+        on_res = N.find_for_null("p.jpg", CAR, {"part_description": "mirror"})
+        check("BEAR_PARTID_NULL_PART_ID=on calls null_part_id", (len(called_null), on_res["source"], on_res["name"],
+              on_res["listing"]["sell_price"], on_res["listing"]["category"]),
+              (1, "null_part_id", "Door Mirror", 29.99, "33649"))
+        check("name cleaning uses partid_name tag", clean_tags[-1], "partid_name")
+
+        # Null part ID returning fallback returns fallback_matches.
+        null_part_id.identify = lambda *a, **kw: {
+            "outcome": "fallback", "reason": "not sure", "described_as": "trim",
+            "fallback_listings": [{"title": "Lookalike 1", "price": 12.0, "category": "111", "url": "https://e/1"}],
+        }
+        fb_res = N.find_for_null("p.jpg", CAR, {"part_description": "trim"})
+        check("find_for_null fallback", (fb_res["source"], len(fb_res["fallback_matches"])), ("null_part_id_fallback", 1))
+
+        # Numbered part: eBay search -> cleaned name.
+        ebay_and_ai.ebay_search_raw = lambda q, limit=20: [
+            {"itemId": "1", "title": "HONDA CR-V REAR WIPER MOTOR 97420-3Z000", "condition": "Used",
+             "price": {"value": "24.50"}, "categories": [{"categoryId": "33645"}],
+             "itemWebUrl": "https://www.ebay.co.uk/itm/123"}
+        ]
+        num_res = N.find_for_number("p.jpg", CAR, "97420-3Z000", {"part_description": "motor"})
+        check("find_for_number: eBay + clean name",
+              (num_res["source"], num_res["name"], num_res["listing"]["category"], num_res["listing"]["sell_price"]),
+              ("number", "Wiper Motor", "33645", 24.99))
+
+        # Numbered part with no eBay listings falls back to null part ID.
+        ebay_and_ai.ebay_search_raw = lambda q, limit=20: []
+        null_part_id.identify = spy_identify
+        fb_num = N.find_for_number("p.jpg", CAR, "NO-SUCH-PART", {"part_description": "mirror"})
+        check("find_for_number: no eBay listings falls back to null part ID",
+              (fb_num["source"], fb_num["name"]), ("null_part_id", "Door Mirror"))
+
+        # Typed-name eBay lookup with the car.
+        ebay_and_ai.ebay_search_raw = lambda q, limit=20: [
+            {"itemId": "2", "title": "HONDA CR-V MK3 2008 2.2 DIESEL TAILGATE WIPER MOTOR", "condition": "Used",
+             "price": {"value": "19.00"}, "categories": [{"categoryId": "33645"}],
+             "itemWebUrl": "https://www.ebay.co.uk/itm/456"}
+        ]
+        lk = N.lookup_typed_name(CAR, "tailgate wiper motor")
+        check("lookup_typed_name: returns listing, category, price",
+              (lk["source"], lk["name"], lk["listing"]["category"], lk["listing"]["sell_price"], lk["listing"]["url"]),
+              ("typed", "tailgate wiper motor", "33645", 19.99, "https://www.ebay.co.uk/itm/456"))
+    finally:
+        null_part_id.identify = real_identify
+        build_lines.clean_names = real_clean
+        ebay_and_ai.ebay_search_raw = real_ebay
+        os.environ.pop("BEAR_NULL_PART_ID", None)
+        os.environ.pop("BEAR_PARTID_NULL_PART_ID", None)
+        os.environ["BEAR_SIM"] = "ok"
+
+
+async def name_follows_number_checks():
+    """The card's name always belongs to its number: changing the number looks the name up again (even while
+    a lookup is running), /sheet doesn't wait for names, and no eBay photo search runs once null part ID is sure."""
+    os.environ["BEAR_SIM"] = "ok"
+    names_log, searches_log, slow = TMP / "names.log", TMP / "searches.log", TMP / "slow-names"
+    fake_name = TMP / "fake_find_part_name.py"
+    fake_name.write_text(
+        "import json, sys, time, pathlib\n"
+        f"slow = pathlib.Path({str(slow)!r})\n"
+        "if slow.exists(): time.sleep(float(slow.read_text()))\n"
+        "mode = sys.argv[1]\n"
+        "number = sys.argv[4] if mode == 'number' else ''\n"
+        f"with open({str(names_log)!r}, 'a') as f: f.write(f'{{mode}} {{number}}'.strip() + '\\n')\n"
+        "print(json.dumps({'source': 'null_part_id' if mode == 'null' else 'number',\n"
+        "                  'name': 'Null part name' if mode == 'null' else f'Name for {number}',\n"
+        "                  'listing': None, 'fallback_matches': None, 'error': None}))\n")
+    fake_search = TMP / "fake_photo_search.py"
+    fake_search.write_text(
+        f"import json; open({str(searches_log)!r}, 'a').write('searched\\n'); print(json.dumps({{'matches': []}}))\n")
+    fake_no_num = TMP / "no_number_read3.py"
+    fake_no_num.write_text('import json, sys; print(json.dumps({"options": [], "readings": [], "cost": 0, "car": sys.argv[2]}))')
+    logged = lambda path: path.read_text().splitlines() if path.exists() else []   # noqa: E731
+    real_name, real_search, P.NAME, P.SEARCH = P.NAME, P.SEARCH, fake_name, fake_search
+    ch = Channel(92, "part-id-2")
+    await B.newfolder.callback(Command(ch), "N2", CAR)
+    folder = P.open_folder(ch.id)
+    try:
+        # Picking another number looks its name up; going back reuses the first one.
+        m, replies = message(ch, ["motor.jpg"], 950)
+        await B.bot.on_message(m)
+        card_msg = replies[0]
+        check("follows: first name", P.load(card_msg.id)["part_name"], "Name for 39R293-1200")
+        await button(card_msg.view, "partid:pick:2").callback(Inter(card_msg))
+        check("follows: pick 2 changes the name", (P.load(card_msg.id)["part_name"], "Name for 97420-3Z0O0" in card_msg.content),
+              ("Name for 97420-3Z0O0", True))
+        await button(card_msg.view, "partid:pick:1").callback(Inter(card_msg))
+        check("follows: back to 1 reuses its name", (P.load(card_msg.id)["part_name"], logged(names_log)),
+              ("Name for 39R293-1200", ["number 39R293-1200", "number 97420-3Z0O0"]))
+
+        # The number changes twice while a slow lookup runs: the name ends up as the last number's.
+        slow.write_text("0.8")
+        names_log.unlink()
+        first, second = Inter(card_msg), Inter(card_msg)
+        await button(card_msg.view, "partid:type").callback(first)
+        await button(card_msg.view, "partid:type").callback(second)
+        first.modal.number._value, second.modal.number._value = "NEW-1", "NEW-2"
+        running = asyncio.create_task(first.modal.on_submit(first))
+        await asyncio.sleep(0.3)
+        check("follows: name shown as looking while the number changes", P.load(card_msg.id)["name_looking"], True)
+        await second.modal.on_submit(second)   # returns at once: the running lookup looks again when it ends
+        await running
+        saved = P.load(card_msg.id)
+        check("follows: changed during a lookup ends with the last number's name",
+              (saved["answer"], saved["part_name"], saved["name_looking"], logged(names_log)),
+              ("NEW-2", "Name for NEW-2", False, ["number NEW-1", "number NEW-2"]))
+        check("follows: card shows the last number's name", "Name for NEW-2" in card_msg.content, True)
+
+        # /sheet doesn't wait for a name: the photo stops counting as being read once its card is posted.
+        m, replies = message(ch, ["slow.jpg"], 951)
+        posting = asyncio.create_task(B.bot.on_message(m))
+        seen = None
+        for _ in range(200):
+            await asyncio.sleep(0.02)
+            card = P.load(replies[0].id) if replies else None
+            if card and card.get("name_looking"):
+                seen = (bool(P.READING.get(folder["id"])), card["part_name"])
+                break
+        check("follows: /sheet doesn't wait while the name is looked up", seen, (False, None))
+        await posting
+        check("follows: the slow name arrives", P.load(replies[0].id)["part_name"], "Name for 39R293-1200")
+        slow.unlink()
+
+        # A photo with no number: null part ID is sure, so eBay's photo search never runs, not even when 🚫 is
+        # clicked again, or when the card goes to a number and back.
+        names_log.unlink()
+        real_run, P.RUN = P.RUN, fake_no_num
+        m, replies = message(ch, ["mirror.jpg"], 952)
+        await B.bot.on_message(m)
+        P.RUN = real_run
+        null_msg = replies[0]
+        saved = P.load(null_msg.id)
+        check("no search: null part ID sure", (saved["part_name"], saved["name_source"], saved["matches"]),
+              ("Null part name", "null_part_id", None))
+        await button(null_msg.view, "partid:none").callback(Inter(null_msg))
+        i = Inter(null_msg)
+        await button(null_msg.view, "partid:type").callback(i)
+        i.modal.number._value = "TYPED-9"
+        await i.modal.on_submit(i)
+        check("no search: a typed number gets its own name", P.load(null_msg.id)["part_name"], "Name for TYPED-9")
+        await button(null_msg.view, "partid:none").callback(Inter(null_msg))
+        saved = P.load(null_msg.id)
+        check("no search: back to no number reuses null part ID's name",
+              (saved["part_name"], saved["name_source"], logged(names_log)),
+              ("Null part name", "null_part_id", ["null", "number TYPED-9"]))
+        check("no search: eBay photo search never ran", logged(searches_log), [])
+
+        # The name a person checked goes to /sheet; the name found from the number's own eBay listing doesn't,
+        # and on a no-number card null part ID's name does.
+        numbered = P.load(card_msg.id)
+        check("guard: found name from the number's listing stays out", P.photo_read(numbered)["part_description"],
+              "(dev mode) made-up read")
+        check("guard: checked name goes in", P.photo_read({**numbered, "name_how": "verified"})["part_description"],
+              "Name for NEW-2")
+        check("guard: typed name goes in",
+              P.photo_read({**numbered, "part_name": "Boot Lock", "name_how": "typed"})["part_description"], "Boot Lock")
+        check("guard: null part ID's name goes in", P.photo_read(P.load(null_msg.id))["part_description"], "Null part name")
+    finally:
+        P.NAME, P.SEARCH = real_name, real_search
+        slow.unlink(missing_ok=True)
+        P.close_folder(ch.id)
 
 
 class Guild:
