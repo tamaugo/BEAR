@@ -100,7 +100,8 @@ class Command:
 
     def __init__(self, channel, user="Sam"):
         self.channel, self.user, self.said = channel, User(user), []
-        self.response = NS(send_message=self.say, defer=self.defer)
+        self.response = NS(send_message=self.say, defer=self.defer, send_modal=self.box)
+        self.modal = None
         self.followup = NS(send=self.say)
 
     async def say(self, content=None, embeds=None, ephemeral=False, **kw):
@@ -108,6 +109,9 @@ class Command:
 
     async def defer(self, **kw):
         pass
+
+    async def box(self, modal):
+        self.modal = modal
 
 
 class User:
@@ -175,9 +179,21 @@ async def main():
 
     # /newfolder in #part-id: the car is typed in; one folder open at a time. In a car channel the car
     # is the topic, so typing one there is refused.
+    # No car typed (Discord hides the car field, so it all lands in the name): a box asks for the name
+    # and the car, the name filled in with what was typed. A blank car there is still refused.
     i = Command(part_id)
-    await B.newfolder.callback(i, "Q1", None)
-    check("no car: not started", (i.said[0][0], P.open_folder(5)), (B.discord_posts.reply("partid_no_car", name="Q1"), None))
+    await B.newfolder.callback(i, "Q1 HONDA CR-V", None)
+    check("no car: the box opens", (isinstance(i.modal, B.FolderBox), i.modal.name.default, i.said, P.open_folder(5)),
+          (True, "Q1 HONDA CR-V", [], None))
+    i.modal.name._value, i.modal.car._value = "Q0", "   "
+    await i.modal.on_submit(i)
+    check("box with no car: not started", (i.said[0][0], P.open_folder(5)), (B.discord_posts.reply("partid_no_car", name="Q0"), None))
+    i = Command(part_id)
+    await B.newfolder.callback(i, "Q0", None)
+    i.modal.name._value, i.modal.car._value = "Q0", "HONDA CR-V MK3 2008 2.2 DIESEL"
+    await i.modal.on_submit(i)
+    check("box: folder started", (P.open_folder(5)["name"], P.open_folder(5)["car"]), ("Q0", "HONDA CR-V MK3 2008 2.2 DIESEL"))
+    P.close_folder(5)
     i = Command(part_id)
     await B.newfolder.callback(i, "  ", CAR)
     check("empty name refused", i.said[0][0], B.discord_posts.reply("name_empty"))

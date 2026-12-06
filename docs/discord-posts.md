@@ -89,6 +89,7 @@ everyone. The owner can set `#bear-errors` to *All messages* so problems still p
 | `/newfolder Q184` | `📁 Folder **Q184**` + a brand-red card: the car, then the three steps | `folder_card` |
 | `/newfolder` while the last folder was never run | Only you: *"Heads up: folder Q183 was never run…"* | `open_folder_warning` |
 | `/newfolder Q184 HONDA CR-V ...` in #part-id | `📁 Folder **Q184**` + a brand-red card: the car, then post the part photos and **/sheet** | `partid_folder_card` |
+| `/newfolder Q184` in #part-id (no car typed) | A box: *Folder name* (filled in) and *Car, make first* | `FolderBox` |
 | A photo in #part-id with no folder open (or while it is priced) | The photo is deleted; a note saying why goes away after 20 seconds | `partid_channel.refuse` |
 | `/sheet` in #part-id | The same run card as `/run`, from *Checking the folder* (it waits for photos still being read) to green with `<folder name>.xlsx` | `run_card`, `done_card` |
 | Someone types text | Nothing: it stays in the channel and BEAR ignores it (only photos are read) | none |

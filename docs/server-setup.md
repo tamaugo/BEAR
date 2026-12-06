@@ -305,7 +305,9 @@ the same. A wrong channel name lists the real ones.
 but the car is typed in and every part number is checked on a card before pricing.
 
 1. **`/newfolder name car`**, e.g. `/newfolder Q184 HONDA CR-V MK3 2008 2.2 DIESEL`: the folder's name
-   (anything, kept exactly as typed) and the car, make first. One folder is open at a time: a second
+   (anything, kept exactly as typed) and the car, make first. Discord hides the **car** field until it is
+   picked from `/newfolder`'s list, so `/newfolder` with no car opens a box asking for both, the name
+   filled in with what was typed. One folder is open at a time: a second
    `/newfolder` says the first is still open. (In a car channel the car is the channel topic, so typing
    one there is refused.)
 2. **Post the part photos.** Each photo is one part and gets a card (about 2 s).
