@@ -454,6 +454,43 @@ async def main():
     await B.sheet.callback(Command(part_id))
     check("/sheet again: done", ("Q2 · Done" in part_id.text(), P.open_folder(5)), (True, None))
 
+    # Five #part-id channels, part-id-1 to part-id-5, found by name; the single #part-id from before there
+    # were five still counts (by PART_ID_CHANNEL_ID, or by its name when that is blank).
+    five = [Channel(30 + n, f"part-id-{n}") for n in range(1, 6)]
+    check("five #part-id channels", [P.is_partid(ch, None) for ch in five], [True] * 5)
+    check("five #part-id channels, with PART_ID_CHANNEL_ID", [P.is_partid(ch, 31) for ch in five], [True] * 5)
+    check("not a #part-id channel", [P.is_partid(Channel(40, n), None) for n in ("part-id-6", "part-id-0", "car-x")],
+          [False] * 3)
+    check("the old #part-id by its name", P.is_partid(Channel(41, "part-id"), None), True)
+
+    # Two channels at once: each keeps its own folder and cards, and each /sheet prices only its own.
+    one, two = five[0], five[1]
+    await B.newfolder.callback(Command(one), "A1", CAR)
+    await B.newfolder.callback(Command(two), "B1", "FORD FIESTA MK7 2012 1.4 DIESEL")
+    check("a folder open in each", (P.open_folder(one.id)["name"], P.open_folder(two.id)["name"]), ("A1", "B1"))
+    for ch, files, mid in ((one, ["one-a.jpg"], 600), (two, ["two-a.jpg"], 601), (one, ["one-b.jpg"], 602),
+                           (two, ["two-b.jpg", "two-c.jpg"], 603)):
+        m, replies = message(ch, files, mid)
+        await B.bot.on_message(m)
+        check(f"card in #{ch.name}", (len(replies), m.deleted), (len(files), False))
+    a1, b1 = P.open_folder(one.id), P.open_folder(two.id)
+    check("each channel's cards", ([c["photo_name"] for c in P.folder_cards(a1["id"])],
+                                   [c["photo_name"] for c in P.folder_cards(b1["id"])]),
+          (["one-a.jpg", "one-b.jpg"], ["two-a.jpg", "two-b.jpg", "two-c.jpg"]))
+    await B.sheet.callback(Command(one))
+    check("/sheet in #part-id-1: done", ("A1 · Done" in one.text(), one.sent[-1]["file"].filename),
+          (True, B.fo.xlsx_name("A1")))
+    check("/sheet in #part-id-1 leaves #part-id-2's folder open", (P.open_folder(one.id), P.open_folder(two.id)["name"]),
+          (None, "B1"))
+    run1 = next((TMP / f"part-id-1-{one.id}").iterdir())
+    check("#part-id-1's sheet: only its parts", (run1 / "photos.tsv").read_text().count("\n"), 2)
+    check("#part-id-1's sheet: its car", json.loads(argv.read_text())[2], CAR)
+    await B.sheet.callback(Command(two))
+    run2 = next((TMP / f"part-id-2-{two.id}").iterdir())
+    check("#part-id-2's sheet: only its parts", [ln.split("\t")[1] for ln in (run2 / "photos.tsv").read_text().splitlines()],
+          ["two-a.jpg", "two-b.jpg", "two-c.jpg"])
+    check("#part-id-2's sheet: its car", json.loads(argv.read_text())[2], "FORD FIESTA MK7 2012 1.4 DIESEL")
+
     # The photo reader only lists: every reading in its own order, each other reading tied to its number.
     raw = json.dumps({"part_description": "door mirror", "candidates": [
         {"text": "SEC 1", "role": "secondary", "legibility": "clear"},
@@ -516,6 +553,69 @@ async def main():
     J.c.jev = lambda state, questions, tag="": {"answers": {"number": {"type": "choice", "probabilities": {
         "R1": 0.1, "R2": 0.05, "R3": 0.4, "R4": 0.15, "R5": 0.3}}}, "usage": {"cost": 0}}
     check("top 3 of 5", [o["text"] for o in R.run("x.jpg")["options"]], ["NUM-3", "NUM-5", "NUM-4"])
+
+    await server_layout()
+
+
+class Guild:
+    """A fake Discord server for setup_discord_server.py: its text channels, which can be made and renamed."""
+
+    def __init__(self, names):
+        self.text_channels, self.made = [], []
+        for n in names:
+            self.add(n)
+
+    def add(self, name):
+        ch = NS(id=700 + len(self.text_channels), name=name, topic=None, renamed=[])
+
+        async def edit(name=None, topic=None, overwrites=None):
+            if name:
+                ch.renamed.append((ch.name, name))
+                ch.name = name
+            ch.topic = topic if topic is not None else ch.topic
+        ch.edit = edit
+        self.text_channels.append(ch)
+        return ch
+
+    def get_channel(self, cid):
+        return next((c for c in self.text_channels if c.id == cid), None)
+
+    async def create_text_channel(self, name, category=None, topic=None, overwrites=None):
+        self.made.append(name)
+        ch = self.add(name)
+        ch.topic = topic
+        return ch
+
+
+async def server_layout():
+    """setup_discord_server.py makes #part-id-1 to #part-id-5, renaming the old #part-id to #part-id-1
+    (same channel, so its messages and open folder carry on). Run again, it changes nothing."""
+    import contextlib, io
+    import setup_discord_server as L
+    with contextlib.redirect_stdout(io.StringIO()):
+        g = Guild(["bear-errors", "part-id"])
+        old = g.text_channels[1]
+        chans = await L.part_id_channels(g, None, {})
+        check("layout: five channels, in order", [c.name for c in chans], P.CHANNELS)
+        check("layout: the old #part-id is #part-id-1", (chans[0] is old, old.renamed), (True, [("part-id", "part-id-1")]))
+        check("layout: the other four made", g.made, P.CHANNELS[1:])
+        check("layout: each has the topic", {c.topic for c in chans}, {L.PART_ID_TOPIC})
+        again = await L.part_id_channels(g, None, {}, old.id)
+        check("layout again: nothing new", ([c.id for c in again], g.made, old.renamed),
+              ([c.id for c in chans], P.CHANNELS[1:], [("part-id", "part-id-1")]))
+
+        g = Guild(["parts-check"])   # PART_ID_CHANNEL_ID names a channel called something else
+        chans = await L.part_id_channels(g, None, {}, g.text_channels[0].id)
+        check("layout: the PART_ID_CHANNEL_ID channel is #part-id-1", (chans[0].id, chans[0].name), (700, "part-id-1"))
+
+        g = Guild(["part-id", "part-id-1"])   # #part-id-1 already made by hand: the old one is left alone
+        chans = await L.part_id_channels(g, None, {})
+        check("layout: #part-id-1 already there", (chans[0].id, g.text_channels[0].name, g.made),
+              (701, "part-id", P.CHANNELS[1:]))
+
+        g = Guild([])
+        check("layout: from nothing", ([c.name for c in await L.part_id_channels(g, None, {})], g.made),
+              (P.CHANNELS, P.CHANNELS))
 
 
 asyncio.run(main())
