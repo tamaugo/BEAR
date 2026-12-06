@@ -214,18 +214,27 @@ def process_number(name, s1, vehicle, make, photo_path=None):
             got = check_number(s1, v, vehicle, photo_path, tr)
             if got:
                 break
-    if not got and not strong:
+    family_mode = s2b.family_mode()
+    if not got and not strong and family_mode != "off":
         # Last try, only when no number read is strongly listed: the read number's family (its other
-        # revisions), through the same three checks.
+        # revisions), through the same three checks. In trial mode its answer goes only in the run notes
+        # (family_trial) for the 'Number family trial' tab, and the part carries on as if it were off.
         tried = [v["text"] for v in verified] + [r["text"] for r in tr.get("rescued") or []] + [v["text"] for v in live]
         fam = s2b.family(s1, tried, ebay_errors)
         tr["family"] = [{"text": v["text"], "n": len(v["listings"]), "from": v["cand"]["read_as"]} for v in fam]
+        ftr = tr if family_mode == "on" else {"gate": {"tried": []}, "type_check": [], "veto_all": []}
+        fgot = None
         for v in fam:
-            got = check_number(s1, v, vehicle, photo_path, tr)
-            if got:
-                tr["choose"] = {"text": v["text"], "method": "number-family"}
+            fgot = check_number(s1, v, vehicle, photo_path, ftr)
+            if fgot:
                 break
-        live = live or fam
+        if family_mode == "on":
+            got = fgot
+            if got:
+                tr["choose"] = {"text": got[0]["text"], "method": "number-family"}
+            live = live or fam
+        elif fam:
+            tr["family_trial"] = s2b.trial_answer(fam, fgot, ftr)
     if not got:
         if not live and ebay_errors:   # a search that failed might have found it: say eBay, not "no listing"
             tr["ebay_errors"] = ebay_errors[:20]

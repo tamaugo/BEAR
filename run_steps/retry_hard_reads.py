@@ -9,7 +9,7 @@ to be only rescued or weak ones): a better vision model looks at the photo and d
 the reading's listings sell that same kind of component. A number that merely exists on eBay is not enough (a misread 0165-18
 matched a gold watch before the category filter).
 """
-import itertools, re, sys
+import itertools, json, os, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
@@ -119,6 +119,8 @@ REV_LETTERS = re.compile(r"(.*\d.*?)[- .]+([A-Z]{1,3})")     # VW/Audi 4F0 907 2
 # front of it: NOAA6T-18C815-DG is the Fiesta radio AA6T-18C815-DG.
 FORD_LONG_PREFIX = re.compile(r"[A-Z0-9]{1,2}([A-Z0-9]{4}[- ][A-Z0-9]{4,6}[- ][A-Z]{1,3})")
 FAMILY_MAX = 2        # family numbers checked per photo, most listed first
+FAMILY_MODES = ("off", "trial", "on")
+TRIAL_FILE = "number_family_trial.json"   # the run's 'Number family trial' tab rows
 # Letters at the end that say where the part goes, not its revision: Honda's SWA-E1 RH-RR is the rear right
 # lock, and dropping RR found the front right one at twice the price.
 POSITIONS = {"L", "R", "LH", "RH", "FL", "FR", "RL", "RR", "LF", "RF", "LR", "NS", "OS", "NSF", "NSR", "OSF", "OSR"}
@@ -282,3 +284,80 @@ def family_pool(scored):
     if few >= 2 and few >= 0.25 * (sides.count("L") + sides.count("R")):
         return pool, f"both sides ({sides.count('L')} left, {sides.count('R')} right)"
     return pool, None
+
+
+def family_mode():
+    """BEAR_NUMBER_FAMILY: 'trial' (default), 'on' or 'off'. trial runs the number family on every part it
+    reaches and writes what it would have priced to the 'Number family trial' tab, leaving the main tab as
+    if it were off; on prices the main tab from it; off skips it. An unknown value warns and uses 'trial'."""
+    raw = (os.environ.get("BEAR_NUMBER_FAMILY") or "trial").strip().lower()
+    if raw in FAMILY_MODES:
+        return raw
+    print(f"BEAR_NUMBER_FAMILY {raw!r} is not one of {', '.join(FAMILY_MODES)}: using 'trial'", file=sys.stderr, flush=True)
+    return "trial"
+
+
+def trial_answer(fam, got, tr):
+    """What the number family would have put on the line, for the run notes ('family_trial'): its number and
+    listing when a family number passed every check, else which check stopped it."""
+    out = {"read": fam[0]["cand"].get("read_as"), "tried": [v["text"] for v in fam]}
+    if got:
+        v, item, pinfo = got
+        s = c.summarize(item)
+        out.update(outcome="priced", number=v["text"], title=s["title"] or "", price=f"{pinfo['sell_price']:.2f}",
+                   url=s["url"] or "")
+        return out
+    why = []
+    for t in tr.get("type_check") or []:
+        if not t.get("ok", True):
+            why.append(f"{t.get('text')}: not the same kind of part")
+    for text, ok in (tr.get("gate") or {}).get("tried") or []:
+        if not ok:
+            why.append(f"{text}: photo check said no")
+    for r in tr.get("family_refused") or []:
+        why.append(f"{r['text']}: {r['why']}")
+    for text in tr.get("veto_all") or []:
+        why.append(f"{text}: Jev turned down every listing")
+    out.update(outcome="not priced", why="; ".join(why) or "no listing passed the checks")
+    return out
+
+
+def build_trial_tab(run_dir, vehicle, a2_rows, a3_lines, trace):
+    """Write number_family_trial.json: one row per part whose number family found listings in trial mode,
+    the family's answer beside what the main tab says for that part. No such part, no file and no tab."""
+    import build_lines
+    run = Path(run_dir)
+    a2_by_img = {f[0]: f for f in a2_rows if f}
+    a3_by_img = {}
+    for line in a3_lines:
+        f = [x.strip() for x in line.split("|")]
+        if len(f) == 5:
+            a3_by_img[f[4]] = f
+    rows = []
+    for img in sorted((i for i, e in (trace or {}).items() if isinstance(e, dict) and e.get("family_trial")),
+                      key=build_lines.image_no):
+        ft, a2, a3 = trace[img]["family_trial"], a2_by_img.get(img), a3_by_img.get(img)
+        if a3:
+            prefix = f"{vehicle} - "
+            today = a3[0][len(prefix):] if a3[0].startswith(prefix) else a3[0]
+            today_price, today_link = a3[1], a3[3]
+        else:
+            today = f"FAILED: {a2[3]}" if a2 and len(a2) > 3 else "FAILED"
+            today_price = today_link = ""
+        priced = ft.get("outcome") == "priced"
+        rows.append({
+            "photo": img,
+            "number_read": ft.get("read") or "",
+            "today_answer": today,
+            "today_price": today_price,
+            "today_link": today_link,
+            "family_number": ft.get("number") or ", ".join(ft.get("tried") or []),
+            "family_answer": ft.get("title") if priced else f"not priced: {ft.get('why')}",
+            "family_price": ft.get("price") if priced else "",
+            "family_link": ft.get("url") if priced else "",
+        })
+    if rows:
+        (run / TRIAL_FILE).write_text(json.dumps({"rows": rows}, indent=1))
+    else:   # nothing for the family in this folder: no empty tab
+        (run / TRIAL_FILE).unlink(missing_ok=True)
+    return rows

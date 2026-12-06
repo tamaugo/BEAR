@@ -97,6 +97,33 @@ TEST_HEADERS = [
     "null part ID cost",
 ]
 TEST_COLUMN_WIDTHS = [18, 42, 13, 42, 13, 42, 16, 42, 16]
+TEST_FIELDS = [("photo", "text"), ("today_answer", "text"), ("today_price", "price"), ("today_link", "link"),
+               ("today_cost", "cost"), ("null_part_id_answer", "text"), ("null_part_id_price", "price"),
+               ("null_part_id_link", "link"), ("null_part_id_cost", "cost")]
+
+TRIAL_SHEET_NAME = "Number family trial"
+TRIAL_HEADERS = [
+    "photo",
+    "number read",
+    "today's answer",
+    "today's price",
+    "today's link",
+    "family number",
+    "number family answer",
+    "number family price",
+    "number family link",
+]
+TRIAL_COLUMN_WIDTHS = [18, 22, 42, 13, 42, 22, 42, 16, 42]
+TRIAL_FIELDS = [("photo", "text"), ("number_read", "text"), ("today_answer", "text"), ("today_price", "price"),
+                ("today_link", "link"), ("family_number", "text"), ("family_answer", "text"),
+                ("family_price", "price"), ("family_link", "link")]
+
+# The side-by-side tabs after "Parts", each from a file the run writes beside the sheet's text file, in
+# this order: (tab name, file, headers, column widths, (row key, kind of cell) per column).
+EXTRA_TABS = [
+    (TEST_SHEET_NAME, "null_part_id_test.json", TEST_HEADERS, TEST_COLUMN_WIDTHS, TEST_FIELDS),
+    (TRIAL_SHEET_NAME, "number_family_trial.json", TRIAL_HEADERS, TRIAL_COLUMN_WIDTHS, TRIAL_FIELDS),
+]
 
 # Indices into the <cellXfs> list built by styles_xml(). A cell picks its
 # formatting with s="<index>", so these two must stay in step.
@@ -240,9 +267,9 @@ def read_null_part_images(input_path: str) -> set[str]:
     return images
 
 
-def read_test_tab_rows(input_path: str):
-    """Side-by-side null part ID test rows from sibling null_part_id_test.json, or None when absent."""
-    test_path = os.path.join(os.path.dirname(os.path.abspath(input_path)), "null_part_id_test.json")
+def read_tab_rows(input_path: str, file_name: str):
+    """Rows of a side-by-side tab from the sibling file `file_name`, or None when absent or unreadable."""
+    test_path = os.path.join(os.path.dirname(os.path.abspath(input_path)), file_name)
     if not os.path.isfile(test_path):
         return None
     try:
@@ -252,6 +279,16 @@ def read_test_tab_rows(input_path: str):
         return None
     rows = data.get("rows") if isinstance(data, dict) else None
     return rows if isinstance(rows, list) else None
+
+
+def read_extra_tabs(input_path: str) -> list:
+    """[(tab name, headers, widths, fields, rows)] for every side-by-side tab whose file the run wrote."""
+    tabs = []
+    for name, file_name, headers, widths, fields in EXTRA_TABS:
+        rows = read_tab_rows(input_path, file_name)
+        if rows is not None:
+            tabs.append((name, headers, widths, fields, rows))
+    return tabs
 
 
 def read_rows(path: str):
@@ -296,11 +333,11 @@ def read_rows(path: str):
 # scale, where a run is tens of rows.
 # --------------------------------------------------------------------------
 
-def content_types_xml(has_test_tab: bool = False) -> str:
-    extra = (
-        '<Override PartName="/xl/worksheets/sheet2.xml" '
+def content_types_xml(extra_sheets: int = 0) -> str:
+    extra = "".join(
+        f'<Override PartName="/xl/worksheets/sheet{k}.xml" '
         'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-        if has_test_tab else ""
+        for k in range(2, extra_sheets + 2)
     )
     return (
         f"{XML_DECL}"
@@ -324,10 +361,10 @@ def package_rels_xml() -> str:
     )
 
 
-def workbook_xml(has_test_tab: bool = False) -> str:
-    extra = (
-        f'<sheet name="{escape_attr(TEST_SHEET_NAME)}" sheetId="2" r:id="rId2"/>'
-        if has_test_tab else ""
+def workbook_xml(extra_names: list | None = None) -> str:
+    extra = "".join(
+        f'<sheet name="{escape_attr(name)}" sheetId="{k}" r:id="rId{k}"/>'
+        for k, name in enumerate(extra_names or [], start=2)
     )
     return (
         f"{XML_DECL}"
@@ -337,21 +374,16 @@ def workbook_xml(has_test_tab: bool = False) -> str:
     )
 
 
-def workbook_rels_xml(has_test_tab: bool = False) -> str:
-    if has_test_tab:
-        return (
-            f"{XML_DECL}"
-            f'<Relationships xmlns="{NS_REL_PKG}">'
-            f'<Relationship Id="rId1" Type="{NS_REL_DOC}/worksheet" Target="worksheets/sheet1.xml"/>'
-            f'<Relationship Id="rId2" Type="{NS_REL_DOC}/worksheet" Target="worksheets/sheet2.xml"/>'
-            f'<Relationship Id="rId3" Type="{NS_REL_DOC}/styles" Target="styles.xml"/>'
-            "</Relationships>"
-        )
+def workbook_rels_xml(extra_sheets: int = 0) -> str:
+    sheets = "".join(
+        f'<Relationship Id="rId{k}" Type="{NS_REL_DOC}/worksheet" Target="worksheets/sheet{k}.xml"/>'
+        for k in range(1, extra_sheets + 2)
+    )
     return (
         f"{XML_DECL}"
         f'<Relationships xmlns="{NS_REL_PKG}">'
-        f'<Relationship Id="rId1" Type="{NS_REL_DOC}/worksheet" Target="worksheets/sheet1.xml"/>'
-        f'<Relationship Id="rId2" Type="{NS_REL_DOC}/styles" Target="styles.xml"/>'
+        f"{sheets}"
+        f'<Relationship Id="rId{extra_sheets + 2}" Type="{NS_REL_DOC}/styles" Target="styles.xml"/>'
         "</Relationships>"
     )
 
@@ -585,15 +617,16 @@ def sheet_rels_xml(hyperlinks: list) -> str:
     return "".join(parts)
 
 
-def build_test_sheet(test_rows: list):
-    """Build sheet2.xml for the side-by-side 'Null part ID test' tab."""
+def build_table_sheet(headers: list, widths: list, fields: list, test_rows: list):
+    """Build one side-by-side tab: a bold header row, then a row per dict, each column filled from its
+    row key as text, a price, a link or a cost."""
     parts = [
         XML_DECL,
         f'<worksheet xmlns="{NS_MAIN}" xmlns:r="{NS_REL_DOC}">',
     ]
     last_row = len(test_rows) + 1
     parts.append(
-        f'<dimension ref="A1:{column_letter(len(TEST_HEADERS))}{last_row}"/>'
+        f'<dimension ref="A1:{column_letter(len(headers))}{last_row}"/>'
     )
     parts.append(
         '<sheetViews><sheetView workbookViewId="0">'
@@ -602,14 +635,14 @@ def build_test_sheet(test_rows: list):
         "</sheetView></sheetViews>"
     )
     parts.append("<cols>")
-    for index, width in enumerate(TEST_COLUMN_WIDTHS, start=1):
+    for index, width in enumerate(widths, start=1):
         parts.append(
             f'<col min="{index}" max="{index}" width="{width}" customWidth="1"/>'
         )
     parts.append("</cols>")
     parts.append("<sheetData>")
     parts.append('<row r="1">')
-    for index, header in enumerate(TEST_HEADERS, start=1):
+    for index, header in enumerate(headers, start=1):
         parts.append(text_cell(f"{column_letter(index)}1", header, STYLE_BOLD))
     parts.append("</row>")
 
@@ -649,23 +682,18 @@ def build_test_sheet(test_rows: list):
     for offset, row in enumerate(test_rows):
         row_number = offset + 2
         parts.append(f'<row r="{row_number}">')
-        photo = clean(str(row.get("photo") or ""))
-        t_ans = clean(str(row.get("today_answer") or ""))
-        t_link = clean(str(row.get("today_link") or ""))
-        np_ans = clean(str(row.get("null_part_id_answer") or ""))
-        np_link = clean(str(row.get("null_part_id_link") or ""))
-        if photo:
-            parts.append(text_cell(f"A{row_number}", photo, STYLE_DEFAULT))
-        if t_ans:
-            parts.append(text_cell(f"B{row_number}", t_ans, STYLE_DEFAULT))
-        add_price("C", row_number, row.get("today_price"))
-        add_link("D", row_number, t_link)
-        add_cost("E", row_number, row.get("today_cost"))
-        if np_ans:
-            parts.append(text_cell(f"F{row_number}", np_ans, STYLE_DEFAULT))
-        add_price("G", row_number, row.get("null_part_id_price"))
-        add_link("H", row_number, np_link)
-        add_cost("I", row_number, row.get("null_part_id_cost"))
+        for index, (key, kind) in enumerate(fields, start=1):
+            col = column_letter(index)
+            if kind == "price":
+                add_price(col, row_number, row.get(key))
+            elif kind == "cost":
+                add_cost(col, row_number, row.get(key))
+            elif kind == "link":
+                add_link(col, row_number, clean(str(row.get(key) or "")))
+            else:
+                text = clean(str(row.get(key) or ""))
+                if text:
+                    parts.append(text_cell(f"{col}{row_number}", text, STYLE_DEFAULT))
         parts.append("</row>")
 
     parts.append("</sheetData>")
@@ -678,7 +706,8 @@ def build_test_sheet(test_rows: list):
     return "".join(parts), hyperlinks
 
 
-def build_xlsx_bytes(rows: list, null_part_images: set | None = None, test_rows: list | None = None) -> bytes:
+def build_xlsx_bytes(rows: list, null_part_images: set | None = None, test_rows: list | None = None,
+                     extra_tabs: list | None = None) -> bytes:
     """Assemble the whole archive in memory.
 
     In memory rather than straight to disk so that a failure part-way
@@ -690,14 +719,16 @@ def build_xlsx_bytes(rows: list, null_part_images: set | None = None, test_rows:
     identify the package, and some are picky about finding it at the front
     of the archive rather than hunting the central directory for it.
     """
-    has_test_tab = test_rows is not None
+    tabs = list(extra_tabs or [])
+    if test_rows is not None and not any(t[0] == TEST_SHEET_NAME for t in tabs):
+        tabs.insert(0, (TEST_SHEET_NAME, TEST_HEADERS, TEST_COLUMN_WIDTHS, TEST_FIELDS, test_rows))
     sheet, hyperlinks = build_sheet(rows, null_part_images=null_part_images)
 
     members = [
-        ("[Content_Types].xml", content_types_xml(has_test_tab=has_test_tab)),
+        ("[Content_Types].xml", content_types_xml(len(tabs))),
         ("_rels/.rels", package_rels_xml()),
-        ("xl/workbook.xml", workbook_xml(has_test_tab=has_test_tab)),
-        ("xl/_rels/workbook.xml.rels", workbook_rels_xml(has_test_tab=has_test_tab)),
+        ("xl/workbook.xml", workbook_xml([t[0] for t in tabs])),
+        ("xl/_rels/workbook.xml.rels", workbook_rels_xml(len(tabs))),
         ("xl/styles.xml", styles_xml()),
         ("xl/worksheets/sheet1.xml", sheet),
     ]
@@ -705,12 +736,12 @@ def build_xlsx_bytes(rows: list, null_part_images: set | None = None, test_rows:
         members.append(
             ("xl/worksheets/_rels/sheet1.xml.rels", sheet_rels_xml(hyperlinks))
         )
-    if has_test_tab:
-        sheet2, hyperlinks2 = build_test_sheet(test_rows)
-        members.append(("xl/worksheets/sheet2.xml", sheet2))
-        if hyperlinks2:
+    for k, (_name, headers, widths, fields, tab_rows) in enumerate(tabs, start=2):
+        sheet_k, hyperlinks_k = build_table_sheet(headers, widths, fields, tab_rows)
+        members.append((f"xl/worksheets/sheet{k}.xml", sheet_k))
+        if hyperlinks_k:
             members.append(
-                ("xl/worksheets/_rels/sheet2.xml.rels", sheet_rels_xml(hyperlinks2))
+                (f"xl/worksheets/_rels/sheet{k}.xml.rels", sheet_rels_xml(hyperlinks_k))
             )
 
     buffer = io.BytesIO()
@@ -756,8 +787,7 @@ def main() -> None:
         )
 
     null_part_images = read_null_part_images(input_path)
-    test_rows = read_test_tab_rows(input_path)
-    data = build_xlsx_bytes(rows, null_part_images=null_part_images, test_rows=test_rows)
+    data = build_xlsx_bytes(rows, null_part_images=null_part_images, extra_tabs=read_extra_tabs(input_path))
     try:
         with open(output_path, "wb") as f:
             f.write(data)

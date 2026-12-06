@@ -38,6 +38,13 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    Letters that say where the part goes (RH, RR, FL) are never taken for a revision. It adds about 1 eBay
    search per part that gets there and no model cost unless a family number is found. `family` in
    `trace.json` lists what it found, `family_refused` why a family was not priced.
+   `BEAR_NUMBER_FAMILY` in `.env` (read at each `/run`, no restart) says what the number family may do:
+   `trial` (default) runs it on every part it reaches but leaves every line as if it were off, and writes
+   what it would have priced to a `Number family trial` tab: the photo, the number read, the main tab's
+   answer, price and link, and the family number with its answer, price and link (or which check stopped
+   it). A folder where it reached nothing gets no tab. `family_trial` in `trace.json` holds the same. `on`
+   lets it price the main tab as described above; `off` skips it. It stays on trial until its answers in
+   real folders show it is at least as accurate as today's system on the same parts.
 6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call). If it fails, the
    bot retries only the names twice before reporting.
 7. The card in the channel ends green with the spreadsheet, or red with what to do.

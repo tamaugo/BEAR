@@ -18,7 +18,7 @@ saved run redoes only the names (the photo reads and eBay results are not paid f
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, price_without_number, null_part_id, final_check
+import ebay_and_ai as c, price_without_number, null_part_id, final_check, retry_hard_reads as s2b
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -378,6 +378,15 @@ def main(run_dir, vehicle):
         null_part_id.build_test_tab(run, vehicle, rows, [l for _, l in out], trace)
     elif test_tab.exists():
         test_tab.unlink()
+    trial_tab = run / s2b.TRIAL_FILE
+    if s2b.family_mode() == "trial":
+        try:   # never lose the main sheet over the trial tab
+            s2b.build_trial_tab(run, vehicle, rows, [l for _, l in out], trace)
+        except Exception as e:
+            print(f"Number family trial tab skipped: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            trial_tab.unlink(missing_ok=True)
+    elif trial_tab.exists():
+        trial_tab.unlink()
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)
     # Record any lines the final check repairs or flags before final_check.py overwrites agent3_results.txt in place.
     pre_flagged = final_check.flagged_photos(run / "agent3_results.txt", run / "agent2_results.md")

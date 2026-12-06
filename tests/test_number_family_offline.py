@@ -12,11 +12,13 @@ without its letter revision (VW/Audi, Mazda, Ford), and a Ford number read with 
   3. the line shows the number read off the part, not the family number;
   4. the family is never searched when a number read is strongly listed, or when a number read priced;
   5. a family is priced only from its own version (Ford's first revision letter), one listing per seller
-     and price, and not at all when its prices spread over 2x or its listings name both sides.
+     and price, and not at all when its prices spread over 2x or its listings name both sides;
+  6. the BEAR_NUMBER_FAMILY switch: trial (the default) leaves every line as if the family were off and
+     puts its answer in the run notes and the 'Number family trial' tab; off never searches the family.
 
 usage: python3 tests/test_number_family_offline.py
 """
-import os, sys, tempfile
+import json, os, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-family-test-"))
@@ -105,7 +107,8 @@ check("family pool: one odd side is not refused", why, None)
 check("title side", [s2b.title_side(t) for t in ["NSF WINDOW", "DRIVER SIDE", "LEFT OR RIGHT", "MOTOR"]], ["L", "R", "", ""])
 
 
-# ---- 2-4. through run.py ----
+# ---- 2-4. through run.py, with the family on ----
+os.environ["BEAR_NUMBER_FAMILY"] = "on"
 class Fake:
     """eBay and the three checks. listed: {query or number: titles}; the checks answer yes unless told."""
 
@@ -221,6 +224,80 @@ f = Fake(weak)
 line, tr = run(S1, f)
 check("weak number priced: its own listing", "82450-3Z000" in line.split(" | ")[2], True)
 check("weak number priced: no family search", "82450 3Z" in f.searches, False)
+
+# ---- 6. the switch: trial and off ----
+os.environ.pop("BEAR_NUMBER_FAMILY")
+check("switch: trial by default", s2b.family_mode(), "trial")
+os.environ["BEAR_NUMBER_FAMILY"] = "maybe"
+check("switch: an unknown value means trial", s2b.family_mode(), "trial")
+os.environ["BEAR_NUMBER_FAMILY"] = "trial"
+
+f = Fake(MOTOR)
+line, tr = run(S1, f)
+check("trial: the line is as if the family were off", line, "018.jpeg | " + R.FAIL_NF)
+check("trial: all three checks still ran on the family number", [k for k, _ in f.checked], ["type", "photo", "veto"])
+ft = tr.get("family_trial") or {}
+check("trial: run notes say what the family would have priced",
+      (ft.get("outcome"), ft.get("number"), ft.get("read")), ("priced", "82450-3Z010", "82450-3Z000"))
+check("trial: its price and link", (float(ft.get("price") or 0) >= 19.99, ft.get("url", "").startswith("https://")), (True, True))
+check("trial: the main run notes keep no family pick", ("choose" in tr, "pick" in tr), (False, False))
+
+line, tr = run(S1, Fake(MOTOR, photo_ok=False))
+ft = tr.get("family_trial") or {}
+check("trial, photo check says no: not priced, and why",
+      (line, ft.get("outcome"), "photo check said no" in ft.get("why", "")), ("018.jpeg | " + R.FAIL_NF, "not priced", True))
+
+line, tr = run(S1, Fake({}))
+check("trial, no family listed: nothing in the run notes", "family_trial" in tr, False)
+
+os.environ["BEAR_NUMBER_FAMILY"] = "off"
+f = Fake(MOTOR)
+line, tr = run(S1, f)
+check("off: unpriced as before", line, "018.jpeg | " + R.FAIL_NF)
+check("off: the family is never searched", ("82450 3Z" in f.searches, "family" in tr), (False, False))
+
+# The 'Number family trial' tab: the family's answer beside the main tab's, for each part it reached.
+os.environ["BEAR_NUMBER_FAMILY"] = "trial"
+run_dir = TMP / "trial-run"
+run_dir.mkdir()
+trace = {
+    "018.jpeg": {"family_trial": {"read": "82450-3Z000", "tried": ["82450-3Z010"], "outcome": "priced",
+                                  "number": "82450-3Z010", "title": "I40 WINDOW MOTOR 82450-3Z010",
+                                  "price": "24.99", "url": "https://www.ebay.co.uk/itm/1"}},
+    "019.jpeg": {"family_trial": {"read": "95400-3Z422", "tried": ["95400-3Z438"], "outcome": "not priced",
+                                  "why": "95400-3Z438: photo check said no"}},
+    "020.jpeg": {"s1": {}},
+}
+a2 = [["018.jpeg", "FAILED", "Agent 2", "No eBay Listing Found"], ["019.jpeg", "FAILED", "Agent 2", "No eBay Listing Found"],
+      ["020.jpeg", "", "x", "1", "19.99", "https://www.ebay.co.uk/itm/2"]]
+a3 = [f"{V} - Window Motor | 29.99 | 174117 | https://www.ebay.co.uk/itm/3 | 018.jpeg"]
+rows = s2b.build_trial_tab(run_dir, V, a2, a3, trace)
+check("trial tab: one row per part the family reached", [r["photo"] for r in rows], ["018.jpeg", "019.jpeg"])
+check("trial tab: today's answer beside the family's",
+      (rows[0]["today_answer"], rows[0]["today_price"], rows[0]["family_answer"], rows[0]["family_price"]),
+      ("Window Motor", "29.99", "I40 WINDOW MOTOR 82450-3Z010", "24.99"))
+check("trial tab: a family not priced says why",
+      (rows[1]["today_answer"], rows[1]["family_answer"]),
+      ("FAILED: No eBay Listing Found", "not priced: 95400-3Z438: photo check said no"))
+(run_dir / "agent3_results.txt").write_text("\n".join(a3) + "\n")
+subprocess.run([sys.executable, str(ROOT / "run_steps/write_spreadsheet.py"), str(run_dir / "agent3_results.txt"),
+                str(run_dir / "results.xlsx")], check=True, capture_output=True)
+with zipfile.ZipFile(run_dir / "results.xlsx") as z:
+    book = z.read("xl/workbook.xml").decode()
+    tab = z.read("xl/worksheets/sheet2.xml").decode()
+check("trial tab: in the workbook after Parts", ("Number family trial" in book, "82450-3Z010" in tab), (True, True))
+(run_dir / "null_part_id_test.json").write_text(json.dumps({"rows": [{"photo": "020.jpeg", "today_answer": "x"}]}))
+subprocess.run([sys.executable, str(ROOT / "run_steps/write_spreadsheet.py"), str(run_dir / "agent3_results.txt"),
+                str(run_dir / "results.xlsx")], check=True, capture_output=True)
+with zipfile.ZipFile(run_dir / "results.xlsx") as z:
+    book, names = z.read("xl/workbook.xml").decode(), z.namelist()
+    tab3 = z.read("xl/worksheets/sheet3.xml").decode()
+order = [book.index(t) for t in ('name="Parts"', 'name="Null part ID test"', 'name="Number family trial"')]
+check("both side-by-side tabs: Parts, Null part ID test, Number family trial", order == sorted(order), True)
+check("both side-by-side tabs: the trial is the third sheet", ("82450-3Z010" in tab3, "xl/worksheets/_rels/sheet3.xml.rels" in names),
+      (True, True))
+check("trial tab: no part reached, no file", (s2b.build_trial_tab(run_dir, V, a2, a3, {"020.jpeg": {}}),
+                                               (run_dir / s2b.TRIAL_FILE).exists()), ([], False))
 
 if FAILS:
     print("\n".join(FAILS))
