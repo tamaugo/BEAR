@@ -171,6 +171,7 @@ def main():
         "CRV-0042",
         "EXPSKU-1",
         "Q184 / A*B:C?D#99",
+        "  Q184  /  A*B  ",
         "SKU-£42-é-日本語",
         "LONG-SKU-" + "X" * 120,  # forces version 7+ (version info blocks)
     ]
@@ -234,6 +235,20 @@ def main():
     # Empty SKU renders cleanly without crashing
     img_empty = ps.render_sticker({"sku": "", "part_number": None, "part_name": None, "car": ""})
     check("empty part renders cleanly", img_empty.size, (1181, 591))
+
+    # Verbatim SKU preservation in render_sticker (never strip or collapse whitespace)
+    seen_payloads = []
+    orig_encode_qr = ps.encode_qr
+    def _spy_qr(text):
+        seen_payloads.append(text)
+        return orig_encode_qr(text)
+    ps.encode_qr = _spy_qr
+    try:
+        verbatim_sku = "  Q184  /  A*B  "
+        ps.render_sticker({"sku": verbatim_sku, "part_number": None, "part_name": None, "car": ""})
+    finally:
+        ps.encode_qr = orig_encode_qr
+    check("render_sticker keeps SKU verbatim in QR payload", seen_payloads, ["  Q184  /  A*B  "])
 
     # 5. Multi-page PDF generation & safe filename rule
     check("stickers_pdf_name keeps folder name", ps.stickers_pdf_name("Q184"), "Q184-stickers.pdf")

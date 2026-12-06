@@ -664,7 +664,7 @@ def render_sticker(
     img = Image.new("RGB", (w, h), (255, 255, 255))
     draw = ImageDraw.Draw(img)
 
-    sku = " ".join(str(part.get("sku") or "").split())
+    sku = "" if part.get("sku") is None else str(part.get("sku"))
     part_number = " ".join(str(part.get("part_number") or "").split())
     part_name = " ".join(str(part.get("part_name") or "").split())
     payload = sku if code_payload is None else str(code_payload)
