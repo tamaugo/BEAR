@@ -247,10 +247,16 @@ def no_number_sides(run, trace=None):
 
 
 CARD_LOCATIONS = "locations.json"
+END_PLACES = {"FRONT": "Front", "REAR": "Rear"}
+
+
+def place_name(code):
+    """The words put at the start of a part name for a side or Front/Rear code, or ''."""
+    return price_without_number.SIDES.get(code or "") or END_PLACES.get(code or "", "")
 
 
 def card_locations(run):
-    """{photo name: side code} for the parts whose place on the car was picked on their #part-id card
+    """{photo name: place code} for the parts whose place on the car was picked on their #part-id card
     (locations.json, written by the bot before the run; {} for a car channel's run, which has none)."""
     try:
         data = json.loads((Path(run) / CARD_LOCATIONS).read_text())
@@ -258,7 +264,7 @@ def card_locations(run):
         return {}
     if not isinstance(data, dict):
         return {}
-    return {str(k): v for k, v in data.items() if v in price_without_number.SIDES}
+    return {str(k): v for k, v in data.items() if isinstance(v, str) and place_name(v)}
 
 
 NULL_PART_FAILURES = {
@@ -299,7 +305,7 @@ def no_number_name(name, side):
     (owner: a door handle is a door handle), so the listing's position words are dropped and our part's
     own side goes first: "Near Side Front Door Handle"."""
     words = [w for w in name.split() if w.lower() not in POSITION_WORDS] or name.split()
-    lead = price_without_number.SIDES.get(side or "", "")
+    lead = place_name(side)
     return " ".join(([lead] if lead else []) + words)
 
 
