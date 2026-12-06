@@ -246,6 +246,21 @@ def no_number_sides(run, trace=None):
     return out
 
 
+CARD_LOCATIONS = "locations.json"
+
+
+def card_locations(run):
+    """{photo name: side code} for the parts whose place on the car was picked on their #part-id card
+    (locations.json, written by the bot before the run; {} for a car channel's run, which has none)."""
+    try:
+        data = json.loads((Path(run) / CARD_LOCATIONS).read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): v for k, v in data.items() if v in price_without_number.SIDES}
+
+
 NULL_PART_FAILURES = {
     ("Agent 1", "Could Not Produce Clear Part Number"): "no usable part number",
     ("Agent 2", "No eBay Listing Found"): "no eBay listing found",
@@ -279,9 +294,10 @@ def failed_info(f, trace):
 
 
 def no_number_name(name, side):
-    """The name of a part priced with no part number (no-number pricing). Its listing can be for another side or
-    position of the same part (owner: a door handle is a door handle), so the listing's position words
-    are dropped and the side the yard wrote on our part goes first: "Near Side Front Door Handle"."""
+    """The name of a part priced with no part number (no-number pricing), or of any part whose place on the
+    car was picked on its #part-id card. Its listing can be for another side or position of the same part
+    (owner: a door handle is a door handle), so the listing's position words are dropped and our part's
+    own side goes first: "Near Side Front Door Handle"."""
     words = [w for w in name.split() if w.lower() not in POSITION_WORDS] or name.split()
     lead = price_without_number.SIDES.get(side or "", "")
     return " ".join(([lead] if lead else []) + words)
@@ -331,7 +347,7 @@ def main(run_dir, vehicle):
         names = clean_names(priced, model, others=others)
     except NamesFailed as e:
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
-    sides = no_number_sides(run, trace)
+    sides, placed = no_number_sides(run, trace), card_locations(run)
     out = []
     for k, f in enumerate(rows):
         img = f[0]
@@ -339,7 +355,9 @@ def main(run_dir, vehicle):
             out.append((image_no(img), f"{failed_info(f, trace)} | | | | {img}"))
             continue
         name = names[f"i{k}"]
-        if not f[1] and img in sides:
+        if img in placed:   # picked on the #part-id card: beats a side the yard wrote
+            name = no_number_name(name, placed[img])
+        elif not f[1] and img in sides:
             name = no_number_name(name, sides[img])
         out.append((image_no(img), part_line(vehicle, f, name)))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order

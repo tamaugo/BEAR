@@ -2,7 +2,9 @@
 (`filename | part_number | title | category | price | url`, category = the eBay category ID of
 the listing BEAR picked) for build_lines.py + validator + write_spreadsheet.py, plus the run notes (trace.json).
 
-usage: python3 run_steps/run.py <photo_dir> "<VEHICLE STRING>" <out_dir> [--s1 cached_stage1.json]
+usage: python3 run_steps/run.py <photo_dir> "<VEHICLE STRING>" <out_dir> [--s1 photo_reads.json]
+         (--s1: use these photo reads instead of reading the photos, e.g. a #part-id folder's,
+          whose one number per photo is the answer checked on its card)
        python3 run_steps/run.py <photo_dir> "<VEHICLE STRING>" <out_dir> --names-only
          (finish only the names of a run in out_dir that stopped at the names)
 """

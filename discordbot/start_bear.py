@@ -78,11 +78,12 @@ class Slots:
             f.close()   # closing the file lets go of its lock
 
 
-async def run_bear(photos, car, results, logfile, timeout, names_only=False):
+async def run_bear(photos, car, results, logfile, timeout, names_only=False, reads=None):
     """Run BEAR as its own process; returns its exit code, or None if it ran longer than timeout seconds.
     No stdin: BEAR asks no questions, and stops with no names written if the name model fails.
     names_only: finish only the names of the saved run in results, added to the same log.
-    If this is cancelled, BEAR is stopped too."""
+    reads: a file of photo reads to use instead of reading the photos (run.py --s1): #part-id's
+    checked numbers. If this is cancelled, BEAR is stopped too."""
     env = run_env()
     script = SIM_PY if env.get("BEAR_SIM") else RUN_PY
     env["BEAR_SPEND_LEDGER"] = str(Path(logfile).parent / "spend.jsonl")   # this folder's spend only
@@ -92,6 +93,7 @@ async def run_bear(photos, car, results, logfile, timeout, names_only=False):
             out.flush()
         proc = await asyncio.create_subprocess_exec(
             sys.executable, str(script), str(photos), car, str(results), *(["--names-only"] if names_only else []),
+            *(["--s1", str(reads)] if reads and not names_only else []),
             stdin=asyncio.subprocess.DEVNULL, stdout=out, stderr=asyncio.subprocess.STDOUT,
             cwd=str(REPO), env=env, start_new_session=True)
         try:

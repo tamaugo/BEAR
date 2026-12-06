@@ -271,6 +271,34 @@ def sheet_checks():
     check("final check catches an invented number", marked, True)
 
 
+def card_location_checks():
+    """A place picked on a #part-id card (locations.json) goes at the start of the part's name, numbered
+    or not, in place of the listing's own position words and of a side the yard wrote. Without one the
+    name is as before; anything that isn't a side code is ignored."""
+    run = TMP / "card-locations"
+    run.mkdir()
+    a2 = ["001.jpg | 9657144580 | FORD REAR LEFT DOOR HANDLE | 33553 | 44.99 | https://www.ebay.co.uk/itm/10",
+          "002.jpg |  | MAZDA 6 FRONT LEFT EXTERIOR DOOR HANDLE | 33716 | 24.99 | https://www.ebay.co.uk/itm/1",
+          "003.jpg | 1K0615601 | VW BRAKE CALIPER | 33564 | 30.99 | https://www.ebay.co.uk/itm/2"]
+    (run / "agent2_results.md").write_text("\n".join(a2) + "\n")
+    (run / "trace.json").write_text(json.dumps({"002.jpg": {"no_number": {"side": "NSF"}}}))
+    (run / "locations.json").write_text(json.dumps({"001.jpg": "NSF", "002.jpg": "OSR", "003.jpg": "middle"}))
+    check("card locations read", a.card_locations(run), {"001.jpg": "NSF", "002.jpg": "OSR"})
+    check("no locations file", a.card_locations(TMP), {})
+    names = {"i0": "Rear Left Door Handle", "i1": "Front Left Exterior Door Handle", "i2": "Front Brake Caliper"}
+    was = a.clean_names, a.start_model
+    a.clean_names, a.start_model = (lambda rows, model=None, others=None: {k: names[k] for k in rows}), (lambda: "m")
+    try:
+        text = a.main(run, V)
+    finally:
+        a.clean_names, a.start_model = was
+    lines = text.splitlines()
+    check("numbered part: card's place first", lines[0].split(" | ")[0], f"{V} - Near Side Front Door Handle 9657144580")
+    check("no-number part: card's place beats the yard's", lines[1].split(" | ")[0],
+          f"{V} - Off Side Rear Exterior Door Handle")
+    check("no place picked: name as before", lines[2].split(" | ")[0], f"{V} - Front Brake Caliper 1K0615601")
+
+
 def fallback_checks():
     """Unpriced null parts say failed + fallback + reason; outages and Discord counts still work."""
     import re
@@ -437,6 +465,7 @@ if __name__ == "__main__":
     unit_checks()
     pipeline_checks()
     sheet_checks()
+    card_location_checks()
     fallback_checks()
     jev_assets_check()
     if FAILS:

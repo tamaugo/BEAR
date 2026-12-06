@@ -24,7 +24,7 @@ and 0.15p a part without one.
 |---|---|
 | `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, runs null part ID (`null_part_id.py`, controlled by `BEAR_NULL_PART_ID`), checks every line, writes the spreadsheet. `collect_test_parts.py` saves the part number test set (`BEAR_TEST_SET`). Also `score_null_parts.py`, run by hand on the server to score runs on null parts |
 | `discordbot/` | The Discord bot, its wording, and the server's install and update files (`deploy/`) |
-| `partid/` | The #part-id channel, all of it (kept separate from `/run` on purpose) |
+| `partid/` | The #part-id channel: folders of part photos, each number checked on a card, then priced by the `/run` steps with `/sheet` |
 | `website/` | The BEAR website (its own service on the server, reached through Tailscale) |
 | `tests/` | Free offline tests: `python3 tests/run_all.py` |
 | `docs/` | The guides above, Jev's answers (`jev-api.md`), the null part answer key (`null-part-answer-key.md`), decisions and why (`adr/`), notes for agents (`agents/`) and older, dated plans (`history/`) |
