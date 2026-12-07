@@ -25,7 +25,7 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    **listing check** (it vetoes wrong listings, and if it vetoes them all the number is rejected). A number that
    fails, the next one is tried (up to 3). The price is the most common price rounded up to x.99, never below 19.99.
 6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call), then, in a
-   separate call, says which **kind of part** each one is (engine, interior or exterior), which picks the layout of
+   separate call, says which **kind of part** each one is (engine, suspension, interior or exterior), which picks the layout of
    the part's title (below). If either fails, the bot retries only the names twice before reporting (BEAR-N01 to N03).
 7. The card in the channel ends green with the spreadsheet, or red with what to do.
 
@@ -35,7 +35,8 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 | Kind of part | Layout | Example |
 |---|---|---|
 | Engine (engine, gearbox, fuel, intake, exhaust, cooling, engine electrics) | make, model, generation (or the year when there is no generation), engine size and fuel, gearbox, engine code - part name, part number | KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 |
-| Interior (inside the car, and every part that is neither engine nor painted bodywork: lights, brakes, suspension, locks ...) | make, model, generation, year, engine size and fuel - part name, part number | KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ |
+| Suspension (brakes, suspension, steering) | the engine layout | KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Off Side Front Brake Caliper 581901P000 |
+| Interior (inside the car, and every part that is not engine, suspension or painted bodywork: lights, mirror glass, locks ...) | make, model, generation, year, engine size and fuel - part name, part number | KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ |
 | Exterior (body panels and parts painted in the car's colour) | make, model, generation, year, facelift, spec, colour - part name, part number | KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000 |
 
 Every title says the generation or the year (either one tells a buyer which years the part fits), and every part
@@ -61,7 +62,8 @@ the same steps, so its titles follow the same layouts.
 **eBay titles** can be at most 80 characters: a title made from its pieces (make, model, generation, year, engine, gearbox, engine code,
 facelift, spec edition, colour, part name, part number) is kept within 80 by `run_steps/fit_title.py`, which drops the
 least useful details first, checking the length after each: the year when a generation (MK1, MK2 ...) is there, since
-the generation already gives the years; then the spec edition; then facelift / pre-facelift. Make, model, generation,
+the generation already gives the years; then the spec edition; then facelift / pre-facelift; then a long make's
+second word (MERCEDES-BENZ becomes MERCEDES: the model, such as S205, still says which car it is). Make, model, generation,
 engine size and fuel, gearbox, engine code, colour, part name and part number are never dropped (they decide what the
 part fits, or are what buyers search for), and no word is cut short. A title that still doesn't fit is left whole and
 the final check flags its line (BEAR-V01) so a person shortens it by hand. A title under 80 is left exactly as it is.

@@ -74,15 +74,33 @@ everything = [("make", "Mercedes-Benz"), ("model", "Sprinter"), ("generation", "
               ("dash", "-"), ("part_name", "Intake Manifold Inlet Pipe"), ("part_number", "A6510900628")]
 title, flagged = fit_title(everything)
 check("can't fit: flagged", flagged, True)
-check("can't fit: the shortest safe title",
-      title, "Mercedes-Benz Sprinter W906 2.1 Diesel 6 Speed Manual OM651.955 Arctic White 9147 - "
+check("can't fit: the shortest safe title, Mercedes-Benz shortened to Mercedes",
+      title, "Mercedes Sprinter W906 2.1 Diesel 6 Speed Manual OM651.955 Arctic White 9147 - "
              "Intake Manifold Inlet Pipe A6510900628")
 kept = {f for f, _ in everything} - {"year", "spec", "facelift"}
+everything = [(f, "Mercedes" if f == "make" else t) for f, t in everything]
 for field, text in everything:
     if field in kept:
         check(f"never dropped: {field}", text in title, True)
 check("no word cut short", set(title.split()) <= {w for _, t in everything for w in t.split()}, True)
 check("words in their order", title.split(), [w for f, t in everything if f in kept for w in t.split()])
+
+# Mercedes-Benz becomes Mercedes only when every other drop wasn't enough, and only then.
+def sprinter(part_name, make="MERCEDES-BENZ"):
+    return [("make", make), ("model", "SPRINTER"), ("generation", "W906"), ("engine", "2.1 DIESEL"),
+            ("gearbox", "6 SPEED MANUAL"), ("engine_code", "OM651"), ("dash", "-"), ("part_name", part_name),
+            ("part_number", "A6510900628")]
+
+
+check("Mercedes-Benz kept when it fits", fit_title(sprinter("Egr")),
+      ("MERCEDES-BENZ SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651 - Egr A6510900628", False))
+check("over 80: MERCEDES-BENZ becomes MERCEDES, fits", fit_title(sprinter("Oil Cooler")),
+      ("MERCEDES SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651 - Oil Cooler A6510900628", False))
+check("typed as two words too", fit_title(sprinter("Oil Cooler", "MERCEDES BENZ"))[0].split()[:2],
+      ["MERCEDES", "SPRINTER"])
+check("still over 80 after it: flagged", fit_title(sprinter("Intake Manifold Inlet Pipe Assembly"))[1], True)
+check("other makes never shortened", fit_title(sprinter("Intake Manifold Inlet Pipe Assembly", "VOLKSWAGEN"))[0]
+      .startswith("VOLKSWAGEN SPRINTER"), True)
 
 # A title that only fits once every droppable detail is gone is not flagged.
 check("nothing to drop, fits", fit_title([("make", "Ford"), ("model", "Focus"), ("dash", "-"),

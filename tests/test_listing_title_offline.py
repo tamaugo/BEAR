@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline checks for the eBay listing title at the start of each finished line (no network, no cost):
-the three layouts by kind of part (engine, interior, exterior) with the examples from the issue, fields
+the layouts by kind of part (engine, suspension, interior, exterior) with the examples given for them, fields
 the car doesn't have left out cleanly, how the car typed by the owner is split up, the kind of part
 decided by the name model (run_steps/build_lines.py part_kinds), the final check on every layout,
 titles kept within 80 characters (fit_title.py), and test mode (BEAR_SIM).
@@ -31,10 +31,15 @@ def check(what, got, want):
 
 
 def layout_checks():
-    """The three layouts' examples, exactly, from one car typed in capitals: the car's words in capitals,
+    """The layouts' examples, exactly, from one car typed in capitals: the car's words in capitals,
     the part name as the name model wrote it."""
     check("engine example", T.listing_title(KIA, "engine", "Air Intake Pipe", "28138-1P100"),
           "KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 28138-1P100")
+    check("suspension example: the engine layout", T.listing_title(KIA, "suspension", "Off Side Front Brake Caliper", "581901P000"),
+          "KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Off Side Front Brake Caliper 581901P000")
+    check("suspension with no generation keeps the year",
+          T.listing_title("TOYOTA YARIS 2010 1.33 VVT-I", "suspension", "Front Shock Absorber", "4851009X80"),
+          "TOYOTA YARIS 2010 1.33 VVT-I - Front Shock Absorber 4851009X80")
     check("interior example", T.listing_title(KIA, "interior", "Off Side Front Dashboard Vent", "97490-1P000EQ"),
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 97490-1P000EQ")
     check("exterior example (with the part number it has)",
@@ -161,8 +166,9 @@ def kind_checks():
     names = {"i0": "Air Intake Pipe", "i1": "Wing", "i2": "Dashboard Vent"}
     real, seen = c.chat, []
     try:
-        c.chat = fake_kinds_chat([json.dumps({"kinds": {"i0": "Engine", "i1": " exterior ", "i2": "interior"}})], seen)
-        check("kinds", a.part_kinds(rows, names, attempts=1), {"i0": "engine", "i1": "exterior", "i2": "interior"})
+        c.chat = fake_kinds_chat([json.dumps({"kinds": {"i0": "Engine", "i1": " exterior ", "i2": "suspension"}})], seen)
+        check("kinds", a.part_kinds(rows, names, attempts=1), {"i0": "engine", "i1": "exterior", "i2": "suspension"})
+        check("the four kinds are asked for", all(f'"{k}"' in seen[0][2] for k in T.KINDS), True)
         check("one call, tagged part_kinds for the cost log", [s[0] for s in seen], ["part_kinds"])
         check("each item has its name and listing title", seen[0][1]["i0"],
               {"name": "Air Intake Pipe", "title": "KIA VENGA AIR INTAKE PIPE 28138-1P100"})
@@ -210,15 +216,15 @@ def fit_checks():
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ")
     sprinter = T.listing_title("MERCEDES-BENZ SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651", "engine",
                                "Intake Manifold Inlet Pipe Assembly", "A6510900628")
-    check("engine title with nothing safe to drop is left whole",
+    check("engine title with nothing else to drop: MERCEDES-BENZ shortened, still too long, left whole",
           (sprinter, len(sprinter) > 80),
-          ("MERCEDES-BENZ SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651 - Intake Manifold Inlet Pipe Assembly "
+          ("MERCEDES SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651 - Intake Manifold Inlet Pipe Assembly "
            "A6510900628", True))
 
 
 def build_checks():
     """build_lines.main lays every priced line out by its kind, every numbered part keeps its number, the
-    final check passes all three layouts and still flags a title whose number is missing."""
+    final check passes the layouts and still flags a title whose number is missing."""
     run = TMP / "run"
     run.mkdir()
     a2 = ["001.jpg | 28138-1P100 | KIA VENGA AIR INTAKE PIPE 28138-1P100 | 33553 | 24.99 | https://www.ebay.co.uk/itm/1",
@@ -249,7 +255,7 @@ def build_checks():
     check("the run's own final check passed", json.loads((run / "final_check.json").read_text()),
           {"file_issues": False, "flagged": []})
     _, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
-    check("final check passes all three layouts", marked, False)
+    check("final check passes the layouts", marked, False)
 
     # A title that lost its number is flagged.
     text = (run / "agent3_results.txt").read_text().replace(" 281381P100 |", " |")

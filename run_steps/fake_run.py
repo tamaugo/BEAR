@@ -42,7 +42,7 @@ PARTS = [
      "Radiator Cooling Fan", "Shogun Radiator Cooling Fan Oem"),
 ]
 
-# The kind of each made-up part (engine, interior or exterior), which picks its title's layout.
+# The kind of each made-up part (engine, suspension, interior or exterior), which picks its title's layout.
 KINDS = {"IMG_0001.jpg": "engine", "IMG_0002-OSF.jpg": "interior", "IMG_0003.jpg": "interior",
          "IMG_0005-NSR.jpg": "interior", "IMG_0006.jpg": "engine", "IMG_0007.jpg": "engine"}
 

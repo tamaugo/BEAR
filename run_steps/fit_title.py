@@ -12,9 +12,12 @@ checking the length after each, and stops as soon as it fits:
      the years the part fits, and a single year only narrows that to one of them
   2. the spec edition (SE, Titanium ...): parts rarely differ by it and buyers rarely search it
   3. facelift / pre-facelift: the generation and part number still say what the part fits
+  4. a long make's second word: Mercedes-Benz becomes Mercedes (the model, such as S205, still says
+     which car it is)
 
 Nothing else is ever dropped:
-  - make, model, the dash, part name and part number: the title doesn't make sense without them
+  - make (only ever shortened, as in 4), model, the dash, part name and part number: the title doesn't
+    make sense without them
   - generation, and the year when there is no generation: the only thing saying which car it fits
   - engine size and fuel: the first thing buyers of engine parts search for, and an engine code
     does not replace it, because most buyers don't know the code
@@ -34,6 +37,10 @@ DROP_ORDER = ("year", "spec", "facelift")
 
 # A detail that another one already says: dropped only when that other one is in the title.
 IMPLIED_BY = {"year": "generation"}
+
+# Makes with a shorter name buyers know, used once every detail above is dropped (in capitals; the first
+# word is kept as written).
+SHORT_MAKES = {"MERCEDES-BENZ", "MERCEDES BENZ"}
 
 
 def join(pieces):
@@ -62,4 +69,11 @@ def fit_title(pieces, limit=EBAY_TITLE_LIMIT):
         title = join(pieces)
         if len(title) <= limit:
             return title, False
-    return title, True
+    pieces = [(f, shorter_make(text) if f == "make" else text) for f, text in pieces]
+    title = join(pieces)
+    return title, len(title) > limit
+
+
+def shorter_make(make):
+    """Mercedes-Benz as Mercedes, keeping it as written (MERCEDES-BENZ -> MERCEDES); any other make as it is."""
+    return make.replace("-", " ").split()[0] if make.upper() in SHORT_MAKES else make

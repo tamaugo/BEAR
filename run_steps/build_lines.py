@@ -1,6 +1,6 @@
 """Builds the finished lines of the spreadsheet with fixed rules, no AI. The only AI jobs left are
-turning the eBay title into a short part name and saying which kind of part it is (engine, interior
-or exterior), which picks the layout of its eBay title (listing_title.py). Both are cheap calls to
+turning the eBay title into a short part name and saying which kind of part it is (engine, suspension,
+interior or exterior), which picks the layout of its eBay title (listing_title.py). Both are cheap calls to
 the name model, JSON in and out. Everything else (the title's layout, car, part number, price, URL,
 photo, order, FAILED rows) is plain code, so an AI can't get it wrong.
 
@@ -67,10 +67,11 @@ Return JSON: {"not_english": ["<id>", ...]} (an empty list when every title is E
 # the name instructions above are left exactly as they are.
 KIND_PROMPT = """Each item is a used car part for a UK car breaker's eBay listings: its short name and the eBay listing title it was priced from. Say which kind of part each one is. The kind sets the layout of the part's eBay title.
 - "engine": the engine and gearbox and the parts that serve them: engine parts and covers, fuel system, air intake, turbo, exhaust, engine cooling (radiator, cooling fan, thermostat, water pump), engine electrics (starter motor, alternator, ignition, engine ECU, engine sensors), clutch, gearbox, driveshafts.
+- "suspension": brakes, suspension and steering: brake calipers, discs, pads, drums, brake pipes and servo, ABS pump, shock absorbers, springs, struts, control arms, wishbones, hubs, wheel bearings, anti-roll bars, drop links, subframes, steering rack, power steering pump, track rod ends.
 - "exterior": body panels and other outside parts painted in the car's colour, matched to the car by paint colour: wings, doors, bonnet, boot lid, tailgate, bumpers, spoilers, sills, wing mirror covers, fuel flaps.
-- "interior": every other part: parts inside the car (dashboard, vents, seats, trim, switches, stereo, heater controls, airbags) and parts that are neither engine nor painted bodywork (lights, mirror glass, brakes, suspension, steering, windows, wipers, locks, body electrics).
+- "interior": every other part: parts inside the car (dashboard, vents, seats, trim, switches, stereo, heater controls, airbags) and parts that are not engine, suspension or painted bodywork (lights, mirror glass, windows, wipers, locks, body electrics).
 If you are not sure a part is painted bodywork, do not answer "exterior".
-Return JSON: {"kinds": {"<id>": "engine" | "interior" | "exterior", ...}}"""
+Return JSON: {"kinds": {"<id>": "engine" | "suspension" | "interior" | "exterior", ...}}"""
 
 
 def image_no(fn):
@@ -189,7 +190,7 @@ def ask_names(rows, model, attempts, temperature=0, others=None, tag="clean_name
 
 
 def part_kinds(rows, names, model=MODEL, attempts=c.CHAT_ATTEMPTS, tag="part_kinds"):
-    """{id: "engine" | "interior" | "exterior"} for every row ({id: agent2 row fields}), from its part name
+    """{id: "engine" | "suspension" | "interior" | "exterior"} for every row ({id: agent2 row fields}), from its part name
     (names: {id: tidy name}) and listing title: which layout its eBay title gets. NAME_BATCH rows per call.
     Like the names, never partial and never a guess: a row with no usable answer is asked for once more on
     its own, and if it still has none, NamesFailed stops the run (the bot retries the names, then reports)."""
