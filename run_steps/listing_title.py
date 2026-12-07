@@ -4,17 +4,17 @@ free text the owner typed (the car channel's topic, or the car typed on the BEAR
 
 The layouts (the fields in order; a field the car doesn't have is left out):
 
-  engine    make model generation | engine size & fuel | gearbox | engine code - part name part number
-            KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100
+  engine    make model generation | year | engine size & fuel | gearbox | engine code - part name part number
+            KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100
   suspension  brakes, suspension and steering: the engine layout
-            KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Off Side Front Brake Caliper 581901P000
+            KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Off Side Front Brake Caliper 581901P000
   interior  make model generation | year | engine size & fuel - part name part number
             KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ
   exterior  make model generation | year | facelift | spec | colour - part name part number
             KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000
 
-Every title says either the generation or the year, since either one tells a buyer which years the part
-fits: the engine layout has no year, so it gets the year when the car has no generation (suspension too). The part number
+Every title has the year, whatever the kind of part: with the make, model, part name and part number it is
+what matters most (fit_title.py keeps those and drops the rest first when a title is too long). The part number
 is in every title whose part has one. The car's words are in capitals and the part name is as the name
 model wrote it (Like This).
 
@@ -214,15 +214,12 @@ def car_details(car):
 def title_pieces(car, kind, part_name, part_number):
     """The title as an ordered list of (field, text) pairs, in the layout for this kind of part
     (one of KINDS). A field the car doesn't have is left out, never an empty piece; the dash is left
-    out too when nothing comes before it, and so is the part number when the part has none. The engine
-    and suspension layouts have the year only when the car has no generation."""
+    out too when nothing comes before it, and so is the part number when the part has none."""
     if kind not in LAYOUTS:
         raise ValueError(f"kind of part must be one of {', '.join(KINDS)}, not {kind!r}")
     have = car_details(car)
     have["part_name"] = " ".join((part_name or "").split())
     have["part_number"] = " ".join((part_number or "").split())
-    if kind in ("engine", "suspension") and have.get("generation"):
-        have.pop("year", None)                         # the generation already tells the buyer the years
     pieces = []
     for f in LAYOUTS[kind]:
         if f == "dash":

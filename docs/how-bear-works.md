@@ -34,13 +34,12 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 
 | Kind of part | Layout | Example |
 |---|---|---|
-| Engine (engine, gearbox, fuel, intake, exhaust, cooling, engine electrics) | make, model, generation (or the year when there is no generation), engine size and fuel, gearbox, engine code - part name, part number | KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 |
-| Suspension (brakes, suspension, steering) | the engine layout | KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Off Side Front Brake Caliper 581901P000 |
+| Engine (engine, gearbox, fuel, intake, exhaust, cooling, engine electrics) | make, model, generation, year, engine size and fuel, gearbox, engine code - part name, part number | KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 |
+| Suspension (brakes, suspension, steering) | the engine layout | KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Brake Caliper 581901P000 |
 | Interior (inside the car, and every part that is not engine, suspension or painted bodywork: lights, mirror glass, locks ...) | make, model, generation, year, engine size and fuel - part name, part number | KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ |
 | Exterior (body panels and parts painted in the car's colour) | make, model, generation, year, facelift, spec, colour - part name, part number | KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000 |
 
-Every title says the generation or the year (either one tells a buyer which years the part fits), and every part
-that has a part number has it in its title. The car's words are in capitals; the part name is written Like This.
+Every title has the year, and every part that has a part number has it in its title. The car's words are in capitals; the part name is written Like This.
 All of the car's words come from the car as typed (the channel topic, or the car typed on the website), so put in it whatever
 the titles should say, make first, in capitals or not: for example `KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL
 G4FA SILVER 9S`. Anything the car doesn't say is left out of the title, with no gap. BEAR places the words it knows:
@@ -59,14 +58,12 @@ any other part, ending at the name. Possible matches (the orange look-alike line
 as typed, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
 the same steps, so its titles follow the same layouts.
 
-**eBay titles** can be at most 80 characters: a title made from its pieces (make, model, generation, year, engine, gearbox, engine code,
-facelift, spec edition, colour, part name, part number) is kept within 80 by `run_steps/fit_title.py`, which drops the
-least useful details first, checking the length after each: the year when a generation (MK1, MK2 ...) is there, since
-the generation already gives the years; then the spec edition; then facelift / pre-facelift; then a long make's
-second word (MERCEDES-BENZ becomes MERCEDES: the model, such as S205, still says which car it is). Make, model, generation,
-engine size and fuel, gearbox, engine code, colour, part name and part number are never dropped (they decide what the
-part fits, or are what buyers search for), and no word is cut short. A title that still doesn't fit is left whole and
-the final check flags its line (BEAR-V01) so a person shortens it by hand. A title under 80 is left exactly as it is.
+**eBay titles** can be at most 80 characters. What matters most in a title is the make, model, year, part number and
+part name: those are never dropped. Everything else is extra, kept when it fits. A title over 80 is shortened by
+`run_steps/fit_title.py`, checking the length after each step: first MERCEDES-BENZ becomes MERCEDES (the model, such as
+S205, still says which car it is), then the extras go in this order: spec, facelift, MK, gearbox, colour, engine code,
+engine size and fuel. No word is cut short. A title that still doesn't fit keeps only what matters most and the final
+check flags its line (BEAR-V01) so a person shortens it by hand. A title under 80 is left exactly as it is.
 
 **Every line is right, or it is not there** (owner, 28 Nov 2026): a wrong line is worse than a missing one.
 So a part whose own number can't be found (none read, none on eBay, or every number failed the checks) is

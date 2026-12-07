@@ -34,10 +34,13 @@ def layout_checks():
     """The layouts' examples, exactly, from one car typed in capitals: the car's words in capitals,
     the part name as the name model wrote it."""
     check("engine example", T.listing_title(KIA, "engine", "Air Intake Pipe", "28138-1P100"),
-          "KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 28138-1P100")
-    check("suspension example: the engine layout", T.listing_title(KIA, "suspension", "Off Side Front Brake Caliper", "581901P000"),
-          "KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Off Side Front Brake Caliper 581901P000")
-    check("suspension with no generation keeps the year",
+          "KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 28138-1P100")
+    check("suspension example: the engine layout", T.listing_title(KIA, "suspension", "Brake Caliper", "581901P000"),
+          "KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Brake Caliper 581901P000")
+    check("suspension over 80: MK and gearbox go, year stays",
+          T.listing_title(KIA, "suspension", "Off Side Front Brake Caliper", "581901P000"),
+          "KIA VENGA 2012 1.4 PETROL G4FA - Off Side Front Brake Caliper 581901P000")
+    check("suspension with no generation",
           T.listing_title("TOYOTA YARIS 2010 1.33 VVT-I", "suspension", "Front Shock Absorber", "4851009X80"),
           "TOYOTA YARIS 2010 1.33 VVT-I - Front Shock Absorber 4851009X80")
     check("interior example", T.listing_title(KIA, "interior", "Off Side Front Dashboard Vent", "97490-1P000EQ"),
@@ -48,7 +51,7 @@ def layout_checks():
     check("exterior with no part number ends at the name", T.listing_title(KIA, "exterior", "Off Side Front Wing Panel", ""),
           "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel")
     check("engine pieces", T.title_pieces(KIA, "engine", "Air Intake Pipe", "28138-1P100"),
-          [("make", "KIA"), ("model", "VENGA"), ("generation", "MK1"), ("engine", "1.4 PETROL"),
+          [("make", "KIA"), ("model", "VENGA"), ("generation", "MK1"), ("year", "2012"), ("engine", "1.4 PETROL"),
            ("gearbox", "5 SPEED MANUAL"), ("engine_code", "G4FA"), ("dash", "-"), ("part_name", "Air Intake Pipe"),
            ("part_number", "28138-1P100")])
     check("exterior pieces", T.title_pieces("KIA VENGA MK1 2012 FACELIFT SPORT SILVER 9S", "exterior", "Wing", "X1"),
@@ -58,7 +61,7 @@ def layout_checks():
         names = [f for f, _ in T.title_pieces(KIA, kind, "Part", "N1")]
         check(f"{kind}: field names are the shared ones, in order", [f for f in T.FIELDS if f in names], names)
     check("the same car, typed in small letters, still in capitals", T.listing_title(KIA.lower(), "engine", "Air Intake Pipe", "1"),
-          "KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 1")
+          "KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 1")
     check("join_title: single spaces", T.join_title([("make", "Kia"), ("dash", "-"), ("part_name", "Wing")]), "Kia - Wing")
     try:
         T.title_pieces(KIA, "boot", "Wing", "")
@@ -71,7 +74,7 @@ def optional_field_checks():
     """A field the car doesn't have is left out: no empty pieces, no double spaces, no stray dash."""
     cases = [  # (car, kind, name, number, title)
         ("HONDA CR-V MK3 2008 2.2 DIESEL", "engine", "Egr Valve", "18710RBDE01",
-         "HONDA CR-V MK3 2.2 DIESEL - Egr Valve 18710RBDE01"),
+         "HONDA CR-V MK3 2008 2.2 DIESEL - Egr Valve 18710RBDE01"),
         ("HONDA CR-V MK3 2008 2.2 DIESEL", "interior", "Heater Control Panel", "79600SWAG41",
          "HONDA CR-V MK3 2008 2.2 DIESEL - Heater Control Panel 79600SWAG41"),
         ("HONDA CR-V MK3 2008 2.2 DIESEL", "exterior", "Near Side Front Wing", "",
@@ -83,7 +86,7 @@ def optional_field_checks():
          "TOYOTA YARIS 2010 1.33 VVT-I - Starter Motor 2810033120"),
         ("", "interior", "Dashboard Vent", "974901P000", "Dashboard Vent 974901P000"),
         ("", "exterior", "Wing", "", "Wing"),
-        ("KIA VENGA MK1 2012 1.4 PETROL", "engine", "Starter Motor", "  ", "KIA VENGA MK1 1.4 PETROL - Starter Motor"),
+        ("KIA VENGA MK1 2012 1.4 PETROL", "engine", "Starter Motor", "  ", "KIA VENGA MK1 2012 1.4 PETROL - Starter Motor"),
     ]
     for car, kind, name, number, want in cases:
         pieces = T.title_pieces(car, kind, name, number)
@@ -204,22 +207,19 @@ def kind_checks():
 
 
 def fit_checks():
-    """Every title goes through fit_title.py: one over eBay's 80 characters loses its year when the
-    generation is there, one already within 80 is left alone, and one with nothing safe to drop comes
-    back whole (the final check flags it)."""
+    """Every title goes through fit_title.py: one over eBay's 80 characters loses its extras (the MK
+    first here) and keeps its year, one already within 80 is left alone."""
     long_kia = "KIA VENGA MK1 2012 1.4 PETROL"
-    check("interior title over 80 loses the year",
+    check("interior title over 80 loses the MK, keeps the year",
           T.listing_title(long_kia, "interior", "Off Side Front Dashboard Air Vent Trim", "974901P000EQ"),
-          "KIA VENGA MK1 1.4 PETROL - Off Side Front Dashboard Air Vent Trim 974901P000EQ")
-    check("title within 80 keeps the year",
+          "KIA VENGA 2012 1.4 PETROL - Off Side Front Dashboard Air Vent Trim 974901P000EQ")
+    check("title within 80 keeps everything",
           T.listing_title(long_kia, "interior", "Off Side Front Dashboard Vent", "974901P000EQ"),
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ")
-    sprinter = T.listing_title("MERCEDES-BENZ SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651", "engine",
-                               "Intake Manifold Inlet Pipe Assembly", "A6510900628")
-    check("engine title with nothing else to drop: MERCEDES-BENZ shortened, still too long, left whole",
-          (sprinter, len(sprinter) > 80),
-          ("MERCEDES SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651 - Intake Manifold Inlet Pipe Assembly "
-           "A6510900628", True))
+    sprinter = T.listing_title("MERCEDES-BENZ SPRINTER W906 2014 2.1 DIESEL 6 SPEED MANUAL OM651", "engine",
+                               "Intake Manifold Inlet Pipe", "A6510900628")
+    check("engine title over 80: MERCEDES-BENZ shortened, then gearbox and engine code go",
+          sprinter, "MERCEDES SPRINTER W906 2014 2.1 DIESEL - Intake Manifold Inlet Pipe A6510900628")
 
 
 def build_checks():
@@ -244,7 +244,7 @@ def build_checks():
     finally:
         a.clean_names, a.start_model, a.part_kinds = was
     check("engine line", lines[0],
-          "KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 | 24.99 | 33553 | "
+          "KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 | 24.99 | 33553 | "
           "https://www.ebay.co.uk/itm/1 | 001.jpg")
     check("interior line", lines[1],
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ | 19.99 | 33700 | "
