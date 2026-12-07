@@ -80,7 +80,7 @@ explain things in plain English.
 | `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example` = the settings template) | Live, never rename |
 | `partid/` | #part-id: `partid_channel.py` (the five #part-id channels), `find_part_number.py` (one photo), `find_part_name.py` (part name from eBay, null part ID for null parts, typed-name eBay lookup), `read_numbers.py`, `score_readings.py` (Jev), `photo_search.py` (eBay search by photo on a 🚫 card), `part_stickers.py` (draws a printable sticker for each part and a PDF of a folder's stickers; no command uses it yet) | Live |
 | `website/` | The BEAR website, its own service (`bear-web`): `serve_website.py` (the website), `server_state.py` (reads the runs, spend and health off disk), `website_folders.py` (folders made on the website, their photos), `process_folder.py` (runs a website folder), `page.html` (the page). Why it is built this way: `docs/adr/` | Live |
-| `tests/` | Offline tests; `run_all.py` runs them all | Live |
+| `tests/` | Offline tests; `run_all.py` runs them all. `test_folder_times_offline.py` measures four five-part folders | Live |
 | `docs/how-bear-works.md` | What BEAR does today, in one page: read this first | Live |
 | `docs/server-setup.md` | Setting up and looking after the server | Live |
 | `docs/discord-posts.md` | How every Discord post looks, and why | Live |
