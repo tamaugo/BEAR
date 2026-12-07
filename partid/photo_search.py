@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "run_steps"))
 
 HOW_MANY = 3
-SIM = [{"title": f"(dev mode) made-up look-alike listing {k}", "price": round(10.0 * k + 4.99, 2),
+SIM = [{"title": f"(test mode) made-up look-alike listing {k}", "price": round(10.0 * k + 4.99, 2),
         "category": str(33645 + k), "url": f"https://www.ebay.co.uk/itm/{100000000000 + k}", "image": None} for k in range(1, HOW_MANY + 1)]
 
 

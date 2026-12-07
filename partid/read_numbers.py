@@ -46,11 +46,11 @@ Return ONLY this JSON, no prose:
 If there is no number at all, candidates = [].
 """
 
-SIM_RAW = json.dumps({"has_any_text": True, "part_description": "(dev mode) made-up read", "item_count": 1,
+SIM_RAW = json.dumps({"has_any_text": True, "part_description": "(test mode) made-up read", "item_count": 1,
                       "candidates": [{"text": "97420-3Z000", "role": "primary", "legibility": "clear",
-                                      "alt_readings": ["97420-3Z0O0"], "note": "(dev mode)"},
+                                      "alt_readings": ["97420-3Z0O0"], "note": "(test mode)"},
                                      {"text": "39R293-1200", "role": "secondary", "legibility": "partly clear",
-                                      "alt_readings": [], "note": "(dev mode)"}]})
+                                      "alt_readings": [], "note": "(test mode)"}]})
 
 
 def parse(raw):

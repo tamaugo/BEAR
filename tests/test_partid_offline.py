@@ -241,7 +241,7 @@ async def main():
     check("card shows the found name", "Part name: **Rear Wiper Motor** (from eBay) (not verified yet)" in card_msg.content, True)
     check("card is in the folder", (saved["folder"], saved["car"]), (folder["id"], folder["car"]))
     check("raw read kept", saved["read"]["agent1"]["raw"], A.SIM_RAW)
-    check("Jev's scores kept", saved["read"]["jev"]["method"], "jev (dev mode)")
+    check("Jev's scores kept", saved["read"]["jev"]["method"], "jev (test mode)")
 
     # Pick 2, then 3: the last pick counts.
     i = Inter(card_msg)
@@ -310,7 +310,7 @@ async def main():
     check("no number shown", "Answer: 🚫 **No part number**, marked by <@Jo>" in (i.edited or ""), True)
     check("search shown as looking first", "eBay photo search: looking…" in (i.edited or ""), True)
     check("photo searched", [m["title"] for m in saved["matches"]], [m["title"] for m in S.SIM])
-    check("card redrawn with the look-alikes", ("`1` [(dev mode) made-up look-alike listing 1](<https://www.ebay.co.uk/itm/100000000001>)"
+    check("card redrawn with the look-alikes", ("`1` [(test mode) made-up look-alike listing 1](<https://www.ebay.co.uk/itm/100000000001>)"
                                                " · listed £14.99") in card_msg.content, True)
     check("no number is green", styles(card_msg.view), ["secondary", "secondary", "secondary", "primary", "success"])
     # 🚫 again: back to option 1, and the look-alikes are kept (not searched twice)
@@ -438,9 +438,9 @@ async def main():
     check("/sheet: a picked number is the one priced", reads["001.jpg"]["candidates"],
           [{"text": "97420-3Z0O0", "role": "primary", "legibility": "clear", "alt_readings": [],
             "note": "the answer on its #part-id card (picked)"}])
-    check("/sheet: the card's part name goes into reads.json", reads["001.jpg"]["part_description"], "(dev mode) made-up read")
+    check("/sheet: the card's part name goes into reads.json", reads["001.jpg"]["part_description"], "(test mode) made-up read")
     check("/sheet: a name found from the number's eBay listing is not passed on", reads["004.jpg"]["part_description"],
-          "(dev mode) made-up read")
+          "(test mode) made-up read")
     check("/sheet: no part number = no number", reads["002.jpg"]["candidates"], [])
     check("/sheet: untouched card = option 1", reads["004.jpg"]["candidates"][0]["text"], "39R293-1200")
     check("/sheet: places picked", json.loads((run_dir / "results" / "locations.json").read_text()),
@@ -637,7 +637,7 @@ async def name_and_null_part_id_checks():
     saved = P.load(card_msg.id)
     check("name: numbered card gets name", (saved["part_name"], saved["name_source"], saved["name_how"]),
           ("Rear Wiper Motor", "number", "auto"))
-    check("name: listing shown on card", "eBay: [(dev mode) Rear Wiper Motor 39R293-1200]" in card_msg.content, True)
+    check("name: listing shown on card", "eBay: [(test mode) Rear Wiper Motor 39R293-1200]" in card_msg.content, True)
 
     # Verify the name (✅ Name OK): records who verified it, leaves the part number untouched.
     i = Inter(card_msg, "Sam")
@@ -782,7 +782,7 @@ async def name_and_null_part_id_checks():
     # A numbered card's name BEAR took from that number's own top eBay listing is not passed on: the listing
     # check in the /run steps is still told what the photo reader saw.
     check("/sheet prepare_run: numbered card's found name not passed on", prep_reads["001.jpg"]["part_description"],
-          "(dev mode) made-up read")
+          "(test mode) made-up read")
     # Once a person checks it (✅ Name OK), it is.
     await button(card_msg.view, "partid:name:ok").callback(Inter(card_msg, "Sam"))
     prep_dir2 = TMP / "prep-names-run-2"
@@ -985,7 +985,7 @@ async def name_follows_number_checks():
         # and on a no-number card null part ID's name does.
         numbered = P.load(card_msg.id)
         check("guard: found name from the number's listing stays out", P.photo_read(numbered)["part_description"],
-              "(dev mode) made-up read")
+              "(test mode) made-up read")
         check("guard: checked name goes in", P.photo_read({**numbered, "name_how": "verified"})["part_description"],
               "Name for NEW-2")
         check("guard: typed name goes in",
