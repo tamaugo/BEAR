@@ -28,7 +28,7 @@ still applies. Kept in its own file among the /run steps; #part-id stays separat
 import base64, io, json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, pick_and_price as s3, jev_client as j, possible_matches
+import ebay_and_ai as c, pick_and_price as s3, jev_client as j, possible_matches, listing_title
 
 MODES = ("off", "test", "on")
 
@@ -399,9 +399,7 @@ def _today_cell(img, a2_by_img, a3_by_img, entry, vehicle):
     a2 = a2_by_img.get(img)
     a3 = a3_by_img.get(img)
     if a2 and a2[1] != "FAILED":
-        info = a3[0] if a3 else a2[2]
-        prefix = f"{vehicle} - "
-        name = info[len(prefix):] if info.startswith(prefix) else info
+        name = listing_title.part_name_of(a3[0]) if a3 else a2[2]
         price = a3[1] if a3 else a2[-2]
         link = a3[3] if a3 else a2[-1]
         return name, price, link, cost

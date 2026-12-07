@@ -1,7 +1,8 @@
-"""Builds the finished lines of the spreadsheet with fixed rules, no AI. The only AI job left is
-turning the eBay title into a short part name (one cheap call per folder, JSON in and out).
-Everything else (car, part number, price, URL, photo, order, FAILED rows) is plain code, so an AI
-can't get it wrong.
+"""Builds the finished lines of the spreadsheet with fixed rules, no AI. The only AI jobs left are
+turning the eBay title into a short part name and saying which kind of part it is (engine, interior
+or exterior), which picks the layout of its eBay title (listing_title.py). Both are cheap calls to
+the name model, JSON in and out. Everything else (the title's layout, car, part number, price, URL,
+photo, order, FAILED rows) is plain code, so an AI can't get it wrong.
 
 Why: when an AI wrote whole lines (live run r7, qwen3.8-flash), it blended the part number into
 the link (itm/168603Z210) and dropped the photo. Copying the URL and photo is code's job.
@@ -18,7 +19,7 @@ saved run redoes only the names (the photo reads and eBay results are not paid f
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, price_without_number, null_part_id, final_check
+import ebay_and_ai as c, price_without_number, null_part_id, final_check, listing_title
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -61,6 +62,16 @@ FOREIGN_EXAMPLES = EXAMPLES + """"VW GOLF 7 Blinkerschalter 5Q0953513 Original" 
 LANG_PROMPT = """Each item is an eBay listing title for a used car part. Look only at the words that name the component; ignore car makes and models, model codes, part numbers, engine and fuel words (Diesel, TDI, kW) and seller codes.
 List the ids of the titles whose component words are NOT in English (German, French, Italian, Spanish, Polish and so on). A title with an English component name, even with a typo or a trade abbreviation, is English.
 Return JSON: {"not_english": ["<id>", ...]} (an empty list when every title is English)."""
+
+# Which kind of part each one is, for the layout of its eBay title (listing_title.py). Its own call:
+# the name instructions above are left exactly as they are.
+KIND_PROMPT = """Each item is a used car part for a UK car breaker's eBay listings: its short name and the eBay listing title it was priced from. Say which kind of part each one is. The kind sets the layout of the part's eBay title.
+- "engine": the engine and gearbox and the parts that serve them: engine parts and covers, fuel system, air intake, turbo, exhaust, engine cooling (radiator, cooling fan, thermostat, water pump), engine electrics (starter motor, alternator, ignition, engine ECU, engine sensors), clutch, gearbox, driveshafts.
+- "exterior": body panels and other outside parts painted in the car's colour, matched to the car by paint colour: wings, doors, bonnet, boot lid, tailgate, bumpers, spoilers, sills, wing mirror covers, fuel flaps.
+- "interior": every other part: parts inside the car (dashboard, vents, seats, trim, switches, stereo, heater controls, airbags) and parts that are neither engine nor painted bodywork (lights, mirror glass, brakes, suspension, steering, windows, wipers, locks, body electrics).
+If you are not sure a part is painted bodywork, do not answer "exterior": an exterior title leaves out the part number.
+Return JSON: {"kinds": {"<id>": "engine" | "interior" | "exterior", ...}}"""
+PART_KINDS = "part_kinds.json"   # {photo: [kind, ...]} for the final check: an exterior title has no part number
 
 
 def image_no(fn):
@@ -176,6 +187,48 @@ def ask_names(rows, model, attempts, temperature=0, others=None, tag="clean_name
     if not isinstance(names, dict):
         raise NamesFailed(f"{label(model)} gave an unusable answer (no names)")
     return names
+
+
+def part_kinds(rows, names, model=MODEL, attempts=c.CHAT_ATTEMPTS, tag="part_kinds"):
+    """{id: "engine" | "interior" | "exterior"} for every row ({id: agent2 row fields}), from its part name
+    (names: {id: tidy name}) and listing title: which layout its eBay title gets. NAME_BATCH rows per call.
+    Like the names, never partial and never a guess: a row with no usable answer is asked for once more on
+    its own, and if it still has none, NamesFailed stops the run (the bot retries the names, then reports)."""
+    items, kinds = list(rows.items()), {}
+    for i in range(0, len(items), NAME_BATCH):
+        part = dict(items[i:i + NAME_BATCH])
+        got = ask_kinds(part, names, model, attempts, tag=tag)
+        again = {k: f for k, f in part.items() if got.get(k) not in listing_title.KINDS}
+        if again:
+            print(f"Asking again for {len(again)} kind(s) of part {label(model)} got wrong ...", file=sys.stderr, flush=True)
+            got.update(ask_kinds(again, names, model, attempts, NAME_RETRY_TEMPERATURE, tag=tag))
+        for k, f in part.items():
+            if got.get(k) not in listing_title.KINDS:
+                raise NamesFailed(f"{label(model)} gave an unusable answer (kind of part for {f[0]}: {got.get(k)!r})")
+            kinds[k] = got[k]
+    return kinds
+
+
+def ask_kinds(rows, names, model, attempts, temperature=0, tag="part_kinds"):
+    """One call: {id: kind, as the model gave it, in small letters}. NamesFailed if the model is unavailable
+    or its answer has no kinds at all."""
+    items = {k: {"name": names.get(k, ""), "title": f[2]} for k, f in rows.items()}
+    try:
+        out, raw = c.chat(model, [{"role": "system", "content": KIND_PROMPT},
+                                  {"role": "user", "content": "Items:\n" + json.dumps(items, indent=0)}],
+                          max_tokens=1000, response_format={"type": "json_object"},
+                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
+                          attempts=attempts, capped=False, temperature=temperature)
+    except Exception as e:
+        raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
+    m = re.search(r"\{.*\}", out or "", re.S)
+    try:
+        kinds = json.loads(m.group(0)).get("kinds")
+    except Exception:
+        kinds = None
+    if not isinstance(kinds, dict):
+        raise NamesFailed(f"{label(model)} gave an unusable answer (no kinds of part)")
+    return {k: v.strip().lower() for k, v in kinds.items() if isinstance(v, str)}
 
 
 def tidy_name(name, pn):
@@ -313,13 +366,15 @@ def no_number_name(name, side):
     return " ".join(([lead] if lead else []) + words)
 
 
-def part_line(vehicle, f, name):
-    """The finished results line for a priced row, exactly as it is written to the results.
+def part_line(vehicle, f, name, kind):
+    """The finished results line for a priced row, exactly as it is written to the results. Its part info is
+    the eBay listing title in the layout for this kind of part (listing_title.py).
     A run saved before the category field (5 fields, no category) gets a blank category.
-    A part priced with no part number (no-number pricing) has a blank number: the line ends at the name."""
+    A part priced with no part number (no-number pricing) has a blank number: the title ends at the name,
+    as an exterior part's title always does."""
     img, pn, price, url = f[0], f[1], f[-2], f[-1]
     category = f[3] if len(f) >= 6 else ""
-    info = f"{vehicle} - {name} {c.norm(pn)}".rstrip()
+    info = listing_title.listing_title(vehicle, kind, name, c.norm(pn))
     return f"{info} | {price} | {category} | {url} | {img}"
 
 
@@ -355,9 +410,14 @@ def main(run_dir, vehicle):
     print(f"Cleaning part names ({label(model)}) ...", file=sys.stderr, flush=True)
     try:
         names = clean_names(priced, model, others=others)
+        kinds = part_kinds(priced, names, model) if priced else {}
     except NamesFailed as e:
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
     sides, placed = no_number_sides(run, trace), card_locations(run)
+    photo_kinds = {}
+    for k, f in priced.items():
+        photo_kinds.setdefault(f[0], []).append(kinds[k])
+    (run / PART_KINDS).write_text(json.dumps(photo_kinds, indent=0))
     out = []
     for k, f in enumerate(rows):
         img = f[0]
@@ -369,7 +429,7 @@ def main(run_dir, vehicle):
             name = no_number_name(name, placed[img])
         elif not f[1] and img in sides:
             name = no_number_name(name, sides[img])
-        out.append((image_no(img), part_line(vehicle, f, name)))
+        out.append((image_no(img), part_line(vehicle, f, name, kinds[f"i{k}"])))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order
     text = "\n".join(l for _, l in out) + "\n"
     (run / "agent3_results.txt").write_text(text)

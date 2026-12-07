@@ -1,7 +1,7 @@
 """Simulated BEAR run for the Discord bot's test mode (BEAR_SIM): no network calls, no credits spent.
 
 A drop-in for run.py (same arguments and output). The photo reads, eBay results and name
-models are fake; everything after them is real: the stop on a failed name model, the finished
+models (the part names and the kind of part) are fake; everything after them is real: the stop on a failed name model, the finished
 lines, the validator and results.xlsx. BEAR_SIM picks what goes wrong:
 
   ok                everything works
@@ -42,6 +42,10 @@ PARTS = [
      "Radiator Cooling Fan", "Shogun Radiator Cooling Fan Oem"),
 ]
 
+# The kind of each made-up part (engine, interior or exterior), which picks its title's layout.
+KINDS = {"IMG_0001.jpg": "engine", "IMG_0002-OSF.jpg": "interior", "IMG_0003.jpg": "interior",
+         "IMG_0005-NSR.jpg": "interior", "IMG_0006.jpg": "engine", "IMG_0007.jpg": "engine"}
+
 
 def say(text, end="\n"):
     print(text, end=end, file=sys.stderr, flush=True)
@@ -71,7 +75,13 @@ def fake_clean_names(rows, model=build_lines.MODEL, attempts=None, others=None):
     return {k: by_photo[f[0]] for k, f in rows.items()}
 
 
+def fake_part_kinds(rows, names, model=build_lines.MODEL, attempts=None, tag=None):
+    """Stands in for build_lines.part_kinds: the kind of each made-up part, no API call."""
+    return {k: KINDS[f[0]] for k, f in rows.items()}
+
+
 build_lines.clean_names = fake_clean_names
+build_lines.part_kinds = fake_part_kinds
 
 
 def agent2_line(p):
