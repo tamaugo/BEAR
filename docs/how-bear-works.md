@@ -70,6 +70,15 @@ kept at all leaves the FAILED row. `run_steps/price_without_number.py`; about 0.
 `trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
 `veto_all`, `to_stage4`, `no_number`).
 
+**eBay titles** can be at most 80 characters, and a finished line's part info (car - part name, part number) is
+the part's eBay title. A title made from its pieces (make, model, generation, year, engine, gearbox, engine code,
+facelift, spec edition, colour, part name, part number) is kept within 80 by `run_steps/fit_title.py`, which drops the
+least useful details first, checking the length after each: the year when a generation (MK1, MK2 ...) is there, since
+the generation already gives the years; then the spec edition; then facelift / pre-facelift. Make, model, generation,
+engine size and fuel, gearbox, engine code, colour, part name and part number are never dropped (they decide what the
+part fits, or are what buyers search for), and no word is cut short. A title that still doesn't fit is left whole and
+the final check flags its line (BEAR-V01) so a person shortens it by hand. A title under 80 is left exactly as it is.
+
 A photo BEAR looked at but couldn't price gets up to 3 eBay search-by-image look-alikes in place of its FAILED
 line: written like any other line (car - name, price on the x.99 rule), shaded orange, to check by eye; or one
 "none found" line. A photo that failed because a service was down keeps its FAILED line, so run the folder again.
@@ -87,7 +96,8 @@ no-number pricing and possible matches do not run). Every null part ID model cal
 `BEAR_TEST_SET=on` in `.env` (read at each `/run`, no restart), every finished run adds the parts whose own part
 number was found, until 120 different parts are saved (`BEAR_TEST_SET_PARTS`). A part is left out if it is a null
 part, its number came from eBay's search by photo or a look-alike-letter rescue, it is a FAILED row or possible
-match, or the final check flagged or repaired its line. A part whose photo or number is already saved is skipped, so
+match, or the final check flagged or repaired its line (a line flagged only for a title over 80 characters can
+still join: its number and price are not in doubt). A part whose photo or number is already saved is skipped, so
 all 120 are different parts. Each is saved in `<storage>/test-set/` on the server (not git: the photos are big):
 `photos/001.jpg ...` and `parts.jsonl` (its number, finished line, price, listing, the photo read and the run
 notes). It costs nothing. `python3 run_steps/collect_test_parts.py` says how many are saved.
@@ -137,7 +147,7 @@ Error codes go to the error channel with the fix:
 | N01–N03 | The name model was busy, not answering, or gave unusable names (after two names-only retries) |
 | K01 / K02 | Out of OpenRouter credit / the folder hit BEAR's spend cap |
 | E01 | Most parts failed because eBay, Jev or a model was down (spreadsheet still posted) |
-| V01 | The final check flagged rows in a posted spreadsheet: check them before listing |
+| V01 | The final check flagged rows in a posted spreadsheet: check them before listing (a title over 80 characters: shorten it by hand) |
 | T01 | The run took over 2 hours |
 | R01 | Anything else (log attached) |
 

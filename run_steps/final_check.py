@@ -4,8 +4,9 @@ The final check: checks every finished line (part info | price | eBay category I
 against the lines the earlier steps found, fixes what has one right answer, and flags the rest.
 
 It catches mistakes in the layout, not the content: a row out of order, a row pointing at the
-wrong photo, a price that breaks the x.99 / 19.99 rule, a FAILED row with stray price or URL text.
-Fixed rules, no AI. It never judges whether the part or the price is right.
+wrong photo, a price that breaks the x.99 / 19.99 rule, a FAILED row with stray price or URL text,
+a title (the part info) longer than eBay's 80 characters. Fixed rules, no AI. It never judges
+whether the part or the price is right.
 (The finished lines used to be written by an AI, "Agent 3", which is why the file names below
 still say agent3 and agent2: they are kept because the server's saved runs use them.)
 
@@ -22,6 +23,8 @@ import os
 import re
 import sys
 import tempfile
+
+from fit_title import EBAY_TITLE_LIMIT
 
 # The failure strings BEAR writes: the four the v4 prompt defines verbatim (agent3_instructions
 # section "Input" + "Absolute rules"), plus the rows run_steps/run.py writes for an unreadable photo
@@ -69,6 +72,7 @@ class Row:
         self.fields = None  # [part_info, price, category, url, image] once parsed
         self.repairs = []  # human-readable notes: silently-applied fixes
         self.marks = []  # human-readable notes: could not repair, must flag
+        self.long_title = None  # the mark for a title over eBay's limit, also in marks
 
     def rebuild_raw(self):
         """Reconstruct the output line from (possibly repaired) fields."""
@@ -323,7 +327,13 @@ def validate_rows(rows, input_index, input_filenames, part_kinds=None):
             row.marks.append(f"unrecognised failure/no-part-number pattern: {part_info!r}")
             continue
 
-        # Success row: price, url, and part-number cross-check against the input.
+        # Success row: title length, price, url, and part-number cross-check against the input.
+        if len(part_info) > EBAY_TITLE_LIMIT:
+            # Flagged, never cut: only a person can tell which words this title can lose.
+            row.long_title = (f"title is {len(part_info)} characters, over eBay's {EBAY_TITLE_LIMIT}: "
+                              "shorten it by hand before listing")
+            row.marks.append(row.long_title)
+
         new_price, repaired, mark_reason = fix_price(price)
         if mark_reason:
             row.marks.append(mark_reason)
@@ -436,11 +446,14 @@ def _validate(output_path, input_path):
 
 
 def flagged_photos(output_path, input_path):
-    """Read-only check: photo names the final check marked or had to repair, or None on file-level issues."""
+    """Read-only check: photo names the final check marked or had to repair, or None on file-level issues.
+    A line flagged only for a title over eBay's limit is not in it: its number and price are not in doubt,
+    so it can still join the part number test set (run_steps/collect_test_parts.py)."""
     rows, file_level_marks, _ = _validate(output_path, input_path)
     if file_level_marks:
         return None
-    return {row.fields[IMAGE] for row in rows if row.fields and (row.repairs or row.marks)}
+    return {row.fields[IMAGE] for row in rows
+            if row.fields and (row.repairs or [m for m in row.marks if m != row.long_title])}
 
 
 def run_validator(output_path, input_path, backup_path=None):
