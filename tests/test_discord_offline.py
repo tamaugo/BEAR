@@ -6,7 +6,7 @@ the shadow test's log, note and report, and the up/down monitor's URLs and notes
 
 usage: python3 tests/test_discord_offline.py
 """
-import os, subprocess, sys
+import os, re, subprocess, sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -314,6 +314,14 @@ check("SKUs", [rn.name_problem(n) for n in ["MYSKU", "AB-12_c", "-x", "a b", "..
       [None, None, None, None, None, None, "empty", "too_long"])
 check("any SKU names the photos", [rn.new_name("My SKU: 1/2", 1, "a.JPG"), rn.zip_name("My SKU: 1/2", 1)],
       ["My SKU： 1／2-1.jpg", "My SKU： 1／2-1.zip"])
+check("spaces around a SKU stay in its file name", rn.new_name("  MY SKU  ", 1, "a.JPG"), "  MY SKU  -1.jpg")
+check("a SKU of only spaces is empty", rn.name_problem("   "), "empty")
+# strip() may only decide that a blank SKU is empty (name_problem). It must never change the SKU that is kept.
+tidy_sku = re.compile(r"\bsku\b\s*=\s*.*\.strip\s*\(|\.sku\.value\.strip\s*\(")
+tidied = [f"{p.relative_to(ROOT)}:{n}: {line.strip()}"
+          for p in sorted(ROOT.rglob("*.py")) if "__pycache__" not in p.parts
+          for n, line in enumerate(p.read_text(errors="ignore").splitlines(), 1) if tidy_sku.search(line)]
+check("nothing tidies a SKU with strip(); keep it exactly as typed", tidied, [])
 MB = 1024 * 1024
 files = [(f"S-{i}.jpg", 3 * MB) for i in range(1, 8)]
 plan, big = rn.plan_zips(files, 10 * MB)

@@ -503,7 +503,6 @@ async def rename(inter: discord.Interaction, sku: str):
     problem = car_channel_problem(ch)
     if problem:
         return await inter.response.send_message(problem, ephemeral=True)
-    sku = sku.strip()
     problem = rn.name_problem(sku)   # any SKU goes (owner, 2026-12-01); only empty or too long is refused
     if problem:
         return await inter.response.send_message(discord_posts.reply(f"sku_{problem}"), ephemeral=True)
@@ -944,7 +943,7 @@ class SkuBox(discord.ui.Modal, title="Rename the photos"):
         self.ask = ask
 
     async def on_submit(self, inter: discord.Interaction):
-        sku = self.sku.value.strip()
+        sku = self.sku.value
         if not self.ask.open():
             return await inter.response.send_message(discord_posts.reply("too_late", wait=self.ask.wait), ephemeral=True)
         problem = rn.name_problem(sku)
