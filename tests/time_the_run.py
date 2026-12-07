@@ -45,10 +45,11 @@ WAITS = {
     "Jev": 0.4,                 # typesafe/jev-1.13, every decision
     "part names": 1.1,          # qwen/qwen3.8-flash, tag clean_names
     "title language": 0.9,      # qwen/qwen3.8-flash, tag title_language
+    "kind of part": 1.1,        # estimate: qwen/qwen3.8-flash, tag part_kinds, one call per folder like a names call
     "eBay search": 0.8,         # estimate: a one-photo run's first Jev call comes ~4.6s in, after ~4 searches
     "eBay photo search": 1.5,   # estimate
 }
-MODEL_CALLS = {"photo read", "photo check", "Jev", "part names", "title language"}
+MODEL_CALLS = {"photo read", "photo check", "Jev", "part names", "title language", "kind of part"}
 
 NAMES = ["Fuel Pump", "Door Handle", "Oil Cooler", "Door Lock", "Window Switch", "Wiper Motor", "Abs Pump",
          "Throttle Body", "Heater Blower Motor", "Egr Valve", "Ignition Coil", "Mass Air Flow Sensor",
@@ -130,6 +131,10 @@ class World:
             items = json.loads(messages[-1]["content"].rsplit("Items:\n", 1)[1])
             return json.dumps({"names": {k: next((n for n in NAMES if n in (it.get("title") or "")), "Part")
                                          for k, it in items.items()}}), {}
+        if tag == "part_kinds":
+            self.clock.wait("kind of part")
+            items = json.loads(messages[-1]["content"].rsplit("Items:\n", 1)[1])
+            return json.dumps({"kinds": {k: "interior" for k in items}}), {}
         raise AssertionError(f"time_the_run.py has no stand-in for the model call {tag!r}: add one")
 
     def jev(self, state, questions, tag="", **kw):
