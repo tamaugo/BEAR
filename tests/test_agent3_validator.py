@@ -16,7 +16,7 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "run_steps"))
 
-from final_check import run_validator  # noqa: E402
+from final_check import flagged_photos, run_validator  # noqa: E402
 
 FAILURES = []
 
@@ -254,6 +254,39 @@ def test_null_part_fallback_row(tmpdir):
     check("fallback row without reason: marked", any_marks is True, report)
 
 
+# ---------------------------------------------------------------------------
+# 13. A title (the part info) over eBay's 80 characters is flagged for a person to shorten,
+#     never cut; 80 exactly passes, FAILED rows are not titles.
+# ---------------------------------------------------------------------------
+def test_title_over_80_mark(tmpdir):
+    input_path = os.path.join(tmpdir, "input.md")
+    output_path = os.path.join(tmpdir, "output.md")
+    write(input_path, "img_1.jpg | 974901P000EQ | Vent | 9886 | 10.00 | http://a\n"
+                      "img_2.jpg | 974901P000EQ | Vent | 9886 | 10.00 | http://b\n"
+                      "img_3.jpg |  | Door Handle | 9886 | 10.00 | http://c\n"
+                      "img_4.jpg | FAILED | Agent 2 | eBay Lookup Unavailable\n")
+    long_title = "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Air Vent Trim 974901P000EQ"
+    exactly_80 = "KIA VENGA MK1 2012 1.4 PETROL - Near Side Front Dashboard Air Vents 974901P000EQ"
+    long_null_part = "KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Near Side Front Door Handle Cover"
+    check("title over 80: test lines are the lengths they should be",
+          (len(long_title), len(exactly_80), len(long_null_part)) == (83, 80, 85))
+    lines = (f"{long_title} | 19.99 | 9886 | http://a | img_1.jpg\n"
+             f"{exactly_80} | 19.99 | 9886 | http://b | img_2.jpg\n"
+             f"{long_null_part} | 19.99 | 9886 | http://c | img_3.jpg\n"
+             "FAILED - Agent 2 - eBay Lookup Unavailable | | | | img_4.jpg\n")
+    write(output_path, lines)
+    report, any_marks = run_validator(output_path, input_path)
+    check("title over 80: marked", any_marks is True, report)
+    check("title over 80: says why", "title is 83 characters, over eBay's 80: shorten it by hand" in report, report)
+    check("title over 80: a null part line too", "title is 85 characters" in report, report)
+    check("title over 80: exactly 80 not marked", "img_2.jpg" not in report, report)
+    check("title over 80: FAILED row not marked", "img_4.jpg" not in report, report)
+    check("title over 80: never cut", read(output_path) == lines, read(output_path))
+    check("title over 80: still joins the test set", flagged_photos(output_path, input_path) == set())
+    write(output_path, lines.replace("| 19.99 | 9886 | http://a", "| abc | 9886 | http://a"))
+    check("title over 80: another flag still counts", flagged_photos(output_path, input_path) == {"img_1.jpg"})
+
+
 TESTS = [
     test_sorted_pass_through,
     test_out_of_order_repair,
@@ -267,6 +300,7 @@ TESTS = [
     test_invented_part_number_mark,
     test_punctuated_part_number_not_marked,
     test_null_part_fallback_row,
+    test_title_over_80_mark,
 ]
 
 

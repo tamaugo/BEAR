@@ -395,6 +395,8 @@ def spreadsheet_test_mode_checks():
         if "title_language" in (kw.get("tag") or ""):
             return json.dumps({"not_english": []}), {}
         items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
+        if kw.get("tag") == "part_kinds":
+            return json.dumps({"kinds": {k: "interior" for k in items}}), {}
         out = {}
         for k, v in items.items():
             t = v["title"].upper()
@@ -535,6 +537,8 @@ def spreadsheet_on_mode_checks():
         if "title_language" in (kw.get("tag") or ""):
             return json.dumps({"not_english": []}), {}
         items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
+        if kw.get("tag") == "part_kinds":
+            return json.dumps({"kinds": {k: "interior" for k in items}}), {}
         out = {}
         for k, v in items.items():
             t = v["title"].upper()
@@ -566,7 +570,8 @@ def spreadsheet_on_mode_checks():
     by_img = {l.split("|")[-1].strip(): l for l in a3_lines if l.strip()}
     check("on mode: null part priced line has side first",
           by_img["002.jpg"],
-          f"{V} - Near Side Front Exterior Door Handle | 24.99 | 33716 | https://www.ebay.co.uk/itm/1 | 002.jpg")
+          "MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Near Side Front Exterior Door Handle | 24.99 | 33716 | "
+          "https://www.ebay.co.uk/itm/1 | 002.jpg")
     check("on mode: fallback row reads as in shading ticket",
           by_img["003.jpg"],
           "FAILED - Null part ID failed (fallback below) - no listing for this car is this kind of part | | | | 003.jpg")
@@ -624,6 +629,7 @@ def off_mode_no_test_tab_check():
     saved_mode = os.environ.get("BEAR_NULL_PART_ID")
     c.chat = lambda model, messages, **kw: (
         json.dumps({"not_english": []}) if "title_language" in (kw.get("tag") or "")
+        else json.dumps({"kinds": {"i0": "engine"}}) if kw.get("tag") == "part_kinds"
         else json.dumps({"names": {"i0": "Fuel Injector"}}), {}
     )
     os.environ["BEAR_NULL_PART_ID"] = "off"

@@ -38,7 +38,7 @@ One row per line, exactly 5 pipe-separated fields:
 
 Real examples:
 
-    MAZDA 6 MK2 2008 SEDAN 2.5 PETROL - Off Side Front Bumper Bracket \
+    MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Off Side Front Bumper Bracket \
 GS1D500T1 | 44.99 | 33640 | https://www.ebay.co.uk/itm/123456789 | img_2225_OSF.JPEG
     FAILED - Agent 2 - No eBay Listing Found | | | | img_2240.JPEG
 

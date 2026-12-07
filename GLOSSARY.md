@@ -7,7 +7,7 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 
 | Word | What it means |
 |---|---|
-| **Car** | The car a folder's parts come off, written make first (e.g. "HONDA CR-V MK3 2008 2.2 DIESEL"). It starts every part name and goes into every eBay search. In Discord it is the **car channel**'s topic; on the **BEAR website** you type it when you start a folder. |
+| **Car** | The car a folder's parts come off, written make first (e.g. "HONDA CR-V MK3 2008 2.2 DIESEL"). It starts every **title** and goes into every eBay search. In Discord it is the **car channel**'s topic; on the **BEAR website** you type it when you start a folder. |
 | **Car channel** | One Discord channel per car. The car goes in the channel topic. |
 | **Folder** | A batch of part photos for one car. In Discord it is started in a car channel with `/newfolder name:Q184`; on the **BEAR website** with New Folder, a name and the car. Never "box". |
 | **Part photo** | One photo of one used car part, usually showing its part number. They aren't secret: it's the kind of photo anyone sees on eBay. They stay out of git only because they're big. |
@@ -15,11 +15,13 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 | **Card** | The single bot message for a run. It's edited as the run goes and ends green (done) or red (problem). |
 | **Spreadsheet** (`results.xlsx`) | What a run posts: one line per part photo. |
 | **Line** (or row) | One part in the spreadsheet: name, part number, price, listing link, photo. The rule is that **every line is right, or it isn't there**: a wrong line is worse than a missing one. |
+| **Title** | The start of a priced line, written to be the part's own eBay title (not the title of the listing it was priced from): the car in capitals, a dash, the part name (Like This) and its part number when it has one. Its layout depends on the **kind of part** (`run_steps/listing_title.py`). Make, model, year, part number and part name matter most and are never dropped; at most 80 characters: a longer one loses its extras first, and one that still doesn't fit is flagged by the **final check**, never cut. |
+| **Kind of part** | Engine, suspension, interior or exterior, decided by the **name model** for each priced part; it picks the title's layout. Engine: make, model, generation (MK1), year, engine size and fuel, gearbox, engine code. Suspension (brakes, suspension, steering): the same as engine. Interior (also every part that is not engine, suspension or painted bodywork, such as lights and mirror glass): make, model and generation, year, engine size and fuel. Exterior (body panels and parts painted in the car's colour): make, model and generation, year, facelift, spec, colour. |
 | **FAILED row** | A photo BEAR couldn't price. It says why (e.g. "eBay Lookup Unavailable"). |
 | **Possible matches** | Up to 3 look-alike lines from eBay's search by photo, in place of a photo BEAR looked at but couldn't price. Each is written like any other line (car, part name, price) and shaded orange, so it is checked by eye. If eBay finds none, the photo's line says "none found". One line is always a part or what a part could be. |
 | **Null part** | A part photo where BEAR ends up with no usable part number: it read none, or every number it read was rejected. Avoid "no-number part", "unnumbered part". |
 | **Null part ID** | The system being built (in testing, 29 Nov 2026) to price a **null part** with no checking by hand: one trusted line, shaded light blue so you know it priced it. A null part line is right when the listing is the same kind of part for the same car model (side and front/rear don't matter). When it isn't sure, the row says so and the **fallback** is shown instead of a guess. It will replace **no-number pricing** and **possible matches** in `/run` once proved. It is already on in #part-id, where it names null parts on the cards (`BEAR_PARTID_NULL_PART_ID=off` in `.env` switches it off there). |
-| **Part number test set** | 120 different parts whose own part number BEAR found, saved with their part photo and finished line, to compare future changes against. Never a **null part**, a number from eBay's search by photo, a rescued number, or a flagged line. Collected on the server by `run_steps/collect_test_parts.py` when `BEAR_TEST_SET=on`. |
+| **Part number test set** | 120 different parts whose own part number BEAR found, saved with their part photo and finished line, to compare future changes against. Never a **null part**, a number from eBay's search by photo, a rescued number, or a flagged line (a line flagged only for a title over 80 characters can join). Collected on the server by `run_steps/collect_test_parts.py` when `BEAR_TEST_SET=on`. |
 | **Fallback** | What a **null part** gets when **null part ID** isn't sure: the **possible matches** for the photo, in place of a failed line, so there is still something to go off. |
 | **#part-id** | The channels for putting parts into BEAR one checked photo at a time: five the same, `#part-id-1` to `#part-id-5`, each with its own folder, so several people can work at once. Start a **folder** with its name and car, post the **part photos** (each gets a card: Jev's top 3 part numbers to pick from, or type your own, and where the part goes on the car), then `/sheet` prices the folder with the `/run` steps straight away and posts `<folder name>.xlsx`, the same spreadsheet a car channel gets. Its channel code is in `partid/`. |
 | **#bear-errors** | The error channel. Problems, error codes and the weekly summary go here. |
@@ -37,7 +39,7 @@ A `/run` goes through these steps, in this order. Call them by these names (see 
 | **Pick and price** | Jev picks the number and the listings, then the price is set. | `run_steps/pick_and_price.py` |
 | **No-number pricing** | Prices a part with no usable number (a door handle, a badge) by what it is, searching eBay for this car plus that part. | `run_steps/price_without_number.py` |
 | **Possible matches** | eBay's search by photo, for photos still unpriced. | `run_steps/possible_matches.py` |
-| **Building the lines** | Fixed rules turn each result into a finished line. The only AI here writes the part name. | `run_steps/build_lines.py` |
+| **Building the lines** | Fixed rules turn each result into a finished line. The only AI here writes the part name and says the kind of part. | `run_steps/build_lines.py` |
 | **Final check** | Checks every finished line. Flagged lines give error V01. | `run_steps/final_check.py` |
 
 | **Jev** | OpenRouter's Decisions API. It makes BEAR's judgement calls: which number, which listings to keep. |
@@ -46,7 +48,7 @@ A `/run` goes through these steps, in this order. Call them by these names (see 
 | **Photo check** (gate) | An AI compares the photo with the listings: is it that kind of part? |
 | **Listing check** (veto) | Jev throws out wrong listings (pairs, sets, bigger assemblies). If it throws out all of them, the number is rejected. |
 | **Price rule** | The most common price across the listings, rounded up to the next x.99, never below 19.99. |
-| **Name model** | The cheap model that turns a listing title into a short part name (`BEAR_NAME_MODEL`). |
+| **Name model** | The cheap model that turns a listing title into a short part name, and says the **kind of part** in a separate call (`BEAR_NAME_MODEL`). |
 | **Location** | Where the part goes on the car: the side the yard wrote on the part (NF, OF, NR, OR, NS, OS), or the button picked on a `#part-id` card (one per card: a side, or **Front** / **Rear** on their own). It goes at the start of the part's name ("Near Side Front Door Handle", "Front Bumper", "Rear Wiper Motor"). |
 
 ## Money and safety

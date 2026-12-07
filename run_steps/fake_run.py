@@ -1,7 +1,7 @@
 """Simulated BEAR run for the Discord bot's test mode (BEAR_SIM): no network calls, no credits spent.
 
 A drop-in for run.py (same arguments and output). The photo reads, eBay results and name
-models are fake; everything after them is real: the stop on a failed name model, the finished
+models (the part names and the kind of part) are fake; everything after them is real: the stop on a failed name model, the finished
 lines, the validator and results.xlsx. BEAR_SIM picks what goes wrong:
 
   ok                everything works
@@ -24,22 +24,22 @@ SCENARIOS = ["ok", "rate-limit", "no-response", "unusable", "crash", "flagged", 
 SCENARIO = os.environ.get("BEAR_SIM") if os.environ.get("BEAR_SIM") in SCENARIOS else "ok"
 PAUSE = float(os.environ.get("BEAR_SIM_PAUSE", "0.15"))   # seconds per fake step, so progress is visible
 # Made-up results for each photo: (photo, part number, eBay title, sell price, clean name, a wrong name, unused
-# since the Terminal/web page first-line check was removed).
+# since the Terminal/web page first-line check was removed, and the kind of part, which picks its title's layout).
 # None as the part number = no eBay listing (a FAILED row).
 PARTS = [
     ("IMG_0001.jpg", "1810A001", "MITSUBISHI SHOGUN 3.2 DID STARTER MOTOR 1810A001 BOSCH GENUINE", "45.99",
-     "Starter Motor", "Shogun Starter Motor Bosch"),
+     "Starter Motor", "Shogun Starter Motor Bosch", "engine"),
     ("IMG_0002-OSF.jpg", "8301A123", "MITSUBISHI SHOGUN MK4 FRONT RIGHT HEADLIGHT 8301A123", "89.99",
-     "Headlight", "Shogun Mk4 Headlight Genuine"),
+     "Headlight", "Shogun Mk4 Headlight Genuine", "interior"),
     ("IMG_0003.jpg", "MR578042", "MITSUBISHI PAJERO SHOGUN ABS PUMP MR578042 2007", "64.99",
-     "Abs Pump", "Pajero Abs Pump 2007"),
-    ("IMG_0004.jpg", None, "", "", "", ""),
+     "Abs Pump", "Pajero Abs Pump 2007", "interior"),
+    ("IMG_0004.jpg", None, "", "", "", "", ""),
     ("IMG_0005-NSR.jpg", "5730A057", "SHOGUN 2007 REAR LEFT WINDOW REGULATOR MOTOR 5730A057", "29.99",
-     "Window Regulator Motor", "Shogun Window Regulator Motor 2007"),
+     "Window Regulator Motor", "Shogun Window Regulator Motor 2007", "interior"),
     ("IMG_0006.jpg", "MN132987", "MITSUBISHI SHOGUN 3.2 DI-D ECU ENGINE CONTROL UNIT MN132987", "119.99",
-     "Engine Control Unit", "Shogun 3.2 Di-D Engine Control Unit"),
+     "Engine Control Unit", "Shogun 3.2 Di-D Engine Control Unit", "engine"),
     ("IMG_0007.jpg", "8651A034", "MITSUBISHI SHOGUN 2007 RADIATOR COOLING FAN 8651A034 OEM", "39.99",
-     "Radiator Cooling Fan", "Shogun Radiator Cooling Fan Oem"),
+     "Radiator Cooling Fan", "Shogun Radiator Cooling Fan Oem", "engine"),
 ]
 
 
@@ -71,7 +71,14 @@ def fake_clean_names(rows, model=build_lines.MODEL, attempts=None, others=None):
     return {k: by_photo[f[0]] for k, f in rows.items()}
 
 
+def fake_part_kinds(rows, names, model=build_lines.MODEL, attempts=None, tag=None):
+    """Stands in for build_lines.part_kinds: the kind of each made-up part, no API call."""
+    by_photo = {p[0]: p[6] for p in PARTS}
+    return {k: by_photo[f[0]] for k, f in rows.items()}
+
+
 build_lines.clean_names = fake_clean_names
+build_lines.part_kinds = fake_part_kinds
 
 
 def agent2_line(p):

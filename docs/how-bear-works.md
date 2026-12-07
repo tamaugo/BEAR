@@ -24,9 +24,47 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    is it that kind of part?) and Jev's
    **listing check** (it vetoes wrong listings, and if it vetoes them all the number is rejected). A number that
    fails, the next one is tried (up to 3). The price is the most common price rounded up to x.99, never below 19.99.
-6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call, all sent at the same time). If it fails, the
-   bot retries only the names twice before reporting.
+6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call, all sent at the same time),
+   then, in a separate call for the whole folder, says which **kind of part** each one is (engine, suspension, interior or
+   exterior), which picks the layout of the part's title (below). If either fails, the bot retries only the names twice
+   before reporting (BEAR-N01 to N03).
 7. The card in the channel ends green with the spreadsheet, or red with what to do.
+
+**Titles.** Each priced line starts with the part's own eBay title, laid out for its kind of part
+(`run_steps/listing_title.py`):
+
+| Kind of part | Layout | Example |
+|---|---|---|
+| Engine (engine, gearbox, fuel, intake, exhaust, cooling, engine electrics) | make, model, generation, year, engine size and fuel, gearbox, engine code - part name, part number | KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 |
+| Suspension (brakes, suspension, steering) | the engine layout | KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Brake Caliper 581901P000 |
+| Interior (inside the car, and every part that is not engine, suspension or painted bodywork: lights, mirror glass, locks ...) | make, model, generation, year, engine size and fuel - part name, part number | KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ |
+| Exterior (body panels and parts painted in the car's colour) | make, model, generation, year, facelift, spec, colour - part name, part number | KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000 |
+
+Every title has the year, and every part that has a part number has it in its title. The car's words are in capitals; the part name is written Like This.
+All of the car's words come from the car as typed (the channel topic, or the car typed on the website), so put in it whatever
+the titles should say, make first, in capitals or not: for example `KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL
+G4FA SILVER 9S`. Anything the car doesn't say is left out of the title, with no gap. BEAR places the words it knows:
+MK1 is the generation; 2012 or 2008-2012 the year; 1.4, Petrol, TDCi or 110kW the engine; 5 Speed, Manual, Auto or DSG
+the gearbox; Facelift, FL or Pre-Facelift the facelift; a trim such as Zetec, SE or GT Line typed after the year,
+generation or engine is the spec; a colour (with the maker's name for it, such as Panther Black) and the paint code
+straight after it (Silver 9S, or `PAINT CODE 9S`) is the colour. A code with letters and digits typed after the engine
+size or fuel (G4FA) is the engine code. The first other word is the make (two for Land Rover, Alfa Romeo ...), and
+every other word stays with the model, in the order typed, so a word BEAR doesn't know is never lost: it is in every
+title (a body style such as Estate, a chassis code such as GJ, the Sport of Range Rover Sport). When the name model
+isn't sure a part is painted bodywork, it doesn't call it exterior. The kind of part costs one more call to the name model for every 25 parts, a tiny fraction of a penny per
+part (`part_kinds` in the cost log).
+
+FAILED rows keep their wording. Parts priced with no part number (no-number pricing, null part ID) get a title like
+any other part, ending at the name. Possible matches (the orange look-alike lines) still start with the car exactly
+as typed, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
+the same steps, so its titles follow the same layouts.
+
+**eBay titles** can be at most 80 characters. What matters most in a title is the make, model, year, part number and
+part name: those are never dropped. Everything else is extra, kept when it fits. A title over 80 is shortened by
+`run_steps/listing_title.py`, checking the length after each step: first MERCEDES-BENZ becomes MERCEDES (the model, such as
+S205, still says which car it is), then the extras go in this order: spec, facelift, MK, gearbox, colour, engine code,
+engine size and fuel. No word is cut short. A title that still doesn't fit keeps only what matters most and the final
+check flags its line (BEAR-V01) so a person shortens it by hand. A title under 80 is left exactly as it is.
 
 **Every line is right, or it is not there** (owner, 28 Nov 2026): a wrong line is worse than a missing one.
 So a part whose own number can't be found (none read, none on eBay, or every number failed the checks) is
@@ -40,6 +78,7 @@ are the same kind of part, and even 1 or 2 checked listings are priced. The side
 kept at all leaves the FAILED row. `run_steps/price_without_number.py`; about 0.03p for each part that gets there.
 `trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
 `veto_all`, `to_stage4`, `no_number`).
+
 
 A photo BEAR looked at but couldn't price gets up to 3 eBay search-by-image look-alikes in place of its FAILED
 line: written like any other line (car - name, price on the x.99 rule), shaded orange, to check by eye; or one
@@ -58,7 +97,8 @@ no-number pricing and possible matches do not run). Every null part ID model cal
 `BEAR_TEST_SET=on` in `.env` (read at each `/run`, no restart), every finished run adds the parts whose own part
 number was found, until 120 different parts are saved (`BEAR_TEST_SET_PARTS`). A part is left out if it is a null
 part, its number came from eBay's search by photo or a look-alike-letter rescue, it is a FAILED row or possible
-match, or the final check flagged or repaired its line. A part whose photo or number is already saved is skipped, so
+match, or the final check flagged or repaired its line (a line flagged only for a title over 80 characters can
+still join: its number and price are not in doubt). A part whose photo or number is already saved is skipped, so
 all 120 are different parts. Each is saved in `<storage>/test-set/` on the server (not git: the photos are big):
 `photos/001.jpg ...` and `parts.jsonl` (its number, finished line, price, listing, the photo read and the run
 notes). It costs nothing. `python3 run_steps/collect_test_parts.py` says how many are saved.
@@ -108,7 +148,7 @@ Error codes go to the error channel with the fix:
 | N01–N03 | The name model was busy, not answering, or gave unusable names (after two names-only retries) |
 | K01 / K02 | Out of OpenRouter credit / the folder hit BEAR's spend cap |
 | E01 | Most parts failed because eBay, Jev or a model was down (spreadsheet still posted) |
-| V01 | The final check flagged rows in a posted spreadsheet: check them before listing |
+| V01 | The final check flagged rows in a posted spreadsheet: check them before listing (a title over 80 characters: shorten it by hand) |
 | T01 | The run took over 2 hours |
 | R01 | Anything else (log attached) |
 

@@ -47,7 +47,8 @@ ERRORS = {
     "BEAR-K02": ("BEAR's own spend cap for one folder was reached, so some parts were not priced.",
                  "Raise BEAR_RUN_CAP_USD in the server's .env, then /run again."),
     "BEAR-V01": ("BEAR's final check flagged rows in the spreadsheet it couldn't confirm (e.g. a part number that doesn't "
-                 "match what was read off the photo, or a price it couldn't read). The spreadsheet was posted.",
+                 "match what was read off the photo, a price it couldn't read, or a title over eBay's 80 characters). "
+                 "The spreadsheet was posted.",
                  "Check the flagged rows below in the spreadsheet before listing them; the attached log has the full report."),
     "BEAR-E01": ("Most parts weren't priced because eBay, Jev or a model was down or failing during the run.",
                  "/run again later (the photos are saved). If it keeps happening, the log and trace.json say which service failed."),

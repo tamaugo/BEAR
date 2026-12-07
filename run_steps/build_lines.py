@@ -1,7 +1,8 @@
-"""Builds the finished lines of the spreadsheet with fixed rules, no AI. The only AI job left is
-turning the eBay title into a short part name (one cheap call per folder, JSON in and out).
-Everything else (car, part number, price, URL, photo, order, FAILED rows) is plain code, so an AI
-can't get it wrong.
+"""Builds the finished lines of the spreadsheet with fixed rules, no AI. The only AI jobs left are
+turning the eBay title into a short part name and saying which kind of part it is (engine, suspension,
+interior or exterior), which picks the layout of its eBay title (listing_title.py). Both are cheap calls to
+the name model, JSON in and out. Everything else (the title's layout, car, part number, price, URL,
+photo, order, FAILED rows) is plain code, so an AI can't get it wrong.
 
 Why: when an AI wrote whole lines (live run r7, qwen3.8-flash), it blended the part number into
 the link (itm/168603Z210) and dropped the photo. Copying the URL and photo is code's job.
@@ -18,7 +19,7 @@ saved run redoes only the names (the photo reads and eBay results are not paid f
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, price_without_number, null_part_id, final_check
+import ebay_and_ai as c, price_without_number, null_part_id, final_check, listing_title
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -26,6 +27,7 @@ NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
                "anthropic/claude-haiku-5.5": "Claude Haiku 5.5"}
 NAME_BATCH = 25                   # rows per name-model call: a big folder can't be cut off at max_tokens
 NAME_RETRY_TEMPERATURE = 0.4      # the second ask for a name that couldn't be used (the first is at 0)
+KIND_TOKENS_BASE, KIND_TOKENS_PER_ROW = 200, 20   # the kinds answer's max_tokens: a whole folder in one call is never cut off
 OTHER_TITLES = 10                 # other sellers' titles sent with each part, for titles not in English
 
 CLEAN_PROMPT = """You clean eBay listing titles into short part names for a UK car breaker's spreadsheet.
@@ -61,6 +63,16 @@ FOREIGN_EXAMPLES = EXAMPLES + """"VW GOLF 7 Blinkerschalter 5Q0953513 Original" 
 LANG_PROMPT = """Each item is an eBay listing title for a used car part. Look only at the words that name the component; ignore car makes and models, model codes, part numbers, engine and fuel words (Diesel, TDI, kW) and seller codes.
 List the ids of the titles whose component words are NOT in English (German, French, Italian, Spanish, Polish and so on). A title with an English component name, even with a typo or a trade abbreviation, is English.
 Return JSON: {"not_english": ["<id>", ...]} (an empty list when every title is English)."""
+
+# Which kind of part each one is, for the layout of its eBay title (listing_title.py). Its own call:
+# the name instructions above are left exactly as they are.
+KIND_PROMPT = """Each item is a used car part for a UK car breaker's eBay listings: its short name and the eBay listing title it was priced from. Say which kind of part each one is. The kind sets the layout of the part's eBay title.
+- "engine": the engine and gearbox and the parts that serve them: engine parts and covers, fuel system, air intake, turbo, exhaust, engine cooling (radiator, cooling fan, thermostat, water pump), engine electrics (starter motor, alternator, ignition, engine ECU, engine sensors), clutch, gearbox, driveshafts.
+- "suspension": brakes, suspension and steering: brake calipers, discs, pads, drums, brake pipes and servo, ABS pump, shock absorbers, springs, struts, control arms, wishbones, hubs, wheel bearings, anti-roll bars, drop links, subframes, steering rack, power steering pump, track rod ends.
+- "exterior": body panels and other outside parts painted in the car's colour, matched to the car by paint colour: wings, doors, bonnet, boot lid, tailgate, bumpers, spoilers, sills, wing mirror covers, fuel flaps.
+- "interior": every other part: parts inside the car (dashboard, vents, seats, trim, switches, stereo, heater controls, airbags) and parts that are not engine, suspension or painted bodywork (lights, mirror glass, windows, wipers, locks, body electrics).
+If you are not sure a part is painted bodywork, do not answer "exterior".
+Return JSON: {"kinds": {"<id>": "engine" | "suspension" | "interior" | "exterior", ...}}"""
 
 
 def image_no(fn):
@@ -114,11 +126,7 @@ def clean_batch(rows, model, attempts, others=None, tag="clean_names"):
         if frn:
             got.update(ask_names(frn, model, attempts, temperature, others or {}, tag=tag))
         return got
-    names = ask(rows)
-    bad = {k: f for k, f in rows.items() if not tidy_name(names.get(k), f[1])}
-    if bad:
-        print(f"Asking again for {len(bad)} part name(s) {label(model)} got wrong ...", file=sys.stderr, flush=True)
-        names.update(ask(bad, NAME_RETRY_TEMPERATURE))
+    names = ask_twice(rows, ask, lambda name, f: tidy_name(name, f[1]), f"part name(s) {label(model)}")
     tidy = {}
     for k, f in rows.items():
         tidy[k] = tidy_name(names.get(k), f[1])
@@ -127,26 +135,48 @@ def clean_batch(rows, model, attempts, others=None, tag="clean_names"):
     return tidy
 
 
+def ask_twice(rows, ask, usable, what):
+    """ask(rows, temperature) -> {id: answer}; a row whose answer isn't usable(answer, row) is asked for once
+    more on its own, a little less strictly (at temperature 0, asking again gives the same answer). The
+    caller decides what an answer still unusable after that means."""
+    got = ask(rows, 0)
+    again = {k: f for k, f in rows.items() if not usable(got.get(k), f)}
+    if again:
+        print(f"Asking again for {len(again)} {what} got wrong ...", file=sys.stderr, flush=True)
+        got.update(ask(again, NAME_RETRY_TEMPERATURE))
+    return got
+
+
+def ask_json(model, system, user, key, want, what, max_tokens, attempts, temperature=0, tag="clean_names"):
+    """One name-model call answered in JSON: the value at key, which must be a want (dict or list).
+    NamesFailed if the model is unavailable or the answer has no such value (what says which answer).
+    Not held back by the folder's spend cap (BEAR_RUN_CAP_USD): these answers cost a fraction of a
+    penny and are what turns the parts already read and priced into a spreadsheet. With the cap
+    applied here, a folder that reached it lost every part it had paid for, not just the rest."""
+    try:
+        out, raw = c.chat(model, [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                          max_tokens=max_tokens, response_format={"type": "json_object"},
+                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
+                          attempts=attempts, capped=False, temperature=temperature)
+    except Exception as e:
+        raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
+    m = re.search(r"\{.*\}|\[.*\]" if want is list else r"\{.*\}", out or "", re.S)
+    try:
+        got = json.loads(m.group(0))
+        value = got.get(key) if isinstance(got, dict) else got   # Qwen sometimes answers a bare list
+    except Exception:
+        value = None
+    if not isinstance(value, want):
+        raise NamesFailed(f"{label(model)} gave an unusable answer ({what})")
+    return value
+
+
 def not_english(rows, model, attempts, tag="title_language"):
     """The ids of the rows whose listing title is not in English (one call, same model as the
     names). Like the names, it never falls back silently: no usable answer stops the run."""
     titles = json.dumps({k: f[2] for k, f in rows.items()}, indent=0)
-    try:
-        out, raw = c.chat(model, [{"role": "system", "content": LANG_PROMPT}, {"role": "user", "content": "Items:\n" + titles}],
-                          max_tokens=500, response_format={"type": "json_object"},
-                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
-                          attempts=attempts, capped=False, temperature=0)
-    except Exception as e:
-        raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
-    ids = None
-    m = re.search(r"\{.*\}|\[.*\]", out or "", re.S)
-    try:
-        got = json.loads(m.group(0))
-        ids = got.get("not_english") if isinstance(got, dict) else got   # Qwen sometimes answers a bare list
-    except Exception:
-        pass
-    if not isinstance(ids, list):
-        raise NamesFailed(f"{label(model)} gave an unusable answer (title languages)")
+    ids = ask_json(model, LANG_PROMPT, "Items:\n" + titles, "not_english", list, "title languages",
+                   500, attempts, tag=tag)
     return {k for k in ids if k in rows}
 
 
@@ -160,24 +190,32 @@ def ask_names(rows, model, attempts, temperature=0, others=None, tag="clean_name
     else:
         system, user = FOREIGN_PROMPT, FOREIGN_EXAMPLES + "\nItems:\n" + json.dumps(
             {k: title_item(f, others.get(k)) for k, f in rows.items()}, indent=0)
-    # Not held back by the folder's spend cap (BEAR_RUN_CAP_USD): the names cost a fraction of a
-    # penny and are what turns the parts already read and priced into a spreadsheet. With the cap
-    # applied here, a folder that reached it lost every part it had paid for, not just the rest.
-    try:
-        out, raw = c.chat(model, [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                          max_tokens=3000, response_format={"type": "json_object"},
-                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
-                          attempts=attempts, capped=False, temperature=temperature)
-    except Exception as e:
-        raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
-    m = re.search(r"\{.*\}", out, re.S)
-    try:
-        names = json.loads(m.group(0)).get("names")
-    except Exception:
-        names = None
-    if not isinstance(names, dict):
-        raise NamesFailed(f"{label(model)} gave an unusable answer (no names)")
-    return names
+    return ask_json(model, system, user, "names", dict, "no names", 3000, attempts, temperature, tag)
+
+
+def part_kinds(rows, names, model=MODEL, attempts=c.CHAT_ATTEMPTS, tag="part_kinds"):
+    """{id: "engine" | "suspension" | "interior" | "exterior"} for every row ({id: agent2 row fields}), from its part name
+    (names: {id: tidy name}) and listing title: which layout its eBay title gets. The whole folder goes in one
+    call, so a run waits for one answer whatever its size (ask_kinds sizes max_tokens to the folder).
+    Like the names, never partial and never a guess: a row with no usable answer is asked for once more,
+    and if it still has none, NamesFailed stops the run (the bot retries the names, then reports)."""
+    if not rows:
+        return {}
+    got = ask_twice(rows, lambda part, temperature: ask_kinds(part, names, model, attempts, temperature, tag),
+                    lambda kind, f: kind in listing_title.KINDS, f"kind(s) of part {label(model)}")
+    for k, f in rows.items():
+        if got.get(k) not in listing_title.KINDS:
+            raise NamesFailed(f"{label(model)} gave an unusable answer (kind of part for {f[0]}: {got.get(k)!r})")
+    return {k: got[k] for k in rows}
+
+
+def ask_kinds(rows, names, model, attempts, temperature=0, tag="part_kinds"):
+    """One call: {id: kind, as the model gave it, in small letters}. NamesFailed if the model is unavailable
+    or its answer has no kinds at all."""
+    items = {k: {"name": names[k], "title": f[2]} for k, f in rows.items()}
+    kinds = ask_json(model, KIND_PROMPT, "Items:\n" + json.dumps(items, indent=0), "kinds", dict,
+                     "no kinds of part", KIND_TOKENS_BASE + KIND_TOKENS_PER_ROW * len(rows), attempts, temperature, tag)
+    return {k: v.strip().lower() for k, v in kinds.items() if isinstance(v, str)}
 
 
 def tidy_name(name, pn):
@@ -315,13 +353,15 @@ def no_number_name(name, side):
     return " ".join(([lead] if lead else []) + words)
 
 
-def part_line(vehicle, f, name):
-    """The finished results line for a priced row, exactly as it is written to the results.
+def part_line(car, f, name, kind):
+    """The finished results line for a priced row, exactly as it is written to the results. Its part info is
+    the eBay listing title in the layout for this kind of part (listing_title.py); car is the folder's car
+    details (listing_title.car_details).
     A run saved before the category field (5 fields, no category) gets a blank category.
-    A part priced with no part number (no-number pricing) has a blank number: the line ends at the name."""
+    A part priced with no part number (no-number pricing) has a blank number: the title ends at the name."""
     img, pn, price, url = f[0], f[1], f[-2], f[-1]
     category = f[3] if len(f) >= 6 else ""
-    info = f"{vehicle} - {name} {c.norm(pn)}".rstrip()
+    info = listing_title.listing_title(car, kind, name, c.norm(pn))
     return f"{info} | {price} | {category} | {url} | {img}"
 
 
@@ -357,10 +397,12 @@ def main(run_dir, vehicle):
     print(f"Cleaning part names ({label(model)}) ...", file=sys.stderr, flush=True)
     try:
         names = clean_names(priced, model, others=others)
+        kinds = part_kinds(priced, names, model)
     except NamesFailed as e:
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
     sides, placed = no_number_sides(run, trace), card_locations(run)
-    out = []
+    car = listing_title.car_details(vehicle)
+    out, part_names = [], {}
     for k, f in enumerate(rows):
         img = f[0]
         if f[1] == "FAILED":
@@ -371,13 +413,14 @@ def main(run_dir, vehicle):
             name = no_number_name(name, placed[img])
         elif not f[1] and img in sides:
             name = no_number_name(name, sides[img])
-        out.append((image_no(img), part_line(vehicle, f, name)))
+        part_names[img] = name
+        out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"])))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order
     text = "\n".join(l for _, l in out) + "\n"
     (run / "agent3_results.txt").write_text(text)
     test_tab = run / "null_part_id_test.json"
     if null_part_id.mode() == "test":
-        null_part_id.build_test_tab(run, vehicle, rows, [l for _, l in out], trace)
+        null_part_id.build_test_tab(run, rows, [l for _, l in out], part_names, trace)
     elif test_tab.exists():
         test_tab.unlink()
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)

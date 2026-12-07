@@ -27,6 +27,7 @@ import jev_client  # noqa: E402
 from final_check import run_validator  # noqa: E402
 
 V = "MAZDA 6 MK2 2008 SEDAN 2.5 PETROL"
+CAR = "MAZDA 6 SEDAN MK2 2008 2.5 PETROL"     # V at the start of an interior-layout title
 FAILS = []
 
 
@@ -252,10 +253,11 @@ def sheet_checks():
     (run / "trace.json").write_text(json.dumps({"002.jpg": {"no_number": {"side": "NSF"}}, "001.jpg": {}}))
     check("sides from trace", a.no_number_sides(run), {"002.jpg": "NSF"})
     f = a.parse_row(a2[1])
-    line = a.part_line(V, f, a.no_number_name("Exterior Door Handle", "NSF"))
-    check("finished line", line, f"{V} - Near Side Front Exterior Door Handle | 24.99 | 33716 | "
+    line = a.part_line(a.listing_title.car_details(V), f, a.no_number_name("Exterior Door Handle", "NSF"), "interior")
+    check("finished line", line, f"{CAR} - Near Side Front Exterior Door Handle | 24.99 | 33716 | "
                                  "https://www.ebay.co.uk/itm/1 | 002.jpg")
-    out = [a.part_line(V, a.parse_row(a2[0]), "Fuel Injector"), line, f"FAILED - Agent 1 - Could Not Produce Clear Part Number | | | | 003.jpg"]
+    out = [a.part_line(a.listing_title.car_details(V), a.parse_row(a2[0]), "Fuel Injector", "engine"), line,
+           f"FAILED - Agent 1 - Could Not Produce Clear Part Number | | | | 003.jpg"]
     (run / "agent3_results.txt").write_text("\n".join(out) + "\n")
     report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
     check("final check passes a null part row", marked, False)
@@ -296,21 +298,24 @@ def card_location_checks():
     check("no locations file", a.card_locations(TMP), {})
     names = {"i0": "Rear Left Door Handle", "i1": "Front Left Exterior Door Handle", "i2": "Front Brake Caliper",
              "i3": "Rear Wiper Motor", "i4": "Rear Bumper", "i5": "Headlight Right"}
-    was = a.clean_names, a.start_model
+    kinds = {"i4": "exterior"}
+    was = a.clean_names, a.start_model, a.part_kinds
     a.clean_names, a.start_model = (lambda rows, model=None, others=None: {k: names[k] for k in rows}), (lambda: "m")
+    a.part_kinds = lambda rows, names, model=None: {k: kinds.get(k, "interior") for k in rows}
     try:
         text = a.main(run, V)
     finally:
-        a.clean_names, a.start_model = was
+        a.clean_names, a.start_model, a.part_kinds = was
     lines = text.splitlines()
-    check("numbered part: card's place first", lines[0].split(" | ")[0], f"{V} - Near Side Front Door Handle 9657144580")
+    check("numbered part: card's place first", lines[0].split(" | ")[0], f"{CAR} - Near Side Front Door Handle 9657144580")
     check("no-number part: card's place beats the yard's", lines[1].split(" | ")[0],
-          f"{V} - Off Side Rear Exterior Door Handle")
-    check("no place picked: name as before", lines[2].split(" | ")[0], f"{V} - Front Brake Caliper 1K0615601")
-    check("rear card place: Rear first, not doubled", lines[3].split(" | ")[0], f"{V} - Rear Wiper Motor 8E0955711")
-    check("front card place: replaces listing's Rear", lines[4].split(" | ")[0], f"{V} - Front Bumper")
+          f"{CAR} - Off Side Rear Exterior Door Handle")
+    check("no place picked: name as before", lines[2].split(" | ")[0], f"{CAR} - Front Brake Caliper 1K0615601")
+    check("rear card place: Rear first, not doubled", lines[3].split(" | ")[0], f"{CAR} - Rear Wiper Motor 8E0955711")
+    check("front card place: replaces listing's Rear (exterior title)", lines[4].split(" | ")[0],
+          "MAZDA 6 SEDAN MK2 2008 - Front Bumper")
     check("front card place on numbered part: keeps Right", lines[5].split(" | ")[0],
-          f"{V} - Front Headlight Right 8K0941030")
+          f"{CAR} - Front Headlight Right 8K0941030")
 
 
 def fallback_checks():
@@ -350,6 +355,8 @@ def fallback_checks():
         if kw.get("tag") == "title_language":
             return json.dumps({"not_english": []}), {}
         items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
+        if kw.get("tag") == "part_kinds":
+            return json.dumps({"kinds": {k: "interior" for k in items}}), {}
         return json.dumps({"names": {k: "Door Handle" for k in items}}), {}
 
     c.chat = fake_chat

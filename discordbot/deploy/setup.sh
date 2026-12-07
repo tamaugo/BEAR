@@ -70,6 +70,7 @@ chmod 600 "$DIR/.env"
 
 step "Offline tests (no network, no credits)"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_names_offline.py"
+as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_listing_title_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_discord_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_discord_look_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_partid_offline.py"
