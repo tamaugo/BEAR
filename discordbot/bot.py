@@ -151,7 +151,7 @@ def dev():
 
 def rename_offer_on():
     """BEAR_RENAME_OFFER, read at each /run. Off by default: the renaming is kept but /run doesn't
-    offer it (owner, 2026-10-25). /rename still works."""
+    offer it. /rename still works."""
     return setting("BEAR_RENAME_OFFER", "0").lower() in ("1", "on", "yes", "true")
 
 
@@ -327,7 +327,7 @@ async def newfolder(inter: discord.Interaction, name: str, car: str = None):
     problem = car_channel_problem(ch)
     if problem:
         return await inter.response.send_message(problem, ephemeral=True)
-    problem = fo.name_problem(name)   # any name goes (owner, 2026-12-01); only empty or too long is refused
+    problem = fo.name_problem(name)   # any name goes; only empty or too long is refused
     if problem:
         return await inter.response.send_message(discord_posts.reply(f"name_{problem}"), ephemeral=True)
     car = car_of(ch)
@@ -503,7 +503,7 @@ async def rename(inter: discord.Interaction, sku: str):
     problem = car_channel_problem(ch)
     if problem:
         return await inter.response.send_message(problem, ephemeral=True)
-    problem = rn.name_problem(sku)   # any SKU goes (owner, 2026-12-01); only empty or too long is refused
+    problem = rn.name_problem(sku)   # any SKU goes; only empty or too long is refused
     if problem:
         return await inter.response.send_message(discord_posts.reply(f"sku_{problem}"), ephemeral=True)
     await inter.response.send_message(discord_posts.reply("rename_on_it", sku=sku), ephemeral=True)
@@ -1206,7 +1206,7 @@ def health_rows():
 
 @bot.tree.command(name="health", description=discord_posts.COMMANDS["health"]["description"])
 async def health(inter: discord.Interaction):
-    """Posted in the channel, for everyone to see (owner, 2026-11-16)."""
+    """Posted in the channel, for everyone to see."""
     await inter.response.defer(thinking=True)   # the key checks can take longer than Discord's 3 s
     rows = await asyncio.to_thread(health_rows)
     await inter.followup.send(**discord_posts.kwargs(discord_posts.health_card(rows, dev())))
@@ -1215,7 +1215,7 @@ async def health(inter: discord.Interaction):
 @bot.tree.command(name="summary", description=discord_posts.COMMANDS["summary"]["description"])
 async def summary(inter: discord.Interaction):
     """This week so far (since Monday), against last week up to the same day. Posted in the channel,
-    for everyone to see (owner, 2026-11-16). Changes nothing: the weekly post still goes out on Monday."""
+    for everyone to see. Changes nothing: the weekly post still goes out on Monday."""
     await inter.response.defer(thinking=True)
     await inter.followup.send(**discord_posts.kwargs(await summary_post(False)))
 

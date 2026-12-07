@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay of the wrong lines from issue #69 (owner, 28 Nov 2026: every line is right, or it is not there).
+"""Replay of the wrong lines from issue #69 (every line is right, or it is not there).
 
 tests/data/wrong_lines.json holds what the server saved for 22 parts: all 16 photos of Mazda run 196
 (folder Q194, with the ECU written as "Throttle Body K4238" and the bumper bracket as "Bonnet Lock Latch

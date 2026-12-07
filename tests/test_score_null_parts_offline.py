@@ -2,7 +2,7 @@
 """Offline checks for the null part scoring tool (run_steps/score_null_parts.py). No network, no cost:
 made-up run folders and a made-up answer key go in, the result for each photo and the counts come out.
 
-A line is right when the listing is the same kind of part for the same car model (owner, 29 Nov 2026):
+A line is right when the listing is the same kind of part for the same car model:
 an answer key row says which listings count (their eBay numbers) and which title words do.
 
 usage: python3 tests/test_score_null_parts_offline.py

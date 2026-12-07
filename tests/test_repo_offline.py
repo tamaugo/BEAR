@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps the repo tidy (owner, 29 Nov 2026: easy to find your way round, for people and agents).
+"""Keeps the repo tidy: easy to find your way round, for people and agents.
 
 Checked:
   (that every test runs on GitHub and in setup.sh is checked in test_discord_offline.py)
@@ -10,7 +10,9 @@ Checked:
   4. the files the server's update needs are still where it looks for them. During an update the
      server keeps running the OLD setup.sh, with its old list of test files, and its installed
      services start autoupdate.py, setup.sh and bot.py by path. Renaming any of them would make
-     every update fail and put itself back, so BEAR would never update again.
+     every update fail and put itself back, so BEAR would never update again;
+  5. no Python file says who decided something and when. Say what the code does and why.
+     A decision goes in docs/how-bear-works.md or GLOSSARY.md.
 
 usage: python3 tests/test_repo_offline.py
 """
@@ -41,6 +43,23 @@ def tracked():
     """Files git tracks, so stray local files (on a Mac or the server) never fail an update."""
     r = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True)
     return [ROOT / f for f in r.stdout.splitlines()] if r.returncode == 0 else None
+
+
+def owner_dated(text):
+    """Notes that name who decided a thing and when, such as a dated owner note.
+
+    The pattern is built from pieces so this file does not contain the note it is looking for.
+    """
+    who = "own" + "er"
+    iso = r"\d{4}-\d{2}-\d{2}"
+    long = r"\d{1,2}\s+[A-Za-z]+\s+\d{4}"
+    return re.compile("|".join((
+        who + r"\s*,\s*(?:" + iso + r"|" + long + r")",
+        who + r"\s+" + iso,
+        who + r"(?:'s|\u2019s)\s+rules?\s*\(\s*\d{4}",
+        who + r"-approved\b[\s\S]{0,80}?\d{4}",
+        who + r"(?:'s|\u2019s)\s+\"[^\"]{0,40}\"\s*,\s*" + long,
+    )), re.I).finditer(text)
 
 
 def md_files(files):
@@ -85,6 +104,20 @@ def main():
         text = f.read_text(errors="ignore")
         for g in gone:
             check(f"{rel} no longer mentions {g}", not re.search(rf"(?<![\w/.-]){re.escape(g)}", text))
+
+    for f in files:
+        if f.suffix != ".py" or not f.is_file():
+            continue
+        rel = f.relative_to(ROOT)
+        if "history" in rel.parts:
+            continue
+        text = f.read_text(errors="ignore")
+        for hit in owner_dated(text):
+            line_no = text.count("\n", 0, hit.start()) + 1
+            shown = " ".join(hit.group().split())
+            check(f"{rel}:{line_no} says who decided it and when ({shown!r}). "
+                  "Say what the code does and why. A decision goes in docs/how-bear-works.md or GLOSSARY.md",
+                  False)
 
 
 if __name__ == "__main__":

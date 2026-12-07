@@ -101,7 +101,7 @@ def is_zip(att):
 def part_photos(messages):
     """[(message, attachment)] for every photo and zip of photos people posted, oldest first, in the
     order Discord shows them within a message. Each photo is a part: only part-number photos are
-    uploaded (owner, 2026-10-27; no 💸 needed); a zip stands for the photos in it (zip_photos).
+    uploaded (no 💸 needed); a zip stands for the photos in it (zip_photos).
     Raises FolderError D05 for an image BEAR can't read (HEIC), D03 if there are no photos or zips.
     Bot messages (so the bot's own /rename zips) and other files (videos, PDFs) are left out."""
     picks, unreadable = [], []
@@ -194,7 +194,7 @@ def slug(text, words=None):
 
 
 def xlsx_name(folder):
-    """The folder's name exactly as typed, then .xlsx: Q184.xlsx (owner, 2026-12-01: never change this)."""
+    """The folder's name exactly as typed, then .xlsx: Q184.xlsx. Never change this."""
     return f"{file_name(folder)}.xlsx"
 
 

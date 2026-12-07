@@ -91,7 +91,7 @@ TYPE_TITLES = 30  # listing titles Jev sees
 
 
 def type_check(s1, listings, vehicle):
-    """Part-type check (owner, 28 Nov 2026): do this number's listings sell ONE kind of part? A factory code
+    """Part-type check: do this number's listings sell ONE kind of part? A factory code
     printed on many parts (Mazda's K4238: throttle bodies, pressure sensors, pedals) fails. One Jev call,
     text only (about 0.01p). Returns (ok, info).
     same_as_photo (is it the part the photo read describes?) is asked too but only goes in the run notes: in
@@ -193,7 +193,7 @@ def best_title(bucket, all_titles, part_number, vehicle, tag="best_title"):
 
 def pick_listing(scored, part_number="", vehicle="", title_tag="best_title"):
     """scored: [(item, p)]. Returns (item, info). Price and URL always from the same listing.
-    Jev's "no" is final (owner, 28 Nov 2026): when no listing passes, there is no pick and info says
+    Jev's "no" is final: when no listing passes, there is no pick and info says
     veto_all. It used to keep the best reject, which priced an ECU as a throttle body (Mazda run 196)."""
     if not scored:
         return None, {}

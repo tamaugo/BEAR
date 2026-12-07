@@ -8,8 +8,8 @@ import zipfile
 from datetime import datetime
 from pathlib import PurePath
 
-# Folder names and SKUs: whatever the owner types, kept exactly (owner, 2026-12-01: never restrict or
-# change them again). The only limit is length, because a file name can't be longer than 255 bytes.
+# Folder names and SKUs: whatever is typed, kept exactly. Never restrict or
+# change them. The only limit is length, because a file name can't be longer than 255 bytes.
 NAME_MAX_BYTES = 200
 # The few characters a file name can't hold (on the server, a Mac or Windows) become their
 # look-alikes, so the file still reads the same: Q1/2 -> Q1／2. Nothing else is touched.

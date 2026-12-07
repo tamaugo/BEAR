@@ -152,7 +152,7 @@ def read_key(path, vehicle, model):
 
 def read_photo_cached(path, vehicle, model=MODEL):
     """read_photo_robust, but a photo read before (same bytes, model, prompt and vehicle) reuses that
-    read at no cost. Only reads that found a number are reused (owner, 2026-11-13): a photo where
+    read at no cost. Only reads that found a number are reused: a photo where
     nothing was read is read again, so /run again still gives it a fresh try."""
     key = read_key(path, vehicle, model)
     saved = READS / f"{key}.json"
