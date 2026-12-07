@@ -24,7 +24,7 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    is it that kind of part?) and Jev's
    **listing check** (it vetoes wrong listings, and if it vetoes them all the number is rejected). A number that
    fails, the next one is tried (up to 3). The price is the most common price rounded up to x.99, never below 19.99.
-6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call). If it fails, the
+6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call, all sent at the same time). If it fails, the
    bot retries only the names twice before reporting.
 7. The card in the channel ends green with the spreadsheet, or red with what to do.
 
