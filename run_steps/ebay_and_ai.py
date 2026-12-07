@@ -35,6 +35,7 @@ def tokens(usage):
 
 
 _thread_spend = threading.local()
+_spend_lock = threading.Lock()
 
 
 @contextlib.contextmanager
@@ -52,6 +53,26 @@ def track_spend():
         buckets.pop()
 
 
+def all_at_once(fn, jobs, workers=6):
+    """[fn(job) for job in jobs], with up to `workers` running at the same time, in the same order.
+    Spend logged inside fn still counts towards the caller's track_spend totals. If a job raises,
+    the first failing job's error (in order) is raised, as a loop would."""
+    jobs = list(jobs)
+    if len(jobs) <= 1:
+        return [fn(j) for j in jobs]
+    caller = getattr(_thread_spend, "buckets", None)
+
+    def run(job):
+        _thread_spend.buckets = caller
+        try:
+            return fn(job)
+        finally:
+            _thread_spend.buckets = None
+    import concurrent.futures as cf
+    with cf.ThreadPoolExecutor(min(workers, len(jobs))) as ex:
+        return list(ex.map(run, jobs))
+
+
 def log_spend(kind, model, cost, extra=None, usage=None):
     """One cost log line: cost, and the token counts (prompt, completion, reasoning) when known."""
     with LEDGER.open("a") as f:
@@ -60,8 +81,9 @@ def log_spend(kind, model, cost, extra=None, usage=None):
     buckets = getattr(_thread_spend, "buckets", None)
     if buckets:
         amt = float(cost or 0)
-        for b in buckets:
-            b[0] += amt
+        with _spend_lock:   # helper threads from all_at_once add to the same totals
+            for b in buckets:
+                b[0] += amt
 
 
 def total_spend():
