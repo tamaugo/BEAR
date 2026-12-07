@@ -3,7 +3,7 @@
 the three layouts by kind of part (engine, interior, exterior) with the examples from the issue, fields
 the car doesn't have left out cleanly, how the car typed by the owner is split up, the kind of part
 decided by the name model (run_steps/build_lines.py part_kinds), the final check on exterior titles
-(which have no part number), and test mode (BEAR_SIM).
+(which have no part number), titles kept within 80 characters (fit_title.py), and test mode (BEAR_SIM).
 
 usage: python3 tests/test_listing_title_offline.py
 """
@@ -191,6 +191,25 @@ def kind_checks():
         c.chat = real
 
 
+def fit_checks():
+    """Every title goes through fit_title.py: one over eBay's 80 characters loses its year when the
+    generation is there, one already within 80 is left alone, and one with nothing safe to drop comes
+    back whole (the final check flags it)."""
+    long_kia = "KIA VENGA MK1 2012 1.4 PETROL"
+    check("interior title over 80 loses the year",
+          T.listing_title(long_kia, "interior", "Off Side Front Dashboard Air Vent Trim", "974901P000EQ"),
+          "Kia Venga MK1 1.4 Petrol - Off Side Front Dashboard Air Vent Trim 974901P000EQ")
+    check("title within 80 keeps the year",
+          T.listing_title(long_kia, "interior", "Off Side Front Dashboard Vent", "974901P000EQ"),
+          "Kia Venga MK1 2012 1.4 Petrol - Off Side Front Dashboard Vent 974901P000EQ")
+    sprinter = T.listing_title("MERCEDES-BENZ SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651", "engine",
+                               "Intake Manifold Inlet Pipe Assembly", "A6510900628")
+    check("engine title with nothing safe to drop is left whole",
+          (sprinter, len(sprinter) > 80),
+          ("Mercedes-Benz Sprinter W906 2.1 Diesel 6 Speed Manual OM651 - Intake Manifold Inlet Pipe Assembly "
+           "A6510900628", True))
+
+
 def build_checks():
     """build_lines.main lays every priced line out by its kind; the final check accepts an exterior title
     with no part number and still flags a numbered title whose number is missing."""
@@ -262,6 +281,7 @@ def test_mode_checks():
 if __name__ == "__main__":
     layout_checks()
     optional_field_checks()
+    fit_checks()
     car_checks()
     kind_checks()
     build_checks()

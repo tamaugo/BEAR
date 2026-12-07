@@ -57,6 +57,14 @@ any other part, ending at the name. Possible matches (the orange look-alike line
 as typed, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
 the same steps, so its titles follow the same layouts.
 
+**eBay titles** can be at most 80 characters: a title made from its pieces (make, model, generation, year, engine, gearbox, engine code,
+facelift, spec edition, colour, part name, part number) is kept within 80 by `run_steps/fit_title.py`, which drops the
+least useful details first, checking the length after each: the year when a generation (MK1, MK2 ...) is there, since
+the generation already gives the years; then the spec edition; then facelift / pre-facelift. Make, model, generation,
+engine size and fuel, gearbox, engine code, colour, part name and part number are never dropped (they decide what the
+part fits, or are what buyers search for), and no word is cut short. A title that still doesn't fit is left whole and
+the final check flags its line (BEAR-V01) so a person shortens it by hand. A title under 80 is left exactly as it is.
+
 **Every line is right, or it is not there** (owner, 28 Nov 2026): a wrong line is worse than a missing one.
 So a part whose own number can't be found (none read, none on eBay, or every number failed the checks) is
 treated exactly like a part with **no part number** (a door handle, a towing eye, a badge) and priced by what
@@ -70,14 +78,6 @@ kept at all leaves the FAILED row. `run_steps/price_without_number.py`; about 0.
 `trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
 `veto_all`, `to_stage4`, `no_number`).
 
-**eBay titles** can be at most 80 characters, and a finished line's part info (car - part name, part number) is
-the part's eBay title. A title made from its pieces (make, model, generation, year, engine, gearbox, engine code,
-facelift, spec edition, colour, part name, part number) is kept within 80 by `run_steps/fit_title.py`, which drops the
-least useful details first, checking the length after each: the year when a generation (MK1, MK2 ...) is there, since
-the generation already gives the years; then the spec edition; then facelift / pre-facelift. Make, model, generation,
-engine size and fuel, gearbox, engine code, colour, part name and part number are never dropped (they decide what the
-part fits, or are what buyers search for), and no word is cut short. A title that still doesn't fit is left whole and
-the final check flags its line (BEAR-V01) so a person shortens it by hand. A title under 80 is left exactly as it is.
 
 A photo BEAR looked at but couldn't price gets up to 3 eBay search-by-image look-alikes in place of its FAILED
 line: written like any other line (car - name, price on the x.99 rule), shaded orange, to check by eye; or one

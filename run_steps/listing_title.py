@@ -27,6 +27,8 @@ The part number is written as it is given: build_lines.py gives it in letters an
 """
 import re
 
+from fit_title import fit_title
+
 FIELDS = ("make", "model", "generation", "year", "engine", "gearbox", "engine_code", "facelift", "spec",
           "colour", "dash", "part_name", "part_number")
 KINDS = ("engine", "interior", "exterior")
@@ -260,8 +262,9 @@ def join_title(pieces):
 
 
 def listing_title(car, kind, part_name, part_number):
-    """The listing title for one part (title_pieces, joined)."""
-    return join_title(title_pieces(car, kind, part_name, part_number))
+    """The listing title for one part: its pieces, kept within eBay's 80 characters by fit_title.py. A title
+    that still doesn't fit comes back whole, and the final check flags its line."""
+    return fit_title(title_pieces(car, kind, part_name, part_number))[0]
 
 
 def part_name_of(part_info):
