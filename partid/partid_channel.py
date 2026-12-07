@@ -39,8 +39,9 @@ Storage, all under <storage>/part-id/:
   <message id>-<n>.<ext>      the photos; spend.jsonl, the readers' spend, apart from the runs.
 The priced folder is a run like a car channel's, in <storage>/<channel>-<channel id>/<folder>-<time>/.
 
-There are five #part-id channels, part-id-1 to part-id-5 (setup_discord_server.py makes them), all working the
-same, so several people can each have a folder open at once. Each channel has its own open folder, its own
+There are six #part-id channels, part-id-demo then part-id-1 to part-id-5 (setup_discord_server.py makes them),
+all working the same, so several people can each have a folder open at once. part-id-demo is for showing BEAR
+to someone or trying it out without filling the numbered ones; its folders run and are priced like any other. Each channel has its own open folder, its own
 folder of cards and its own runs, so one channel's /sheet never holds another's parts. The old single #part-id
 channel still counts: PART_ID_CHANNEL_ID, or else the channel named part-id (setup_discord_server.py renames
 it part-id-1, keeping its messages and any open folder).
@@ -59,7 +60,9 @@ RUN = Path(__file__).resolve().parent.parent / "partid" / "find_part_number.py"
 SEARCH = Path(__file__).resolve().parent.parent / "partid" / "photo_search.py"
 NAME = Path(__file__).resolve().parent.parent / "partid" / "find_part_name.py"
 OLD_CHANNEL = "part-id"        # the old single #part-id channel's name
-CHANNELS = [f"part-id-{n}" for n in range(1, 6)]   # the five #part-id channels, all working the same
+DEMO = "part-id-demo"           # the demo channel, first in the list; it works the same as the others
+FIRST = "part-id-1"            # the old single #part-id is renamed this, and PART_ID_CHANNEL_ID names it
+CHANNELS = [DEMO] + [f"part-id-{n}" for n in range(1, 6)]   # the six #part-id channels, all working the same
 HOW_MANY = 3                   # options shown (partid/find_part_number.py HOW_MANY)
 READS = asyncio.Semaphore(4)   # photos read at once
 SEARCHES = asyncio.Semaphore(2)   # eBay photo searches at once
@@ -92,7 +95,7 @@ def setup(storage, env=None):
 
 
 def is_partid(channel, channel_id):
-    """One of the five #part-id channels (found by name), or the old single #part-id channel: channel_id is
+    """One of the six #part-id channels (found by name), or the old single #part-id channel: channel_id is
     PART_ID_CHANNEL_ID (None: the old channel is the one named part-id)."""
     name = getattr(channel, "name", None)
     if name in CHANNELS:
