@@ -6,6 +6,7 @@ devices through Tailscale: start a folder, upload the part photos, process it an
 spreadsheet. Or through Discord: each car has its own channel, `/newfolder` starts a folder, you upload
 the part photos, and `/run` posts the finished spreadsheet back. It costs about 0.5p a part with a number
 and 0.15p a part without one.
+BEAR is built with Grok, Grok Build, Antigravity CLI, Claude CLI and Codex.
 
 ## Start here
 
