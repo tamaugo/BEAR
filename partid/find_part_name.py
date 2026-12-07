@@ -88,7 +88,7 @@ def find_for_number(photo_path, vehicle, part_number, read_dict=None):
             "source": "number",
             "name": "Rear Wiper Motor",
             "listing": {
-                "title": f"(dev mode) Rear Wiper Motor {part_number}",
+                "title": f"(test mode) Rear Wiper Motor {part_number}",
                 "price": 29.99,
                 "sell_price": 29.99,
                 "category": "33645",
@@ -140,7 +140,7 @@ def find_for_null(photo_path, vehicle, read_dict=None):
             "source": "null_part_id",
             "name": "Door Mirror",
             "listing": {
-                "title": f"(dev mode) {vehicle} Door Mirror".strip(),
+                "title": f"(test mode) {vehicle} Door Mirror".strip(),
                 "price": 34.99,
                 "sell_price": 34.99,
                 "category": "33649",
@@ -196,7 +196,7 @@ def lookup_typed_name(vehicle, typed_name):
             "source": "typed",
             "name": typed_name,
             "listing": {
-                "title": f"(dev mode) {vehicle} {typed_name}".strip(),
+                "title": f"(test mode) {vehicle} {typed_name}".strip(),
                 "price": 24.99,
                 "sell_price": 24.99,
                 "category": "33645",

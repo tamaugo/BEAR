@@ -273,7 +273,7 @@ def health(storage, cache, dev=False, limit=EBAY_DAILY_LIMIT, check_openrouter=o
     or None (not checked). In test mode the keys aren't checked: a dev server may have none."""
     rows = []
     if dev:
-        rows += [("OpenRouter", None, "not checked in dev mode"), ("eBay", None, "not checked in dev mode")]
+        rows += [("OpenRouter", None, "not checked in test mode"), ("eBay", None, "not checked in test mode")]
     else:
         o, e = check_openrouter(), check_ebay()
         rows += [("OpenRouter", o["ok"], o["text"]), ("eBay", e["ok"], e["text"])]

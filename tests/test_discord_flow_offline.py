@@ -560,6 +560,15 @@ async def main():
     ch = folder(86)
     await B.rename.callback(Inter(ch), "My SKU: 12/b")   # any SKU goes, as typed
     check("/rename any SKU", ch.zips.get("My SKU： 12／b-1.zip", [""])[0], "My SKU： 12／b-1.jpg")
+    ch = folder(87)
+    await B.rename.callback(Inter(ch), "  MY SKU  ")
+    check("/rename keeps a SKU exactly, spaces and all",
+          ch.zips.get("  MY SKU  -1.zip", [""])[0], "  MY SKU  -1.jpg")
+    ask = B.SkuAsk(time.time() + 30, 30)
+    box = B.SkuBox(ask)
+    box.sku._value = "  MY SKU  "
+    await box.on_submit(Inter(ch))
+    check("the SKU box keeps a SKU exactly, spaces and all", ask.answer.result(), "  MY SKU  ")
     ch = Channel(85)
     await B.rename.callback(Inter(ch), "NOPE")
     check("/rename no folder", discord_posts.TITLES["BEAR-D02"] in ch.sent[-1][0], True)
@@ -720,7 +729,7 @@ async def main():
             self.deferred = ephemeral
     i = Deferred(Channel(90))
     await B.health.callback(i)
-    check("/health", (not i.deferred, "BEAR health" in i.replies[0], "not checked in dev mode" in i.replies[0],
+    check("/health", (not i.deferred, "BEAR health" in i.replies[0], "not checked in test mode" in i.replies[0],
                       "Disk" in i.replies[0]), (True, True, True, True))
     i = Deferred(Channel(90))
     await B.summary.callback(i)
@@ -817,7 +826,7 @@ async def main():
     # Shadow test: off unless BEAR_SHADOW=1, never in test mode; switched on here with the Decisions
     # models faked (no network).
     shadow_log = TMP / "shadow" / "shadow.jsonl"
-    check("no shadow test in dev mode", shadow_log.exists(), False)
+    check("no shadow test in test mode", shadow_log.exists(), False)
     dev_was = B.dev
     B.dev = lambda: False
     os.environ.pop("BEAR_SHADOW", None)
@@ -827,7 +836,7 @@ async def main():
     os.environ["BEAR_SHADOW"] = "1"
     check("shadow: on with 1", B.shadow_on(), True)
     B.dev = lambda: True
-    check("shadow: never in dev mode", B.shadow_on(), False)
+    check("shadow: never in test mode", B.shadow_on(), False)
     B.dev = dev_was
     os.environ.pop("BEAR_SHADOW")
     asked = []

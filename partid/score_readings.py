@@ -44,7 +44,7 @@ def score(read, readings):
                 "method": "only one reading" if readings else "no readings"}
     if os.environ.get("BEAR_SIM"):
         raw = [1 / (i + 2) for i in range(len(readings))][::-1]   # reversed: the order is Jev's, not the photo reader's
-        return {"model": MODEL, "scores": [x / sum(raw) for x in raw], "cost": 0, "method": "jev (dev mode)"}
+        return {"model": MODEL, "scores": [x / sum(raw) for x in raw], "cost": 0, "method": "jev (test mode)"}
     q = {"number": {"type": "choice", "instructions": INSTRUCTIONS,
                     "criteria": {f"R{i}": f"reading '{r['text']}'" for i, r in enumerate(readings, 1)}}}
     r = c.jev(state(read, readings), q, tag="partid:score")
