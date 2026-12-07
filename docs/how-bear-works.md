@@ -34,11 +34,13 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 
 | Kind of part | Layout | Example |
 |---|---|---|
-| Engine (engine, gearbox, fuel, intake, exhaust, cooling, engine electrics) | make, model, generation, engine size and fuel, gearbox, engine code - part name, part number | Kia Venga MK1 1.4 Petrol 5 Speed Manual G4FA - Air Intake Pipe 281381P100 |
-| Interior (inside the car, and every part that is neither engine nor painted bodywork: lights, brakes, suspension, locks ...) | make, model, generation, year, engine size and fuel - part name, part number | Kia Venga MK1 2012 1.4 Petrol - Off Side Front Dashboard Vent 974901P000EQ |
-| Exterior (body panels and parts painted in the car's colour) | make, model, generation, year, facelift, spec, colour - part name (no part number) | Kia Venga MK1 2012 Silver 9S - Off Side Front Wing Panel |
+| Engine (engine, gearbox, fuel, intake, exhaust, cooling, engine electrics) | make, model, generation (or the year when there is no generation), engine size and fuel, gearbox, engine code - part name, part number | KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 |
+| Interior (inside the car, and every part that is neither engine nor painted bodywork: lights, brakes, suspension, locks ...) | make, model, generation, year, engine size and fuel - part name, part number | KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ |
+| Exterior (body panels and parts painted in the car's colour) | make, model, generation, year, facelift, spec, colour - part name, part number | KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000 |
 
-All of it comes from the car as typed (the channel topic, or the car typed on the website), so put in it whatever
+Every title says the generation or the year (either one tells a buyer which years the part fits), and every part
+that has a part number has it in its title. The car's words are in capitals; the part name is written Like This.
+All of the car's words come from the car as typed (the channel topic, or the car typed on the website), so put in it whatever
 the titles should say, make first, in capitals or not: for example `KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL
 G4FA SILVER 9S`. Anything the car doesn't say is left out of the title, with no gap. BEAR places the words it knows:
 MK1 is the generation; 2012 or 2008-2012 the year; 1.4, Petrol, TDCi or 110kW the engine; 5 Speed, Manual, Auto or DSG
@@ -48,8 +50,7 @@ straight after it (Silver 9S, or `PAINT CODE 9S`) is the colour. A code with let
 size or fuel (G4FA) is the engine code. The first other word is the make (two for Land Rover, Alfa Romeo ...), and
 every other word stays with the model, in the order typed, so a word BEAR doesn't know is never lost: it is in every
 title (a body style such as Estate, a chassis code such as GJ, the Sport of Range Rover Sport). When the name model
-isn't sure a part is painted bodywork, it doesn't call it exterior, because an exterior title leaves out the part
-number. The kind of part costs one more call to the name model for every 25 parts, a tiny fraction of a penny per
+isn't sure a part is painted bodywork, it doesn't call it exterior. The kind of part costs one more call to the name model for every 25 parts, a tiny fraction of a penny per
 part (`part_kinds` in the cost log).
 
 FAILED rows keep their wording. Parts priced with no part number (no-number pricing, null part ID) get a title like

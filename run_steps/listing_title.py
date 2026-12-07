@@ -5,14 +5,19 @@ free text the owner typed (the car channel's topic, or the car typed on the BEAR
 The three layouts (the fields in order; a field the car doesn't have is left out):
 
   engine    make model generation | engine size & fuel | gearbox | engine code - part name part number
-            Kia Venga MK1 1.4 Petrol 5 Speed Manual G4FA - Air Intake Pipe 28138-1P100
+            KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100
   interior  make model generation | year | engine size & fuel - part name part number
-            Kia Venga MK1 2012 1.4 Petrol - Off Side Front Dashboard Vent 97490-1P000EQ
-  exterior  make model generation | year | facelift | spec | colour - part name
-            Kia Venga MK1 2012 Silver 9S - Off Side Front Wing Panel
+            KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ
+  exterior  make model generation | year | facelift | spec | colour - part name part number
+            KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000
+
+Every title says either the generation or the year, since either one tells a buyer which years the part
+fits: the engine layout has no year, so it gets the year when the car has no generation. The part number
+is in every title whose part has one. The car's words are in capitals and the part name is as the name
+model wrote it (Like This).
 
 "interior" is also the layout for every part that is neither engine nor painted bodywork (lights,
-brakes, suspension ...): it has the year and the engine, and keeps the part number.
+brakes, suspension ...): it has the year and the engine.
 
 How the car is split up: words BEAR knows are placed in their field (MK3 is the generation, 2012 the
 year, 1.4 and Petrol the engine, 5 Speed Manual the gearbox, Facelift, a trim such as Zetec after the
@@ -33,9 +38,9 @@ FIELDS = ("make", "model", "generation", "year", "engine", "gearbox", "engine_co
           "colour", "dash", "part_name", "part_number")
 KINDS = ("engine", "interior", "exterior")
 LAYOUTS = {
-    "engine": ("make", "model", "generation", "engine", "gearbox", "engine_code", "dash", "part_name", "part_number"),
+    "engine": ("make", "model", "generation", "year", "engine", "gearbox", "engine_code", "dash", "part_name", "part_number"),
     "interior": ("make", "model", "generation", "year", "engine", "dash", "part_name", "part_number"),
-    "exterior": ("make", "model", "generation", "year", "facelift", "spec", "colour", "dash", "part_name"),
+    "exterior": ("make", "model", "generation", "year", "facelift", "spec", "colour", "dash", "part_name", "part_number"),
 }
 DASH = "-"
 
@@ -72,39 +77,6 @@ TWO_WORD_TRIMS = {("GT", "LINE"), ("ST", "LINE"), ("S", "LINE"), ("R", "LINE"), 
 # them it is part of the model ("RANGE ROVER SPORT 2012").
 MODEL_ENDS = ("generation", "year", "engine", "gearbox", "facelift", "colour")
 
-# How a word is written in the title when it was typed all in capitals or all in small letters.
-# A word typed in mixed case (TDCi, i40) is kept exactly as typed.
-SPELLING = {"BMW": "BMW", "GTI": "GTI", "GTD": "GTD", "AMG": "AMG", "TDI": "TDI", "TDCI": "TDCi", "HDI": "HDi",
-            "BLUEHDI": "BlueHDi", "CRDI": "CRDi", "DCI": "dCi", "CDTI": "CDTi", "CDI": "CDI", "JTD": "JTD",
-            "JTDM": "JTDm", "TSI": "TSI", "TFSI": "TFSI", "FSI": "FSI", "GDI": "GDi", "T-GDI": "T-GDi",
-            "TGDI": "T-GDi", "D4D": "D-4D", "D-4D": "D-4D", "DID": "DI-D", "VTEC": "VTEC", "I-VTEC": "i-VTEC",
-            "I-DTEC": "i-DTEC", "ECOBOOST": "EcoBoost", "ECOBLUE": "EcoBlue", "PURETECH": "PureTech",
-            "SKYACTIV": "Skyactiv", "SKYACTIV-D": "Skyactiv-D", "SKYACTIV-G": "Skyactiv-G", "VVT-I": "VVT-i",
-            "TCE": "TCe", "THP": "THP", "VTI": "VTi", "CRD": "CRD", "VVT": "VVT", "DSG": "DSG", "CVT": "CVT",
-            "EDC": "EDC", "DCT": "DCT", "LPG": "LPG", "PHEV": "PHEV", "MHEV": "MHEV", "SUV": "SUV", "MPV": "MPV",
-            "AWD": "AWD", "4WD": "4WD", "SRI": "SRi", "SXI": "SXi", "GSI": "GSi", "KW": "kW", "BHP": "BHP",
-            "HP": "HP", "PS": "PS"}
-
-
-def spell(word):
-    """A word of the car as it goes in the title: capitals for codes and short words (MK1, G4FA,
-    CR-V, GT), a capital first letter for the rest (Venga, Petrol), and a word typed in mixed case
-    left exactly as typed."""
-    letters = [ch for ch in word if ch.isalpha()]
-    if any(ch.isupper() for ch in letters) and any(ch.islower() for ch in letters):
-        return word
-    up = word.upper()
-    if up in SPELLING:
-        return SPELLING[up]
-    if POWER.fullmatch(up):
-        return up[:-2] + "kW" if up.endswith("KW") else up
-    if any(ch.isdigit() for ch in word):
-        return up
-    if "-" in word:
-        return "-".join(spell(piece) if piece else piece for piece in word.split("-"))
-    return up if len(word) <= 2 else up[:1] + up[1:].lower()
-
-
 def year_like(word):
     """2012, or a range such as 2008-2012 or 2008-12."""
     m = re.fullmatch(r"(\d{4})(?:-(\d{2}|\d{4}))?", word)
@@ -129,8 +101,8 @@ def has_letters_and_digits(word):
 
 
 def car_details(car):
-    """{field: text} for the car as typed, each field's words in the order typed and spelled for the
-    title. A field the car doesn't have is left out. See the module docstring for the rules."""
+    """{field: text} for the car as typed, each field's words in the order typed, in capitals. A field the
+    car doesn't have is left out. See the module docstring for the rules."""
     words = [w.strip(",;:()[]{}") for w in (car or "").replace("|", " ").split()]   # | splits a line's fields
     up = [w.upper() for w in words]
     n = len(words)
@@ -222,7 +194,7 @@ def car_details(car):
     details = {}
     for i in range(n):
         if field[i] and field[i] != "label":
-            text = "-" if up[i] in ("-", "TO") and field[i] == "year" else spell(words[i])
+            text = "-" if up[i] in ("-", "TO") and field[i] == "year" else up[i]
             details.setdefault(field[i], []).append(text)
     out = {}
     for f, parts in details.items():
@@ -238,12 +210,15 @@ def car_details(car):
 def title_pieces(car, kind, part_name, part_number):
     """The title as an ordered list of (field, text) pairs, in the layout for this kind of part
     (one of KINDS). A field the car doesn't have is left out, never an empty piece; the dash is left
-    out too when nothing comes before it. The exterior layout has no part number."""
+    out too when nothing comes before it, and so is the part number when the part has none. The engine
+    layout has the year only when the car has no generation."""
     if kind not in LAYOUTS:
         raise ValueError(f"kind of part must be one of {', '.join(KINDS)}, not {kind!r}")
     have = car_details(car)
     have["part_name"] = " ".join((part_name or "").split())
     have["part_number"] = " ".join((part_number or "").split())
+    if kind == "engine" and have.get("generation"):
+        have.pop("year", None)                         # the generation already tells the buyer the years
     pieces = []
     for f in LAYOUTS[kind]:
         if f == "dash":

@@ -4,7 +4,7 @@
 The layout is the Q269 sheet, as listed on eBay, with the eBay category ID after the price and the
 part info laid out as an eBay title for the kind of part (run_steps/listing_title.py; a fog light is
 an interior-layout part):
-  Hyundai 140 Sedan MK1 2015 1.7 Diesel - Front Fog Light 922023Z010 | 24.99 | 33709 | <url> | IMG_4969-OSF.JPEG
+  HYUNDAI 140 SEDAN MK1 2015 1.7 DIESEL - Front Fog Light 922023Z010 | 24.99 | 33709 | <url> | IMG_4969-OSF.JPEG
 
 The NSF/NSR/OSF/OSR location words were removed from the server code (the bot names photos
 001.jpg ...), so the finished line carries the tidied name as-is and the filename is passed
@@ -58,9 +58,9 @@ def main():
             print(f"FAIL tidy_name({name!r}, {pn!r}) = {got!r}, want {want!r}")
     lines = [a.part_line(V, FOG_OSF, "Front Fog Light", "interior"),
              a.part_line(V, FOG, "Front Fog Light", "interior")]
-    want = ["Hyundai 140 Sedan MK1 2015 1.7 Diesel - Front Fog Light 922023Z010 | 24.99 | 33709 | "
+    want = ["HYUNDAI 140 SEDAN MK1 2015 1.7 DIESEL - Front Fog Light 922023Z010 | 24.99 | 33709 | "
             "https://www.ebay.co.uk/itm/800068400352 | IMG_4969-OSF.JPEG",
-            "Hyundai 140 Sedan MK1 2015 1.7 Diesel - Front Fog Light 922013Z010 | 24.99 |  | "
+            "HYUNDAI 140 SEDAN MK1 2015 1.7 DIESEL - Front Fog Light 922013Z010 | 24.99 |  | "
             "https://www.ebay.co.uk/itm/167617751562 | IMG_4976.-NSFJPEG.JPEG"]
     for got, exp in zip(lines, want):
         if got != exp:

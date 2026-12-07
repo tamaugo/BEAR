@@ -69,9 +69,8 @@ KIND_PROMPT = """Each item is a used car part for a UK car breaker's eBay listin
 - "engine": the engine and gearbox and the parts that serve them: engine parts and covers, fuel system, air intake, turbo, exhaust, engine cooling (radiator, cooling fan, thermostat, water pump), engine electrics (starter motor, alternator, ignition, engine ECU, engine sensors), clutch, gearbox, driveshafts.
 - "exterior": body panels and other outside parts painted in the car's colour, matched to the car by paint colour: wings, doors, bonnet, boot lid, tailgate, bumpers, spoilers, sills, wing mirror covers, fuel flaps.
 - "interior": every other part: parts inside the car (dashboard, vents, seats, trim, switches, stereo, heater controls, airbags) and parts that are neither engine nor painted bodywork (lights, mirror glass, brakes, suspension, steering, windows, wipers, locks, body electrics).
-If you are not sure a part is painted bodywork, do not answer "exterior": an exterior title leaves out the part number.
+If you are not sure a part is painted bodywork, do not answer "exterior".
 Return JSON: {"kinds": {"<id>": "engine" | "interior" | "exterior", ...}}"""
-PART_KINDS = "part_kinds.json"   # {photo: [kind, ...]} for the final check: an exterior title has no part number
 
 
 def image_no(fn):
@@ -370,8 +369,7 @@ def part_line(vehicle, f, name, kind):
     """The finished results line for a priced row, exactly as it is written to the results. Its part info is
     the eBay listing title in the layout for this kind of part (listing_title.py).
     A run saved before the category field (5 fields, no category) gets a blank category.
-    A part priced with no part number (no-number pricing) has a blank number: the title ends at the name,
-    as an exterior part's title always does."""
+    A part priced with no part number (no-number pricing) has a blank number: the title ends at the name."""
     img, pn, price, url = f[0], f[1], f[-2], f[-1]
     category = f[3] if len(f) >= 6 else ""
     info = listing_title.listing_title(vehicle, kind, name, c.norm(pn))
@@ -414,10 +412,6 @@ def main(run_dir, vehicle):
     except NamesFailed as e:
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
     sides, placed = no_number_sides(run, trace), card_locations(run)
-    photo_kinds = {}
-    for k, f in priced.items():
-        photo_kinds.setdefault(f[0], []).append(kinds[k])
-    (run / PART_KINDS).write_text(json.dumps(photo_kinds, indent=0))
     out = []
     for k, f in enumerate(rows):
         img = f[0]

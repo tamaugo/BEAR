@@ -18,7 +18,6 @@ Exit codes:
     2 -- at least one issue could not be safely repaired; see the report for detail.
 """
 
-import json
 import os
 import re
 import sys
@@ -53,10 +52,6 @@ NO_PART_NUMBER_RE = re.compile(r"^NO PART NUMBER( - .+)?$")
 FALLBACK_RE = re.compile(r"^FAILED - Null part ID failed \(fallback below\) - .*\S.*$")
 
 PRICE_FLOOR = 19.99
-
-# Written by run_steps/build_lines.py next to the input lines: {photo: [kind of part, ...]}. An exterior
-# part's eBay title (a body panel, matched by paint colour) has no part number: its layout leaves it out.
-PART_KINDS = "part_kinds.json"
 
 FIELD_COUNT = 5
 IMAGE = 4  # index of the image filename field
@@ -294,21 +289,9 @@ def repair_image_field_remap(rows, input_filenames, input_index):
                 break
 
 
-def read_part_kinds(input_path):
-    """{photo: [kind, ...]} from part_kinds.json beside the input lines file, or {} when there is none
-    (a run saved before titles were laid out by the kind of part, or the tests' bare files)."""
-    try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(input_path)), PART_KINDS), encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def validate_rows(rows, input_index, input_filenames, part_kinds=None):
+def validate_rows(rows, input_index, input_filenames):
     """Rules 2c/2d/2e (repair) and 3b/3c/3d/3e (mark) for every successfully-parsed
     row. Row order and image remap have already run by the time this is called."""
-    part_kinds = part_kinds or {}
     for row in rows:
         if row.parse_error:
             continue
@@ -356,9 +339,6 @@ def validate_rows(rows, input_index, input_filenames, part_kinds=None):
         if part_number is None and "" in input_partnums:
             # A part priced with no part number (run_steps/price_without_number.py): its input line has a
             # blank number and the part info ends at the name, so there is nothing to cross-check.
-            continue
-        if part_number is None and "exterior" in (part_kinds.get(image) or []) and input_partnums:
-            # An exterior part's title ends at the name: its layout has no part number.
             continue
         if part_number is None or part_number not in input_partnums:
             row.marks.append(
@@ -441,7 +421,7 @@ def _validate(output_path, input_path):
 
     reordered = repair_row_order(rows)
     repair_image_field_remap(rows, input_filenames, input_index)
-    validate_rows(rows, input_index, input_filenames, read_part_kinds(input_path))
+    validate_rows(rows, input_index, input_filenames)
     return rows, file_level_marks, reordered
 
 

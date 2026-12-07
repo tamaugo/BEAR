@@ -27,7 +27,7 @@ import jev_client  # noqa: E402
 from final_check import run_validator  # noqa: E402
 
 V = "MAZDA 6 MK2 2008 SEDAN 2.5 PETROL"
-CAR = "Mazda 6 Sedan MK2 2008 2.5 Petrol"     # V at the start of an interior-layout title
+CAR = "MAZDA 6 SEDAN MK2 2008 2.5 PETROL"     # V at the start of an interior-layout title
 FAILS = []
 
 
@@ -313,7 +313,7 @@ def card_location_checks():
     check("no place picked: name as before", lines[2].split(" | ")[0], f"{CAR} - Front Brake Caliper 1K0615601")
     check("rear card place: Rear first, not doubled", lines[3].split(" | ")[0], f"{CAR} - Rear Wiper Motor 8E0955711")
     check("front card place: replaces listing's Rear (exterior title)", lines[4].split(" | ")[0],
-          "Mazda 6 Sedan MK2 2008 - Front Bumper")
+          "MAZDA 6 SEDAN MK2 2008 - Front Bumper")
     check("front card place on numbered part: keeps Right", lines[5].split(" | ")[0],
           f"{CAR} - Front Headlight Right 8K0941030")
 

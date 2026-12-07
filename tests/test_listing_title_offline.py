@@ -2,8 +2,8 @@
 """Offline checks for the eBay listing title at the start of each finished line (no network, no cost):
 the three layouts by kind of part (engine, interior, exterior) with the examples from the issue, fields
 the car doesn't have left out cleanly, how the car typed by the owner is split up, the kind of part
-decided by the name model (run_steps/build_lines.py part_kinds), the final check on exterior titles
-(which have no part number), titles kept within 80 characters (fit_title.py), and test mode (BEAR_SIM).
+decided by the name model (run_steps/build_lines.py part_kinds), the final check on every layout,
+titles kept within 80 characters (fit_title.py), and test mode (BEAR_SIM).
 
 usage: python3 tests/test_listing_title_offline.py
 """
@@ -31,25 +31,29 @@ def check(what, got, want):
 
 
 def layout_checks():
-    """The three layouts' examples, exactly, from one car typed in capitals."""
+    """The three layouts' examples, exactly, from one car typed in capitals: the car's words in capitals,
+    the part name as the name model wrote it."""
     check("engine example", T.listing_title(KIA, "engine", "Air Intake Pipe", "28138-1P100"),
-          "Kia Venga MK1 1.4 Petrol 5 Speed Manual G4FA - Air Intake Pipe 28138-1P100")
+          "KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 28138-1P100")
     check("interior example", T.listing_title(KIA, "interior", "Off Side Front Dashboard Vent", "97490-1P000EQ"),
-          "Kia Venga MK1 2012 1.4 Petrol - Off Side Front Dashboard Vent 97490-1P000EQ")
-    check("exterior example (no part number)", T.listing_title(KIA, "exterior", "Off Side Front Wing Panel", "841101P000"),
-          "Kia Venga MK1 2012 Silver 9S - Off Side Front Wing Panel")
+          "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 97490-1P000EQ")
+    check("exterior example (with the part number it has)",
+          T.listing_title(KIA, "exterior", "Off Side Front Wing Panel", "841101P000"),
+          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000")
+    check("exterior with no part number ends at the name", T.listing_title(KIA, "exterior", "Off Side Front Wing Panel", ""),
+          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel")
     check("engine pieces", T.title_pieces(KIA, "engine", "Air Intake Pipe", "28138-1P100"),
-          [("make", "Kia"), ("model", "Venga"), ("generation", "MK1"), ("engine", "1.4 Petrol"),
-           ("gearbox", "5 Speed Manual"), ("engine_code", "G4FA"), ("dash", "-"), ("part_name", "Air Intake Pipe"),
+          [("make", "KIA"), ("model", "VENGA"), ("generation", "MK1"), ("engine", "1.4 PETROL"),
+           ("gearbox", "5 SPEED MANUAL"), ("engine_code", "G4FA"), ("dash", "-"), ("part_name", "Air Intake Pipe"),
            ("part_number", "28138-1P100")])
     check("exterior pieces", T.title_pieces("KIA VENGA MK1 2012 FACELIFT SPORT SILVER 9S", "exterior", "Wing", "X1"),
-          [("make", "Kia"), ("model", "Venga"), ("generation", "MK1"), ("year", "2012"), ("facelift", "Facelift"),
-           ("spec", "Sport"), ("colour", "Silver 9S"), ("dash", "-"), ("part_name", "Wing")])
+          [("make", "KIA"), ("model", "VENGA"), ("generation", "MK1"), ("year", "2012"), ("facelift", "FACELIFT"),
+           ("spec", "SPORT"), ("colour", "SILVER 9S"), ("dash", "-"), ("part_name", "Wing"), ("part_number", "X1")])
     for kind in T.KINDS:
         names = [f for f, _ in T.title_pieces(KIA, kind, "Part", "N1")]
         check(f"{kind}: field names are the shared ones, in order", [f for f in T.FIELDS if f in names], names)
-    check("the same car, typed in small letters", T.listing_title(KIA.lower(), "engine", "Air Intake Pipe", "1"),
-          "Kia Venga MK1 1.4 Petrol 5 Speed Manual G4FA - Air Intake Pipe 1")
+    check("the same car, typed in small letters, still in capitals", T.listing_title(KIA.lower(), "engine", "Air Intake Pipe", "1"),
+          "KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 1")
     check("join_title: single spaces", T.join_title([("make", "Kia"), ("dash", "-"), ("part_name", "Wing")]), "Kia - Wing")
     try:
         T.title_pieces(KIA, "boot", "Wing", "")
@@ -62,17 +66,19 @@ def optional_field_checks():
     """A field the car doesn't have is left out: no empty pieces, no double spaces, no stray dash."""
     cases = [  # (car, kind, name, number, title)
         ("HONDA CR-V MK3 2008 2.2 DIESEL", "engine", "Egr Valve", "18710RBDE01",
-         "Honda CR-V MK3 2.2 Diesel - Egr Valve 18710RBDE01"),
+         "HONDA CR-V MK3 2.2 DIESEL - Egr Valve 18710RBDE01"),
         ("HONDA CR-V MK3 2008 2.2 DIESEL", "interior", "Heater Control Panel", "79600SWAG41",
-         "Honda CR-V MK3 2008 2.2 Diesel - Heater Control Panel 79600SWAG41"),
+         "HONDA CR-V MK3 2008 2.2 DIESEL - Heater Control Panel 79600SWAG41"),
         ("HONDA CR-V MK3 2008 2.2 DIESEL", "exterior", "Near Side Front Wing", "",
-         "Honda CR-V MK3 2008 - Near Side Front Wing"),
+         "HONDA CR-V MK3 2008 - Near Side Front Wing"),
         ("KIA VENGA 1.4 PETROL", "interior", "Dashboard Vent", "974901P000",
-         "Kia Venga 1.4 Petrol - Dashboard Vent 974901P000"),
-        ("KIA VENGA", "engine", "Air Intake Pipe", "", "Kia Venga - Air Intake Pipe"),
+         "KIA VENGA 1.4 PETROL - Dashboard Vent 974901P000"),
+        ("KIA VENGA", "engine", "Air Intake Pipe", "", "KIA VENGA - Air Intake Pipe"),
+        ("TOYOTA YARIS 2010 1.33 VVT-I", "engine", "Starter Motor", "2810033120",
+         "TOYOTA YARIS 2010 1.33 VVT-I - Starter Motor 2810033120"),
         ("", "interior", "Dashboard Vent", "974901P000", "Dashboard Vent 974901P000"),
         ("", "exterior", "Wing", "", "Wing"),
-        ("KIA VENGA MK1 2012 1.4 PETROL", "engine", "Starter Motor", "  ", "Kia Venga MK1 1.4 Petrol - Starter Motor"),
+        ("KIA VENGA MK1 2012 1.4 PETROL", "engine", "Starter Motor", "  ", "KIA VENGA MK1 1.4 PETROL - Starter Motor"),
     ]
     for car, kind, name, number, want in cases:
         pieces = T.title_pieces(car, kind, name, number)
@@ -98,7 +104,7 @@ def car_checks():
           "gearbox": "Auto", "colour": "Black"}),
         ("FORD FIESTA MK7 2012 ZETEC 1.4 PETROL PANTHER BLACK",
          {"make": "Ford", "model": "Fiesta", "generation": "MK7", "year": "2012", "spec": "Zetec",
-          "engine": "1.4 Petrol", "colour": "Panther Black"}),
+          "engine": "1.4 PETROL", "colour": "Panther Black"}),
         ("FORD FOCUS MK3 2011 - 2014 1.6 TDCI 115BHP",
          {"make": "Ford", "model": "Focus", "generation": "MK3", "year": "2011-2014", "engine": "1.6 TDCi 115BHP"}),
         ("VW GOLF MK 7 FL 2018 GT LINE 2.0 TDI DSG PAINT CODE LC9A",
@@ -123,7 +129,7 @@ def car_checks():
          {"make": "Citroen", "model": "C4 Grand Picasso 13-18", "engine": "1.6 HDi Diesel"}),
     ]
     for car, want in cases:
-        check(f"car {car!r}", T.car_details(car), want)
+        check(f"car {car!r}", T.car_details(car), {k: v.upper() for k, v in want.items()})   # car words in capitals
     check("a | in the car never reaches the line", "|" in T.listing_title("FORD FIESTA|1.4 PETROL", "engine", "Egr", "1"),
           False)
     # No word typed is lost: every word of the car (except a lone dash) is in one of its fields.
@@ -198,21 +204,21 @@ def fit_checks():
     long_kia = "KIA VENGA MK1 2012 1.4 PETROL"
     check("interior title over 80 loses the year",
           T.listing_title(long_kia, "interior", "Off Side Front Dashboard Air Vent Trim", "974901P000EQ"),
-          "Kia Venga MK1 1.4 Petrol - Off Side Front Dashboard Air Vent Trim 974901P000EQ")
+          "KIA VENGA MK1 1.4 PETROL - Off Side Front Dashboard Air Vent Trim 974901P000EQ")
     check("title within 80 keeps the year",
           T.listing_title(long_kia, "interior", "Off Side Front Dashboard Vent", "974901P000EQ"),
-          "Kia Venga MK1 2012 1.4 Petrol - Off Side Front Dashboard Vent 974901P000EQ")
+          "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ")
     sprinter = T.listing_title("MERCEDES-BENZ SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651", "engine",
                                "Intake Manifold Inlet Pipe Assembly", "A6510900628")
     check("engine title with nothing safe to drop is left whole",
           (sprinter, len(sprinter) > 80),
-          ("Mercedes-Benz Sprinter W906 2.1 Diesel 6 Speed Manual OM651 - Intake Manifold Inlet Pipe Assembly "
+          ("MERCEDES-BENZ SPRINTER W906 2.1 DIESEL 6 SPEED MANUAL OM651 - Intake Manifold Inlet Pipe Assembly "
            "A6510900628", True))
 
 
 def build_checks():
-    """build_lines.main lays every priced line out by its kind; the final check accepts an exterior title
-    with no part number and still flags a numbered title whose number is missing."""
+    """build_lines.main lays every priced line out by its kind, every numbered part keeps its number, the
+    final check passes all three layouts and still flags a title whose number is missing."""
     run = TMP / "run"
     run.mkdir()
     a2 = ["001.jpg | 28138-1P100 | KIA VENGA AIR INTAKE PIPE 28138-1P100 | 33553 | 24.99 | https://www.ebay.co.uk/itm/1",
@@ -232,35 +238,28 @@ def build_checks():
     finally:
         a.clean_names, a.start_model, a.part_kinds = was
     check("engine line", lines[0],
-          "Kia Venga MK1 1.4 Petrol 5 Speed Manual G4FA - Air Intake Pipe 281381P100 | 24.99 | 33553 | "
+          "KIA VENGA MK1 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 | 24.99 | 33553 | "
           "https://www.ebay.co.uk/itm/1 | 001.jpg")
     check("interior line", lines[1],
-          "Kia Venga MK1 2012 1.4 Petrol - Off Side Front Dashboard Vent 974901P000EQ | 19.99 | 33700 | "
+          "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ | 19.99 | 33700 | "
           "https://www.ebay.co.uk/itm/2 | 002.jpg")
     check("exterior line", lines[2],
-          "Kia Venga MK1 2012 Silver 9S - Off Side Front Wing Panel | 79.99 | 33650 | https://www.ebay.co.uk/itm/3 | 003.jpg")
+          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000 | 79.99 | 33650 | https://www.ebay.co.uk/itm/3 | 003.jpg")
     check("FAILED row unchanged", lines[3], "FAILED - Agent 2 - eBay Lookup Unavailable | | | | 004.jpg")
-    check("kinds saved for the final check", json.loads((run / a.PART_KINDS).read_text()),
-          {"001.jpg": ["engine"], "002.jpg": ["interior"], "003.jpg": ["exterior"]})
     check("the run's own final check passed", json.loads((run / "final_check.json").read_text()),
           {"file_issues": False, "flagged": []})
     _, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
     check("final check passes all three layouts", marked, False)
 
-    # Without the kinds file, a numbered part's title with no number is still flagged.
-    (run / a.PART_KINDS).unlink()
-    report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
-    check("no kinds file: a missing number is flagged", (marked, "003.jpg" in report), (True, True))
-    # An interior or engine title that lost its number is flagged even with the kinds file.
-    (run / a.PART_KINDS).write_text(json.dumps({"001.jpg": ["engine"], "002.jpg": ["interior"], "003.jpg": ["exterior"]}))
+    # A title that lost its number is flagged.
     text = (run / "agent3_results.txt").read_text().replace(" 281381P100 |", " |")
     (run / "agent3_results.txt").write_text(text)
     report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
-    check("engine title with its number missing is flagged", (marked, "001.jpg" in report, "003.jpg" in report),
+    check("a title with its number missing is flagged", (marked, "001.jpg" in report, "003.jpg" in report),
           (True, True, False))
 
     # The null part ID test tab still finds the part name after the title's dash.
-    check("part name after the dash", T.part_name_of("Kia Venga MK1 2012 - Off Side Front Wing Panel"),
+    check("part name after the dash", T.part_name_of("KIA VENGA MK1 2012 - Off Side Front Wing Panel"),
           "Off Side Front Wing Panel")
     check("part name: a line with no dash", T.part_name_of("Wing Panel"), "Wing Panel")
     check("null part ID uses it", null_part_id.listing_title is T, True)
@@ -274,8 +273,8 @@ def test_mode_checks():
                         str(out)], capture_output=True, text=True, env=env)
     check("test mode finishes", (r.returncode, "validator exit 0" in r.stdout), (0, True))
     lines = (out / "agent3_results.txt").read_text().splitlines()
-    check("test mode: engine title", lines[0].split(" | ")[0], "Mitsubishi Shogun 3.2 DI-D - Starter Motor 1810A001")
-    check("test mode: interior title", lines[1].split(" | ")[0], "Mitsubishi Shogun 2007 3.2 DI-D - Headlight 8301A123")
+    check("test mode: engine title", lines[0].split(" | ")[0], "MITSUBISHI SHOGUN 2007 3.2 DI-D - Starter Motor 1810A001")
+    check("test mode: interior title", lines[1].split(" | ")[0], "MITSUBISHI SHOGUN 2007 3.2 DI-D - Headlight 8301A123")
 
 
 if __name__ == "__main__":

@@ -570,7 +570,7 @@ def spreadsheet_on_mode_checks():
     by_img = {l.split("|")[-1].strip(): l for l in a3_lines if l.strip()}
     check("on mode: null part priced line has side first",
           by_img["002.jpg"],
-          "Mazda 6 Sedan MK2 2008 2.5 Petrol - Near Side Front Exterior Door Handle | 24.99 | 33716 | "
+          "MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Near Side Front Exterior Door Handle | 24.99 | 33716 | "
           "https://www.ebay.co.uk/itm/1 | 002.jpg")
     check("on mode: fallback row reads as in shading ticket",
           by_img["003.jpg"],
