@@ -586,7 +586,7 @@ check("openrouter: unreachable", up.openrouter(fake_get({"key": TimeoutError()})
       "OpenRouter can't be reached (TimeoutError)")
 rows = up.health(store, store, check_openrouter=lambda: ok, check_ebay=lambda: {"ok": False, "text": "eBay sign-in failed: x"}, limit=3)
 check("health rows", [(r[0], r[1]) for r in rows], [("OpenRouter", True), ("eBay", False), ("eBay calls today", False), ("Disk", True)])
-check("health: dev mode checks no keys", [r[1] for r in up.health(store, store, dev=True)][:2], [None, None])
+check("health: test mode checks no keys", [r[1] for r in up.health(store, store, dev=True)][:2], [None, None])
 
 # The nightly update (autoupdate.py): updates only with new commits and no folder running
 import autoupdate as au  # noqa: E402

@@ -729,7 +729,7 @@ async def main():
             self.deferred = ephemeral
     i = Deferred(Channel(90))
     await B.health.callback(i)
-    check("/health", (not i.deferred, "BEAR health" in i.replies[0], "not checked in dev mode" in i.replies[0],
+    check("/health", (not i.deferred, "BEAR health" in i.replies[0], "not checked in test mode" in i.replies[0],
                       "Disk" in i.replies[0]), (True, True, True, True))
     i = Deferred(Channel(90))
     await B.summary.callback(i)
@@ -826,7 +826,7 @@ async def main():
     # Shadow test: off unless BEAR_SHADOW=1, never in test mode; switched on here with the Decisions
     # models faked (no network).
     shadow_log = TMP / "shadow" / "shadow.jsonl"
-    check("no shadow test in dev mode", shadow_log.exists(), False)
+    check("no shadow test in test mode", shadow_log.exists(), False)
     dev_was = B.dev
     B.dev = lambda: False
     os.environ.pop("BEAR_SHADOW", None)
@@ -836,7 +836,7 @@ async def main():
     os.environ["BEAR_SHADOW"] = "1"
     check("shadow: on with 1", B.shadow_on(), True)
     B.dev = lambda: True
-    check("shadow: never in dev mode", B.shadow_on(), False)
+    check("shadow: never in test mode", B.shadow_on(), False)
     B.dev = dev_was
     os.environ.pop("BEAR_SHADOW")
     asked = []

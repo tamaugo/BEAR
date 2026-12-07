@@ -162,6 +162,16 @@ try:
 except ValueError:
     pass
 
+# GLOSSARY.md: say "test mode", not the old name. The setting stays BEAR_SIM.
+# The old name is built here so this file does not contain the words it is looking for.
+old_name = "de" + "v mode"
+for path in sorted(ROOT.rglob("*.py")):
+    if "__pycache__" in path.parts:
+        continue
+    for n, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
+        if old_name in line.lower():
+            check(f"{path.relative_to(ROOT)}:{n} says {old_name!r}. Say test mode. The setting stays BEAR_SIM", False)
+
 if fails:
     print("\n".join("FAIL " + f for f in fails))
     sys.exit(1)
