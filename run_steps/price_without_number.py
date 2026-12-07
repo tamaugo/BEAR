@@ -1,9 +1,9 @@
-"""No-number pricing - price a part that has NO part number (owner, 2026-11-17).
+"""No-number pricing: price a part that has no part number.
 
 Runs for a photo the number steps could not price: the photo read read no real part number at all (a door
 handle, a towing eye, a badge), or every number it read was rejected (not on eBay, or it failed the
-checks in the eBay check and pick and price: a maker's name, Jev's "no", the photo check, the part-type check). Owner,
-28 Nov 2026: a part whose own number can't be found is treated exactly like a part with no number.
+checks in the eBay check and pick and price: a maker's name, Jev's "no", the photo check, the part-type check).
+A part whose own number can't be found is treated exactly like a part with no number.
 
 How it prices, using what BEAR already has (pilot 2026-11-17 on 17 part photos):
   1. what the part is: the photo read's own part_description (already paid for; right on about 29 of 33
@@ -17,7 +17,7 @@ How it prices, using what BEAR already has (pilot 2026-11-17 on 17 part photos):
      handle when the car is the same.
   5. at least MIN_KEPT listings left: BEAR's own price rule (used first, most common x.99 price,
      floor 19.99) and the listing it came from is the link in the sheet.
-  6. fewer (owner's "checked ladder", 28 Nov 2026): eBay's search by photo, keeping only listings whose
+  6. fewer than MIN_KEPT: eBay's search by photo, keeping only listings whose
      title names this car and that Jev, looking at the photo, says are the same kind of part. Whatever
      the two searches kept together is priced, even 1 or 2 listings. Nothing kept at all: the row stays
      FAILED with the eBay look-alike hints under it, as before.
@@ -44,7 +44,7 @@ STOP_WORDS = re.compile(r"^(MK\d*|\d{4}|\d\.\d|\d{2,4}CC|SALOON|SEDAN|HATCHBACK|
 
 
 def enabled():
-    """On unless BEAR_NO_NUMBER=off (owner, 2026-11-28: switched on for the server)."""
+    """On unless BEAR_NO_NUMBER=off."""
     return (os.environ.get("BEAR_NO_NUMBER") or "on").strip().lower() not in ("0", "off", "no", "false")
 
 

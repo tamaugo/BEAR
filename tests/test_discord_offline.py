@@ -119,7 +119,7 @@ check("BEAR names carry no location or NULL codes", [fo.photo_name(i, "IMG_NSF_N
       ["001.jpg", "002.jpg"])
 check("BEAR keeps upload order", sorted([fo.photo_name(i, "x.jpg") for i in (10, 2, 1)], key=build_lines.image_no),
       ["001.jpg", "002.jpg", "010.jpg"])
-# Folder names: anything goes, kept exactly (owner, 2026-12-01: never restrict or change them again).
+# Folder names: anything goes, kept exactly. Never restrict or change them.
 check("xlsx name is the folder name", fo.xlsx_name("Q184"), "Q184.xlsx")
 check("xlsx name keeps any name", fo.xlsx_name("bay 3 - Ford's *best* #1 \N{BEAR FACE}"), "bay 3 - Ford's ＊best＊ #1 \N{BEAR FACE}.xlsx")
 check("xlsx name can't make folders", fo.xlsx_name("../a/b\\c"), "..／a／b＼c.xlsx")

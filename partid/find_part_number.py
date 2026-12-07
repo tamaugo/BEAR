@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """#part-id on one photo: the photo reader (Gemini, partid/read_numbers.py) reads every possible part number and
 reading, Jev (partid/score_readings.py) scores them most to least likely, and the top 3 by Jev's score are the
-options the person picks from. The order is Jev's alone, never Gemini's (owner, 2026-10-29).
+options the person picks from. The order is Jev's alone, never Gemini's.
 
 Prints one JSON object on stdout:
   {"seconds", "cost", "agent1": {model, seconds, cost, raw}, "readings": [...],

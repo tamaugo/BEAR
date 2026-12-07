@@ -207,7 +207,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
                 chosen = alt
                 info = {"method": "image-corroborated", "probs": {"R1": 1.0}}
                 tr["choose"] = {"text": tok, **info}
-    # Every number BEAR might use passes every check (owner, 28 Nov 2026), whichever way it was chosen:
+    # Every number BEAR might use passes every check, whichever way it was chosen:
     # the part-type check (Jev, text), the photo check (gemini-3.5-flash with the photo) and Jev's
     # listing check, whose "no" is final. The first of the top 3 numbers to pass all three is used.
     ranked = sorted(live, key=lambda v: -(info.get("probs") or {}).get(f"R{live.index(v)+1}", 1 if v is chosen else 0))

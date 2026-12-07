@@ -98,7 +98,7 @@ def uk_now():
 
 
 def week_start(now):
-    """The Monday this week started on, at midnight UK time (owner, 2026-11-16: weeks start on Monday)."""
+    """The Monday this week started on, at midnight UK time. Weeks start on Monday."""
     day = now.astimezone(UK).replace(hour=0, minute=0, second=0, microsecond=0)
     return day - timedelta(days=day.weekday())   # Monday is 0
 

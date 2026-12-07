@@ -1,5 +1,5 @@
 """#part-id's scoring: Jev (typesafe/jev-1.13, OpenRouter's Decisions API) scores every reading the photo reader
-gave, most to least likely to be the part's own part number. The owner's rule (2026-10-29): Jev does the
+gave, most to least likely to be the part's own part number. Jev does the
 scoring, never Gemini. So the photo reader only lists readings, and the order of the options is Jev's alone. If
 Jev fails, the read fails: there is no fall back to the photo reader's order.
 

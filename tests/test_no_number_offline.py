@@ -2,10 +2,10 @@
 """Offline checks for no-number pricing, parts with no part number (run_steps/price_without_number.py). No network, no cost:
 eBay, Jev and the photo search are faked.
 
-Owner's rules (2026-11-17): a part with no number is priced from eBay listings of the same kind of part
+A part with no number is priced from eBay listings of the same kind of part
 for the channel's car; which side or position the listing is for does not matter ("a door handle is a
 door handle"); the side the yard wrote on the part goes first in the name ("Near Side Front Door Handle");
-the listing the price came from is the link. Owner, 28 Nov 2026: a part whose numbers were all rejected
+the listing the price came from is the link. A part whose numbers were all rejected
 is treated the same way, and when the text search keeps fewer than 3 listings, eBay's search by photo
 (this car, same kind of part) adds to them and even 1 or 2 checked listings are priced; nothing kept at
 all = the FAILED row stays, as before.
@@ -136,7 +136,7 @@ def pipeline_checks():
         check("off: FAILED as before", line, f"001.jpg | {R.FAIL1}")
         check("off: no stage 4 search", [q for q in fake_search.queries if "door handle" in q.lower()], [])
 
-        # on by default (owner, 2026-11-28): nothing in .env prices it
+        # on by default: nothing in .env prices it
         os.environ.pop("BEAR_NO_NUMBER", None)
         check("on by default", s4.enabled(), True)
         os.environ["BEAR_NO_NUMBER"] = "on"
@@ -189,7 +189,7 @@ def pipeline_checks():
         check("nothing kept: FAILED kept", line, f"001.jpg | {R.FAIL1}")
         check("nothing kept: reason saved", "not_sure" in tr["no_number"], True)
 
-        # a real number was read but not found: treated exactly like no number (owner, 28 Nov 2026)
+        # a real number was read but not found: treated exactly like no number
         LISTINGS[:] = [item(1, "MAZDA 6 GH 2008 FRONT LEFT EXTERIOR DOOR HANDLE", 24.0),
                        item(2, "Mazda 6 2010 rear right outer door handle", 24.5),
                        item(3, "MAZDA 6 MK2 DOOR HANDLE OSF BLACK", 23.9)]

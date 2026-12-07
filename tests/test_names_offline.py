@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for part-name tidying and the finished line layout (no network, no cost).
 
-The layout is the owner-approved Q269 sheet (2026-10-05, listed on eBay):
+The layout is the Q269 sheet, as listed on eBay:
   HYUNDAI 140 MK1 SEDAN 2015 1.7 DIESEL - Front Fog Light 922023Z010 | 24.99 | <url> | IMG_4969-OSF.JPEG
 with the eBay category ID added after the price (2026-11-08):
   ... 922023Z010 | 24.99 | 33709 | <url> | IMG_4969-OSF.JPEG
@@ -470,7 +470,7 @@ def spend_checks():
         scored = s3.listing_match({"item_count": 1}, [it], "VW GOLF")
         check("one listing: no Jev call", calls, [])
         check("one listing: picked", s3.pick_listing(scored, "1K0615601", "VW GOLF")[0], it)
-        # Jev's "no" is final (owner, 28 Nov 2026): below the pass mark there is no pick, not the best reject
+        # Jev's "no" is final: below the pass mark there is no pick, not the best reject
         for p in (0.0, 0.1, 0.19):
             got = s3.pick_listing([(it, p)], "1K0615601", "VW GOLF")
             check(f"Jev says no ({p}): no pick", (got[0], got[1].get("veto_all")), (None, True))

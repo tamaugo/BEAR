@@ -6,7 +6,7 @@ and changes nothing. It doesn't open results.xlsx: each spreadsheet line is made
 and the eBay title there still has the car and generation words the rule needs (the sheet's cleaned
 name has them taken out).
 
-A line is right when the listing is the same kind of part for the same car model (owner, 29 Nov 2026);
+A line is right when the listing is the same kind of part for the same car model;
 side and front/rear don't matter. The answer key says, for each null part photo, which listings count:
 see docs/null-part-answer-key.md for its layout.
 
@@ -31,7 +31,7 @@ from pathlib import Path
 # number rejected. Any other FAILED reason is a service that was down, or a photo that couldn't be read.
 NULL_REASONS = ("Could Not Produce Clear Part Number", "No eBay Listing Found")
 COLUMNS = ["photo", "car", "part", "right listings", "right words", "wrong words", "confirmed"]
-TARGET = 95   # per cent of filled lines right (owner, 29 Nov 2026)
+TARGET = 95   # per cent of filled lines right
 
 
 def load_answer_key(path):

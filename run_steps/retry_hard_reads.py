@@ -4,7 +4,7 @@ Triggered only when no directly-read number has a strong eBay presence (>= STRON
 1. Confusable-character variants of each directly-read possible (<= 2 swaps), e.g.
    0165-18 -> D165-1B (Bosch vacuum pump, IMG_3931), 9643895780 -> 9643695780 (IMG_3935).
 2. Revision-suffix drop for suffixed formats (Ford 3M51-6030-BA -> 3M51-6030 family).
-Every reading must pass a component gate before it can be used (owner, 28 Nov 2026; it used
+Every reading must pass a component gate before it can be used (it used
 to be only rescued or weak ones): a better vision model looks at the photo and decides whether
 the reading's listings sell that same kind of component. A number that merely exists on eBay is not enough (a misread 0165-18
 matched a gold watch before the category filter).
