@@ -560,6 +560,15 @@ async def main():
     ch = folder(86)
     await B.rename.callback(Inter(ch), "My SKU: 12/b")   # any SKU goes, as typed
     check("/rename any SKU", ch.zips.get("My SKU： 12／b-1.zip", [""])[0], "My SKU： 12／b-1.jpg")
+    ch = folder(87)
+    await B.rename.callback(Inter(ch), "  MY SKU  ")
+    check("/rename keeps a SKU exactly, spaces and all",
+          ch.zips.get("  MY SKU  -1.zip", [""])[0], "  MY SKU  -1.jpg")
+    ask = B.SkuAsk(time.time() + 30, 30)
+    box = B.SkuBox(ask)
+    box.sku._value = "  MY SKU  "
+    await box.on_submit(Inter(ch))
+    check("the SKU box keeps a SKU exactly, spaces and all", ask.answer.result(), "  MY SKU  ")
     ch = Channel(85)
     await B.rename.callback(Inter(ch), "NOPE")
     check("/rename no folder", discord_posts.TITLES["BEAR-D02"] in ch.sent[-1][0], True)
