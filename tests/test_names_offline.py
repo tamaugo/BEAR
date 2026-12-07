@@ -56,8 +56,8 @@ def main():
         if got != want:
             bad += 1
             print(f"FAIL tidy_name({name!r}, {pn!r}) = {got!r}, want {want!r}")
-    lines = [a.part_line(V, FOG_OSF, "Front Fog Light", "interior"),
-             a.part_line(V, FOG, "Front Fog Light", "interior")]
+    lines = [a.part_line(a.listing_title.car_details(V), FOG_OSF, "Front Fog Light", "interior"),
+             a.part_line(a.listing_title.car_details(V), FOG, "Front Fog Light", "interior")]
     want = ["HYUNDAI 140 SEDAN MK1 2015 1.7 DIESEL - Front Fog Light 922023Z010 | 24.99 | 33709 | "
             "https://www.ebay.co.uk/itm/800068400352 | IMG_4969-OSF.JPEG",
             "HYUNDAI 140 SEDAN MK1 2015 1.7 DIESEL - Front Fog Light 922013Z010 | 24.99 |  | "

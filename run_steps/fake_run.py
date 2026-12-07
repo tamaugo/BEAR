@@ -24,27 +24,23 @@ SCENARIOS = ["ok", "rate-limit", "no-response", "unusable", "crash", "flagged", 
 SCENARIO = os.environ.get("BEAR_SIM") if os.environ.get("BEAR_SIM") in SCENARIOS else "ok"
 PAUSE = float(os.environ.get("BEAR_SIM_PAUSE", "0.15"))   # seconds per fake step, so progress is visible
 # Made-up results for each photo: (photo, part number, eBay title, sell price, clean name, a wrong name, unused
-# since the Terminal/web page first-line check was removed).
+# since the Terminal/web page first-line check was removed, and the kind of part, which picks its title's layout).
 # None as the part number = no eBay listing (a FAILED row).
 PARTS = [
     ("IMG_0001.jpg", "1810A001", "MITSUBISHI SHOGUN 3.2 DID STARTER MOTOR 1810A001 BOSCH GENUINE", "45.99",
-     "Starter Motor", "Shogun Starter Motor Bosch"),
+     "Starter Motor", "Shogun Starter Motor Bosch", "engine"),
     ("IMG_0002-OSF.jpg", "8301A123", "MITSUBISHI SHOGUN MK4 FRONT RIGHT HEADLIGHT 8301A123", "89.99",
-     "Headlight", "Shogun Mk4 Headlight Genuine"),
+     "Headlight", "Shogun Mk4 Headlight Genuine", "interior"),
     ("IMG_0003.jpg", "MR578042", "MITSUBISHI PAJERO SHOGUN ABS PUMP MR578042 2007", "64.99",
-     "Abs Pump", "Pajero Abs Pump 2007"),
-    ("IMG_0004.jpg", None, "", "", "", ""),
+     "Abs Pump", "Pajero Abs Pump 2007", "interior"),
+    ("IMG_0004.jpg", None, "", "", "", "", ""),
     ("IMG_0005-NSR.jpg", "5730A057", "SHOGUN 2007 REAR LEFT WINDOW REGULATOR MOTOR 5730A057", "29.99",
-     "Window Regulator Motor", "Shogun Window Regulator Motor 2007"),
+     "Window Regulator Motor", "Shogun Window Regulator Motor 2007", "interior"),
     ("IMG_0006.jpg", "MN132987", "MITSUBISHI SHOGUN 3.2 DI-D ECU ENGINE CONTROL UNIT MN132987", "119.99",
-     "Engine Control Unit", "Shogun 3.2 Di-D Engine Control Unit"),
+     "Engine Control Unit", "Shogun 3.2 Di-D Engine Control Unit", "engine"),
     ("IMG_0007.jpg", "8651A034", "MITSUBISHI SHOGUN 2007 RADIATOR COOLING FAN 8651A034 OEM", "39.99",
-     "Radiator Cooling Fan", "Shogun Radiator Cooling Fan Oem"),
+     "Radiator Cooling Fan", "Shogun Radiator Cooling Fan Oem", "engine"),
 ]
-
-# The kind of each made-up part (engine, suspension, interior or exterior), which picks its title's layout.
-KINDS = {"IMG_0001.jpg": "engine", "IMG_0002-OSF.jpg": "interior", "IMG_0003.jpg": "interior",
-         "IMG_0005-NSR.jpg": "interior", "IMG_0006.jpg": "engine", "IMG_0007.jpg": "engine"}
 
 
 def say(text, end="\n"):
@@ -77,7 +73,8 @@ def fake_clean_names(rows, model=build_lines.MODEL, attempts=None, others=None):
 
 def fake_part_kinds(rows, names, model=build_lines.MODEL, attempts=None, tag=None):
     """Stands in for build_lines.part_kinds: the kind of each made-up part, no API call."""
-    return {k: KINDS[f[0]] for k, f in rows.items()}
+    by_photo = {p[0]: p[6] for p in PARTS}
+    return {k: by_photo[f[0]] for k, f in rows.items()}
 
 
 build_lines.clean_names = fake_clean_names

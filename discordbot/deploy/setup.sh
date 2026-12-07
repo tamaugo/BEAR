@@ -83,7 +83,6 @@ as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_score_null_parts_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_collect_test_parts_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_repo_offline.py"
 as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_website_offline.py"
-as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_fit_title_offline.py"
 if ! as_bear "$DIR/.venv/bin/python" "$DIR/tests/test_discord_flow_offline.py" >"$DATA/flow-test.log" 2>&1; then
   tail -n 25 "$DATA/flow-test.log"
   echo "The Discord flow test failed (full output: $DATA/flow-test.log). Nothing was started."

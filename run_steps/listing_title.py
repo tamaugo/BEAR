@@ -14,7 +14,7 @@ The layouts (the fields in order; a field the car doesn't have is left out):
             KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000
 
 Every title has the year, whatever the kind of part: with the make, model, part name and part number it is
-what matters most (fit_title.py keeps those and drops the rest first when a title is too long). The part number
+what matters most (fit() keeps those and drops the rest first when a title is too long). The part number
 is in every title whose part has one. The car's words are in capitals and the part name is as the name
 model wrote it (Like This).
 
@@ -31,22 +31,41 @@ such as GJ, "Range Rover Sport"'s Sport).
 
 The part number is written as it is given: build_lines.py gives it in letters and digits only
 (281381P100), which is how the final check finds it at the end of the title.
+
+A title is two halves joined by " - ": the car's details in the layout's order, then the part name and
+number. Only the car half is ever shortened. A title over eBay's 80 characters is shortened in this order,
+checking the length after each step, and stops as soon as it fits:
+
+  1. a long make's second word: MERCEDES-BENZ becomes MERCEDES (nothing is lost: the model, such as
+     S205, still says which car it is)
+  2. the spec edition (SE, Titanium ...)
+  3. facelift / pre-facelift
+  4. the generation (MK1 ...): the year is still there
+  5. the gearbox
+  6. the colour
+  7. the engine code
+  8. the engine size and fuel
+
+Words are never cut short. A title still over the limit after all of that comes back with only the make,
+model, year, part name and part number, and the final check flags its line so a person shortens it by hand.
 """
 import re
 
-from fit_title import fit_title
-
-FIELDS = ("make", "model", "generation", "year", "engine", "gearbox", "engine_code", "facelift", "spec",
-          "colour", "dash", "part_name", "part_number")
+EBAY_TITLE_LIMIT = 80
 KINDS = ("engine", "suspension", "interior", "exterior")
-LAYOUTS = {
-    "engine": ("make", "model", "generation", "year", "engine", "gearbox", "engine_code", "dash", "part_name", "part_number"),
-    "suspension": ("make", "model", "generation", "year", "engine", "gearbox", "engine_code", "dash", "part_name",
-                   "part_number"),
-    "interior": ("make", "model", "generation", "year", "engine", "dash", "part_name", "part_number"),
-    "exterior": ("make", "model", "generation", "year", "facelift", "spec", "colour", "dash", "part_name", "part_number"),
+# The car's details in each layout, in order (the part name and number always follow, after " - ").
+ENGINE_LAYOUT = ("make", "model", "generation", "year", "engine", "gearbox", "engine_code")
+CAR_LAYOUTS = {
+    "engine": ENGINE_LAYOUT,
+    "suspension": ENGINE_LAYOUT,
+    "interior": ("make", "model", "generation", "year", "engine"),
+    "exterior": ("make", "model", "generation", "year", "facelift", "spec", "colour"),
 }
-DASH = "-"
+# The extras, dropped in this order when a title is too long (after the make is shortened). The make,
+# model and year are not in it: they are never dropped.
+DROP_ORDER = ("spec", "facelift", "generation", "gearbox", "colour", "engine_code", "engine")
+# Makes with a shorter name buyers know, used first (in capitals; the first word is kept as written).
+SHORT_MAKES = {"MERCEDES-BENZ", "MERCEDES BENZ"}
 
 TWO_WORD_MAKES = {("LAND", "ROVER"), ("ALFA", "ROMEO"), ("ASTON", "MARTIN"), ("MERCEDES", "BENZ"),
                   ("ROLLS", "ROYCE")}
@@ -81,6 +100,12 @@ TWO_WORD_TRIMS = {("GT", "LINE"), ("ST", "LINE"), ("S", "LINE"), ("R", "LINE"), 
 # them it is part of the model ("RANGE ROVER SPORT 2012").
 MODEL_ENDS = ("generation", "year", "engine", "gearbox", "facelift", "colour")
 
+GENERATION = re.compile(r"MK(\d+(\.\d)?[A-Z]?|[IVX]+)")      # MK3, MK2.5, MKIV
+GENERATION_NUMBER = re.compile(r"\d+(\.\d)?|[IVX]+")       # the 3 of "MK 3"
+ENGINE_SIZE = re.compile(r"\d\.\d{1,2}[A-Z-]*")              # 1.4, 2.0TDI
+HAS_TEXT = re.compile(r"[A-Z0-9]")                         # a lone - or & has none
+
+
 def year_like(word):
     """2012, or a range such as 2008-2012 or 2008-12."""
     m = re.fullmatch(r"(\d{4})(?:-(\d{2}|\d{4}))?", word)
@@ -90,7 +115,7 @@ def year_like(word):
 def known_word(word):
     """A word (in capitals) that has a field of its own, or stays with the model, so it is never taken
     for a paint code."""
-    return (year_like(word) or bool(re.fullmatch(r"MK(\d+(\.\d)?[A-Z]?|[IVX]+)", word)) or word in ENGINE_WORDS
+    return (year_like(word) or bool(GENERATION.fullmatch(word)) or word in ENGINE_WORDS
             or word in MODEL_WORDS or bool(POWER.fullmatch(word)) or bool(SPEEDS.fullmatch(word)))
 
 
@@ -104,6 +129,109 @@ def has_letters_and_digits(word):
     return any(ch.isalpha() for ch in word) and any(ch.isdigit() for ch in word)
 
 
+# The rules for placing the car's words, tried in order on each word. Each one looks at the word at i
+# (and the words after it) and returns the fields of the words it places, starting at i, or None when it
+# doesn't apply. words: the car's words in capitals; field: the fields placed so far.
+
+def _at(words, i):
+    return words[i] if 0 <= i < len(words) else ""
+
+
+def _model_ended(field, i):
+    """Whether the model has ended before word i (a trim after that is the spec)."""
+    return any(f in MODEL_ENDS for f in field[:i])
+
+
+def generation_rule(words, i, field):
+    if GENERATION.fullmatch(words[i]):
+        return ["generation"]
+    if words[i] == "MK" and GENERATION_NUMBER.fullmatch(_at(words, i + 1)):
+        return ["generation"] * 2                              # MK 3
+    return None
+
+
+def year_rule(words, i, field):
+    if not year_like(words[i]):
+        return None
+    if _at(words, i + 1) in ("-", "TO") and re.fullmatch(r"\d{2}|\d{4}", _at(words, i + 2)):
+        return ["year"] * 3                                    # 2008 - 2012, 2008 TO 2012
+    return ["year"]
+
+
+def engine_rule(words, i, field):
+    w = words[i]
+    if ENGINE_SIZE.fullmatch(w) or w in FUELS or w in ENGINE_WORDS or POWER.fullmatch(w):
+        return ["engine"]
+    if re.fullmatch(r"\d+", w) and _at(words, i + 1) in POWER_UNITS:
+        return ["engine"] * 2                                  # 110 KW
+    return None
+
+
+def gearbox_rule(words, i, field):
+    w = words[i]
+    if w in GEARBOX_WORDS or SPEEDS.fullmatch(w):
+        return ["gearbox"]
+    if re.fullmatch(r"\d", w) and _at(words, i + 1) in ("SPEED", "SPD", "-SPEED"):
+        return ["gearbox"] * 2                                 # 5 SPEED
+    return None
+
+
+def facelift_rule(words, i, field):
+    if words[i] in FACELIFT:
+        return ["facelift"]
+    if words[i] in ("PRE", "NON") and _at(words, i + 1) in ("FACELIFT", "FL"):
+        return ["facelift"] * 2
+    return None
+
+
+def colour_rule(words, i, field):
+    """A colour, any colour or finish words after it, and the paint code straight after them (Silver
+    9S). A colour followed by EDITION is a spec instead (Black Edition)."""
+    w = words[i]
+    if w in COLOURS and _at(words, i + 1) == "EDITION":
+        return ["spec"] * 2
+    if not (w in COLOURS or w in COLOUR_FINISH):
+        return None
+    j = i + 1
+    while _at(words, j) in COLOURS or _at(words, j) in COLOUR_FINISH:
+        j += 1
+    if paint_code_like(_at(words, j)):
+        j += 1
+    return ["colour"] * (j - i)
+
+
+def paint_code_rule(words, i, field):
+    """PAINT 9S, COLOUR CODE 9S: the code is the colour; the words saying so are left out ("label")."""
+    label = 1 + (_at(words, i + 1) == "CODE")
+    if words[i] in COLOUR_LABELS and paint_code_like(_at(words, i + label)):
+        return ["label"] * label + ["colour"]
+    return None
+
+
+def spec_rule(words, i, field):
+    """A trim typed once the model has ended (Fiesta 2012 Zetec, GT Line)."""
+    if not _model_ended(field, i):
+        return None
+    if (words[i], _at(words, i + 1)) in TWO_WORD_TRIMS:
+        return ["spec"] * 2
+    if words[i] in TRIMS:
+        return ["spec"]
+    return None
+
+
+RULES = (generation_rule, year_rule, engine_rule, gearbox_rule, facelift_rule, colour_rule, paint_code_rule,
+         spec_rule)
+
+
+def place(words, i, field):
+    """The fields of the words the first rule that applies at word i places, or None."""
+    for rule in RULES:
+        got = rule(words, i, field)
+        if got:
+            return got
+    return None
+
+
 def car_details(car):
     """{field: text} for the car as typed, each field's words in the order typed, in capitals. A field the
     car doesn't have is left out. See the module docstring for the rules."""
@@ -112,67 +240,14 @@ def car_details(car):
     n = len(words)
     field = [None] * n
 
-    def at(i):
-        return up[i] if 0 <= i < n else ""
-
-    def placed_before(i):
-        return any(f in MODEL_ENDS for f in field[:i])
-
     i = 0
     while i < n:
-        w, nxt = up[i], at(i + 1)
-        if not re.search(r"[A-Z0-9]", w):
-            i += 1                                     # a lone - / & carries nothing: left out
-            continue
-        if re.fullmatch(r"MK(\d+(\.\d)?[A-Z]?|[IVX]+)", w):
-            field[i] = "generation"
-        elif w == "MK" and re.fullmatch(r"\d+(\.\d)?|[IVX]+", nxt):
-            field[i] = field[i + 1] = "generation"
+        placed = place(up, i, field) if HAS_TEXT.search(up[i]) else None
+        if placed:
+            field[i:i + len(placed)] = placed
+            i += len(placed)
+        else:
             i += 1
-        elif year_like(w):
-            field[i] = "year"
-            if nxt in ("-", "TO") and re.fullmatch(r"\d{2}|\d{4}", at(i + 2)):
-                field[i + 1] = field[i + 2] = "year"
-                i += 2
-        elif re.fullmatch(r"\d\.\d{1,2}[A-Z-]*", w) or w in FUELS or w in ENGINE_WORDS or POWER.fullmatch(w):
-            field[i] = "engine"
-        elif re.fullmatch(r"\d+", w) and nxt in POWER_UNITS:
-            field[i] = field[i + 1] = "engine"
-            i += 1
-        elif w in GEARBOX_WORDS or SPEEDS.fullmatch(w):
-            field[i] = "gearbox"
-        elif re.fullmatch(r"\d", w) and nxt in ("SPEED", "SPD", "-SPEED"):
-            field[i] = field[i + 1] = "gearbox"
-            i += 1
-        elif w in FACELIFT:
-            field[i] = "facelift"
-        elif w in ("PRE", "NON") and nxt in ("FACELIFT", "FL"):
-            field[i] = field[i + 1] = "facelift"
-            i += 1
-        elif w in COLOURS and nxt == "EDITION":
-            field[i] = field[i + 1] = "spec"
-            i += 1
-        elif w in COLOURS or w in COLOUR_FINISH:
-            field[i] = "colour"
-            j = i + 1
-            while at(j) in COLOURS or at(j) in COLOUR_FINISH:
-                field[j] = "colour"
-                j += 1
-            if paint_code_like(at(j)):
-                field[j] = "colour"                    # the paint code after the colour: Silver 9S
-                j += 1
-            i = j - 1
-        elif w in COLOUR_LABELS and paint_code_like(at(i + 1 + (nxt == "CODE"))):
-            j = i + 1 + (nxt == "CODE")
-            field[i:j] = ["label"] * (j - i)           # "PAINT CODE 9S": the words saying it is the colour
-            field[j] = "colour"
-            i = j
-        elif placed_before(i) and (w, nxt) in TWO_WORD_TRIMS:
-            field[i] = field[i + 1] = "spec"
-            i += 1
-        elif placed_before(i) and w in TRIMS:
-            field[i] = "spec"
-        i += 1
 
     # The maker's name for a colour, typed before it once the model has ended: Panther Black, Deep
     # Crystal Blue (at most two words, never a body style, never the make).
@@ -180,11 +255,11 @@ def car_details(car):
         if field[i] == "colour" and up[i] in COLOURS:
             j = i - 1
             while (j >= 0 and i - j <= 2 and field[j] is None and up[j].isalpha() and up[j] not in MODEL_WORDS
-                   and placed_before(j) and any(field[k] is None for k in range(j))):
+                   and _model_ended(field, j) and any(field[k] is None for k in range(j))):
                 field[j] = "colour"
                 j -= 1
 
-    rest = [i for i in range(n) if field[i] is None and re.search(r"[A-Z0-9]", up[i])]
+    rest = [i for i in range(n) if field[i] is None and HAS_TEXT.search(up[i])]
     if rest:
         make = rest[:2] if len(rest) > 1 and (up[rest[0]], up[rest[1]]) in TWO_WORD_MAKES else rest[:1]
         for i in make:
@@ -211,39 +286,35 @@ def car_details(car):
     return out
 
 
-def title_pieces(car, kind, part_name, part_number):
-    """The title as an ordered list of (field, text) pairs, in the layout for this kind of part
-    (one of KINDS). A field the car doesn't have is left out, never an empty piece; the dash is left
-    out too when nothing comes before it, and so is the part number when the part has none."""
-    if kind not in LAYOUTS:
-        raise ValueError(f"kind of part must be one of {', '.join(KINDS)}, not {kind!r}")
-    have = car_details(car)
-    have["part_name"] = " ".join((part_name or "").split())
-    have["part_number"] = " ".join((part_number or "").split())
-    pieces = []
-    for f in LAYOUTS[kind]:
-        if f == "dash":
-            if pieces:
-                pieces.append(("dash", DASH))
-        elif have.get(f):
-            pieces.append((f, have[f]))
-    if pieces and pieces[-1][0] == "dash":
-        pieces.pop()
-    return pieces
-
-
-def join_title(pieces):
-    """The title text: the pieces' text with single spaces between them."""
-    return " ".join(text for _, text in pieces if text)
-
-
 def listing_title(car, kind, part_name, part_number):
-    """The listing title for one part: its pieces, kept within eBay's 80 characters by fit_title.py. A title
-    that still doesn't fit comes back whole, and the final check flags its line."""
-    return fit_title(title_pieces(car, kind, part_name, part_number))[0]
+    """The listing title for one part (kind: one of KINDS), kept within eBay's 80 characters. car is the
+    car's details (car_details(), worked out once per folder). A detail the car doesn't have is left out,
+    never an empty gap; the dash is left out when there is no car, and the part number when the part has
+    none. A title that still doesn't fit comes back whole, and the final check flags its line."""
+    if kind not in CAR_LAYOUTS:
+        raise ValueError(f"kind of part must be one of {', '.join(KINDS)}, not {kind!r}")
+    car_half = [(f, car[f]) for f in CAR_LAYOUTS[kind] if car.get(f)]
+    part_half = " ".join(f"{part_name or ''} {part_number or ''}".split())
+    return fit(car_half, part_half)
 
 
-def part_name_of(part_info):
-    """The part name (and number) from a finished line's part info: what comes after the title's dash.
-    The car side never contains " - " (a lone dash typed in the car is left out of the title)."""
-    return part_info.split(" - ", 1)[1] if " - " in part_info else part_info
+def fit(car_half, part_half, limit=EBAY_TITLE_LIMIT):
+    """The title for a car half ([(field, text)]) and a part half: unchanged when within the limit; over it,
+    the make shortened, then extras dropped in DROP_ORDER until it fits (or none are left)."""
+    def joined(car):
+        return " - ".join(t for t in (" ".join(text for _, text in car), part_half) if t)
+    title = joined(car_half)
+    if len(title) <= limit:
+        return title
+    car = [(f, shorter_make(text) if f == "make" else text) for f, text in car_half]
+    for field in (None,) + DROP_ORDER:
+        car = [(f, text) for f, text in car if f != field]
+        title = joined(car)
+        if len(title) <= limit:
+            break
+    return title
+
+
+def shorter_make(make):
+    """Mercedes-Benz as Mercedes, keeping it as written (MERCEDES-BENZ -> MERCEDES); any other make as it is."""
+    return make.replace("-", " ").split()[0] if make.upper() in SHORT_MAKES else make

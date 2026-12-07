@@ -61,7 +61,7 @@ the same steps, so its titles follow the same layouts.
 
 **eBay titles** can be at most 80 characters. What matters most in a title is the make, model, year, part number and
 part name: those are never dropped. Everything else is extra, kept when it fits. A title over 80 is shortened by
-`run_steps/fit_title.py`, checking the length after each step: first MERCEDES-BENZ becomes MERCEDES (the model, such as
+`run_steps/listing_title.py`, checking the length after each step: first MERCEDES-BENZ becomes MERCEDES (the model, such as
 S205, still says which car it is), then the extras go in this order: spec, facelift, MK, gearbox, colour, engine code,
 engine size and fuel. No word is cut short. A title that still doesn't fit keeps only what matters most and the final
 check flags its line (BEAR-V01) so a person shortens it by hand. A title under 80 is left exactly as it is.

@@ -28,7 +28,7 @@ still applies. Kept in its own file among the /run steps; #part-id stays separat
 import base64, io, json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, pick_and_price as s3, jev_client as j, possible_matches, listing_title
+import ebay_and_ai as c, pick_and_price as s3, jev_client as j, possible_matches
 
 MODES = ("off", "test", "on")
 
@@ -392,14 +392,14 @@ def apply_fallbacks(run_dir, vehicle):
     return n_hints
 
 
-def _today_cell(img, a2_by_img, a3_by_img, entry, vehicle):
+def _today_cell(img, a2_by_img, a3_by_img, part_names, entry):
     """(answer, price, link, cost) for today's system on one null part."""
     nn = entry.get("no_number") if isinstance(entry.get("no_number"), dict) else {}
     cost = float(nn.get("cost_usd") or 0.0)
     a2 = a2_by_img.get(img)
     a3 = a3_by_img.get(img)
     if a2 and a2[1] != "FAILED":
-        name = listing_title.part_name_of(a3[0]) if a3 else a2[2]
+        name = part_names.get(img) or a2[2]
         price = a3[1] if a3 else a2[-2]
         link = a3[3] if a3 else a2[-1]
         return name, price, link, cost
@@ -411,8 +411,10 @@ def _today_cell(img, a2_by_img, a3_by_img, entry, vehicle):
     return f"FAILED: {why}", "", "", cost
 
 
-def build_test_tab(run_dir, vehicle, a2_rows, a3_lines, trace):
-    """Build null_part_id_test.json (one row per null part) for the 'Null part ID test' sheet tab."""
+def build_test_tab(run_dir, a2_rows, a3_lines, part_names, trace):
+    """Build null_part_id_test.json (one row per null part) for the 'Null part ID test' sheet tab.
+    part_names: {photo: the part name on its finished line} (a null part priced today has no part number,
+    so its name is all of its line's part info after the car)."""
     import build_lines
     run = Path(run_dir)
     a2_by_img = {f[0]: f for f in a2_rows if f}
@@ -444,7 +446,7 @@ def build_test_tab(run_dir, vehicle, a2_rows, a3_lines, trace):
     for k, img in enumerate(null_imgs):
         entry = trace[img]
         np = entry["null_part_id"]
-        t_ans, t_price, t_link, t_cost = _today_cell(img, a2_by_img, a3_by_img, entry, vehicle)
+        t_ans, t_price, t_link, t_cost = _today_cell(img, a2_by_img, a3_by_img, part_names, entry)
         np_cost = float(np.get("cost_usd") or 0.0)
         if np.get("outcome") == "priced" and isinstance(np.get("listing"), dict):
             lst = np["listing"]

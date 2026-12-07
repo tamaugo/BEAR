@@ -253,10 +253,10 @@ def sheet_checks():
     (run / "trace.json").write_text(json.dumps({"002.jpg": {"no_number": {"side": "NSF"}}, "001.jpg": {}}))
     check("sides from trace", a.no_number_sides(run), {"002.jpg": "NSF"})
     f = a.parse_row(a2[1])
-    line = a.part_line(V, f, a.no_number_name("Exterior Door Handle", "NSF"), "interior")
+    line = a.part_line(a.listing_title.car_details(V), f, a.no_number_name("Exterior Door Handle", "NSF"), "interior")
     check("finished line", line, f"{CAR} - Near Side Front Exterior Door Handle | 24.99 | 33716 | "
                                  "https://www.ebay.co.uk/itm/1 | 002.jpg")
-    out = [a.part_line(V, a.parse_row(a2[0]), "Fuel Injector", "engine"), line,
+    out = [a.part_line(a.listing_title.car_details(V), a.parse_row(a2[0]), "Fuel Injector", "engine"), line,
            f"FAILED - Agent 1 - Could Not Produce Clear Part Number | | | | 003.jpg"]
     (run / "agent3_results.txt").write_text("\n".join(out) + "\n")
     report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))

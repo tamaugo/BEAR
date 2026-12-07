@@ -23,7 +23,7 @@ import re
 import sys
 import tempfile
 
-from fit_title import EBAY_TITLE_LIMIT
+from listing_title import EBAY_TITLE_LIMIT
 
 # The failure strings BEAR writes: the four the v4 prompt defines verbatim (agent3_instructions
 # section "Input" + "Absolute rules"), plus the rows run_steps/run.py writes for an unreadable photo
@@ -67,7 +67,12 @@ class Row:
         self.fields = None  # [part_info, price, category, url, image] once parsed
         self.repairs = []  # human-readable notes: silently-applied fixes
         self.marks = []  # human-readable notes: could not repair, must flag
-        self.long_title = None  # the mark for a title over eBay's limit, also in marks
+        self.edits = []  # human-readable notes: the number and price are sound, but a person must edit the line
+
+    @property
+    def flags(self):
+        """Everything the report flags on this line: the edits a person must make, then the marks."""
+        return self.edits + self.marks
 
     def rebuild_raw(self):
         """Reconstruct the output line from (possibly repaired) fields."""
@@ -313,9 +318,8 @@ def validate_rows(rows, input_index, input_filenames):
         # Success row: title length, price, url, and part-number cross-check against the input.
         if len(part_info) > EBAY_TITLE_LIMIT:
             # Flagged, never cut: only a person can tell which words this title can lose.
-            row.long_title = (f"title is {len(part_info)} characters, over eBay's {EBAY_TITLE_LIMIT}: "
-                              "shorten it by hand before listing")
-            row.marks.append(row.long_title)
+            row.edits.append(f"title is {len(part_info)} characters, over eBay's {EBAY_TITLE_LIMIT}: "
+                             "shorten it by hand before listing")
 
         new_price, repaired, mark_reason = fix_price(price)
         if mark_reason:
@@ -373,9 +377,9 @@ def write_repaired_file(output_path, rows):
 
 def build_report(rows, file_level_marks):
     total = len(rows)
-    marked = [r for r in rows if r.marks]
-    repaired_only = [r for r in rows if r.repairs and not r.marks]
-    clean_pass = [r for r in rows if not r.repairs and not r.marks]
+    marked = [r for r in rows if r.flags]
+    repaired_only = [r for r in rows if r.repairs and not r.flags]
+    clean_pass = [r for r in rows if not r.repairs and not r.flags]
 
     lines = [
         "Agent 3 output validation report",
@@ -391,13 +395,13 @@ def build_report(rows, file_level_marks):
             lines.append(f"  - {note}")
         lines.append("")
     for row in rows:
-        if not row.repairs and not row.marks:
+        if not row.repairs and not row.flags:
             continue
         label = row.fields[IMAGE] if row.fields else row.raw[:60]
         lines.append(f"Line (image={label!r}):")
         for note in row.repairs:
             lines.append(f"  [repaired] {note}")
-        for note in row.marks:
+        for note in row.flags:
             lines.append(f"  [MARKED]   {note}")
     return "\n".join(lines)
 
@@ -433,7 +437,7 @@ def flagged_photos(output_path, input_path):
     if file_level_marks:
         return None
     return {row.fields[IMAGE] for row in rows
-            if row.fields and (row.repairs or [m for m in row.marks if m != row.long_title])}
+            if row.fields and (row.repairs or row.marks)}
 
 
 def run_validator(output_path, input_path, backup_path=None):
@@ -444,7 +448,7 @@ def run_validator(output_path, input_path, backup_path=None):
     rows, file_level_marks, reordered = _validate(output_path, input_path)
 
     any_repairs = reordered or any(r.repairs for r in rows)
-    any_marks = bool(file_level_marks) or any(r.marks for r in rows)
+    any_marks = bool(file_level_marks) or any(r.flags for r in rows)
 
     if any_repairs:
         write_repaired_file(output_path, rows)

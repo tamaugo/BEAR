@@ -126,11 +126,7 @@ def clean_batch(rows, model, attempts, others=None, tag="clean_names"):
         if frn:
             got.update(ask_names(frn, model, attempts, temperature, others or {}, tag=tag))
         return got
-    names = ask(rows)
-    bad = {k: f for k, f in rows.items() if not tidy_name(names.get(k), f[1])}
-    if bad:
-        print(f"Asking again for {len(bad)} part name(s) {label(model)} got wrong ...", file=sys.stderr, flush=True)
-        names.update(ask(bad, NAME_RETRY_TEMPERATURE))
+    names = ask_twice(rows, ask, lambda name, f: tidy_name(name, f[1]), f"part name(s) {label(model)}")
     tidy = {}
     for k, f in rows.items():
         tidy[k] = tidy_name(names.get(k), f[1])
@@ -139,26 +135,48 @@ def clean_batch(rows, model, attempts, others=None, tag="clean_names"):
     return tidy
 
 
+def ask_twice(rows, ask, usable, what):
+    """ask(rows, temperature) -> {id: answer}; a row whose answer isn't usable(answer, row) is asked for once
+    more on its own, a little less strictly (at temperature 0, asking again gives the same answer). The
+    caller decides what an answer still unusable after that means."""
+    got = ask(rows, 0)
+    again = {k: f for k, f in rows.items() if not usable(got.get(k), f)}
+    if again:
+        print(f"Asking again for {len(again)} {what} got wrong ...", file=sys.stderr, flush=True)
+        got.update(ask(again, NAME_RETRY_TEMPERATURE))
+    return got
+
+
+def ask_json(model, system, user, key, want, what, max_tokens, attempts, temperature=0, tag="clean_names"):
+    """One name-model call answered in JSON: the value at key, which must be a want (dict or list).
+    NamesFailed if the model is unavailable or the answer has no such value (what says which answer).
+    Not held back by the folder's spend cap (BEAR_RUN_CAP_USD): these answers cost a fraction of a
+    penny and are what turns the parts already read and priced into a spreadsheet. With the cap
+    applied here, a folder that reached it lost every part it had paid for, not just the rest."""
+    try:
+        out, raw = c.chat(model, [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                          max_tokens=max_tokens, response_format={"type": "json_object"},
+                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
+                          attempts=attempts, capped=False, temperature=temperature)
+    except Exception as e:
+        raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
+    m = re.search(r"\{.*\}|\[.*\]" if want is list else r"\{.*\}", out or "", re.S)
+    try:
+        got = json.loads(m.group(0))
+        value = got.get(key) if isinstance(got, dict) else got   # Qwen sometimes answers a bare list
+    except Exception:
+        value = None
+    if not isinstance(value, want):
+        raise NamesFailed(f"{label(model)} gave an unusable answer ({what})")
+    return value
+
+
 def not_english(rows, model, attempts, tag="title_language"):
     """The ids of the rows whose listing title is not in English (one call, same model as the
     names). Like the names, it never falls back silently: no usable answer stops the run."""
     titles = json.dumps({k: f[2] for k, f in rows.items()}, indent=0)
-    try:
-        out, raw = c.chat(model, [{"role": "system", "content": LANG_PROMPT}, {"role": "user", "content": "Items:\n" + titles}],
-                          max_tokens=500, response_format={"type": "json_object"},
-                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
-                          attempts=attempts, capped=False, temperature=0)
-    except Exception as e:
-        raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
-    ids = None
-    m = re.search(r"\{.*\}|\[.*\]", out or "", re.S)
-    try:
-        got = json.loads(m.group(0))
-        ids = got.get("not_english") if isinstance(got, dict) else got   # Qwen sometimes answers a bare list
-    except Exception:
-        pass
-    if not isinstance(ids, list):
-        raise NamesFailed(f"{label(model)} gave an unusable answer (title languages)")
+    ids = ask_json(model, LANG_PROMPT, "Items:\n" + titles, "not_english", list, "title languages",
+                   500, attempts, tag=tag)
     return {k for k in ids if k in rows}
 
 
@@ -172,24 +190,7 @@ def ask_names(rows, model, attempts, temperature=0, others=None, tag="clean_name
     else:
         system, user = FOREIGN_PROMPT, FOREIGN_EXAMPLES + "\nItems:\n" + json.dumps(
             {k: title_item(f, others.get(k)) for k, f in rows.items()}, indent=0)
-    # Not held back by the folder's spend cap (BEAR_RUN_CAP_USD): the names cost a fraction of a
-    # penny and are what turns the parts already read and priced into a spreadsheet. With the cap
-    # applied here, a folder that reached it lost every part it had paid for, not just the rest.
-    try:
-        out, raw = c.chat(model, [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                          max_tokens=3000, response_format={"type": "json_object"},
-                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
-                          attempts=attempts, capped=False, temperature=temperature)
-    except Exception as e:
-        raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
-    m = re.search(r"\{.*\}", out, re.S)
-    try:
-        names = json.loads(m.group(0)).get("names")
-    except Exception:
-        names = None
-    if not isinstance(names, dict):
-        raise NamesFailed(f"{label(model)} gave an unusable answer (no names)")
-    return names
+    return ask_json(model, system, user, "names", dict, "no names", 3000, attempts, temperature, tag)
 
 
 def part_kinds(rows, names, model=MODEL, attempts=c.CHAT_ATTEMPTS, tag="part_kinds"):
@@ -198,38 +199,22 @@ def part_kinds(rows, names, model=MODEL, attempts=c.CHAT_ATTEMPTS, tag="part_kin
     call, so a run waits for one answer whatever its size (ask_kinds sizes max_tokens to the folder).
     Like the names, never partial and never a guess: a row with no usable answer is asked for once more,
     and if it still has none, NamesFailed stops the run (the bot retries the names, then reports)."""
-    got = ask_kinds(rows, names, model, attempts, tag=tag)
-    again = {k: f for k, f in rows.items() if got.get(k) not in listing_title.KINDS}
-    if again:
-        print(f"Asking again for {len(again)} kind(s) of part {label(model)} got wrong ...", file=sys.stderr, flush=True)
-        got.update(ask_kinds(again, names, model, attempts, NAME_RETRY_TEMPERATURE, tag=tag))
-    kinds = {}
+    if not rows:
+        return {}
+    got = ask_twice(rows, lambda part, temperature: ask_kinds(part, names, model, attempts, temperature, tag),
+                    lambda kind, f: kind in listing_title.KINDS, f"kind(s) of part {label(model)}")
     for k, f in rows.items():
         if got.get(k) not in listing_title.KINDS:
             raise NamesFailed(f"{label(model)} gave an unusable answer (kind of part for {f[0]}: {got.get(k)!r})")
-        kinds[k] = got[k]
-    return kinds
+    return {k: got[k] for k in rows}
 
 
 def ask_kinds(rows, names, model, attempts, temperature=0, tag="part_kinds"):
     """One call: {id: kind, as the model gave it, in small letters}. NamesFailed if the model is unavailable
     or its answer has no kinds at all."""
-    items = {k: {"name": names.get(k, ""), "title": f[2]} for k, f in rows.items()}
-    try:
-        out, raw = c.chat(model, [{"role": "system", "content": KIND_PROMPT},
-                                  {"role": "user", "content": "Items:\n" + json.dumps(items, indent=0)}],
-                          max_tokens=KIND_TOKENS_BASE + KIND_TOKENS_PER_ROW * len(rows), response_format={"type": "json_object"},
-                          extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
-                          attempts=attempts, capped=False, temperature=temperature)
-    except Exception as e:
-        raise NamesFailed(f"{label(model)} is unavailable: {str(e)[:160]}") from None
-    m = re.search(r"\{.*\}", out or "", re.S)
-    try:
-        kinds = json.loads(m.group(0)).get("kinds")
-    except Exception:
-        kinds = None
-    if not isinstance(kinds, dict):
-        raise NamesFailed(f"{label(model)} gave an unusable answer (no kinds of part)")
+    items = {k: {"name": names[k], "title": f[2]} for k, f in rows.items()}
+    kinds = ask_json(model, KIND_PROMPT, "Items:\n" + json.dumps(items, indent=0), "kinds", dict,
+                     "no kinds of part", KIND_TOKENS_BASE + KIND_TOKENS_PER_ROW * len(rows), attempts, temperature, tag)
     return {k: v.strip().lower() for k, v in kinds.items() if isinstance(v, str)}
 
 
@@ -368,14 +353,15 @@ def no_number_name(name, side):
     return " ".join(([lead] if lead else []) + words)
 
 
-def part_line(vehicle, f, name, kind):
+def part_line(car, f, name, kind):
     """The finished results line for a priced row, exactly as it is written to the results. Its part info is
-    the eBay listing title in the layout for this kind of part (listing_title.py).
+    the eBay listing title in the layout for this kind of part (listing_title.py); car is the folder's car
+    details (listing_title.car_details).
     A run saved before the category field (5 fields, no category) gets a blank category.
     A part priced with no part number (no-number pricing) has a blank number: the title ends at the name."""
     img, pn, price, url = f[0], f[1], f[-2], f[-1]
     category = f[3] if len(f) >= 6 else ""
-    info = listing_title.listing_title(vehicle, kind, name, c.norm(pn))
+    info = listing_title.listing_title(car, kind, name, c.norm(pn))
     return f"{info} | {price} | {category} | {url} | {img}"
 
 
@@ -411,11 +397,12 @@ def main(run_dir, vehicle):
     print(f"Cleaning part names ({label(model)}) ...", file=sys.stderr, flush=True)
     try:
         names = clean_names(priced, model, others=others)
-        kinds = part_kinds(priced, names, model) if priced else {}
+        kinds = part_kinds(priced, names, model)
     except NamesFailed as e:
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
     sides, placed = no_number_sides(run, trace), card_locations(run)
-    out = []
+    car = listing_title.car_details(vehicle)
+    out, part_names = [], {}
     for k, f in enumerate(rows):
         img = f[0]
         if f[1] == "FAILED":
@@ -426,13 +413,14 @@ def main(run_dir, vehicle):
             name = no_number_name(name, placed[img])
         elif not f[1] and img in sides:
             name = no_number_name(name, sides[img])
-        out.append((image_no(img), part_line(vehicle, f, name, kinds[f"i{k}"])))
+        part_names[img] = name
+        out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"])))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order
     text = "\n".join(l for _, l in out) + "\n"
     (run / "agent3_results.txt").write_text(text)
     test_tab = run / "null_part_id_test.json"
     if null_part_id.mode() == "test":
-        null_part_id.build_test_tab(run, vehicle, rows, [l for _, l in out], trace)
+        null_part_id.build_test_tab(run, rows, [l for _, l in out], part_names, trace)
     elif test_tab.exists():
         test_tab.unlink()
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)

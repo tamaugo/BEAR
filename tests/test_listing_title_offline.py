@@ -3,7 +3,7 @@
 the layouts by kind of part (engine, suspension, interior, exterior) with the examples given for them, fields
 the car doesn't have left out cleanly, how the car typed by the owner is split up, the kind of part
 decided by the name model (run_steps/build_lines.py part_kinds), the final check on every layout,
-titles kept within 80 characters (fit_title.py), and test mode (BEAR_SIM).
+titles kept within 80 characters, the null part ID test tab's part names, and test mode (BEAR_SIM).
 
 usage: python3 tests/test_listing_title_offline.py
 """
@@ -30,48 +30,50 @@ def check(what, got, want):
         FAILS.append(f"{what}:\n  got  {got!r}\n  want {want!r}")
 
 
+def title(car, kind, name, number):
+    """The listing title for a car typed as text."""
+    return T.listing_title(T.car_details(car), kind, name, number)
+
+
 def layout_checks():
     """The layouts' examples, exactly, from one car typed in capitals: the car's words in capitals,
     the part name as the name model wrote it."""
-    check("engine example", T.listing_title(KIA, "engine", "Air Intake Pipe", "28138-1P100"),
+    check("engine example", title(KIA, "engine", "Air Intake Pipe", "28138-1P100"),
           "KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 28138-1P100")
-    check("suspension example: the engine layout", T.listing_title(KIA, "suspension", "Brake Caliper", "581901P000"),
+    check("suspension example: the engine layout", title(KIA, "suspension", "Brake Caliper", "581901P000"),
           "KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Brake Caliper 581901P000")
     check("suspension over 80: MK and gearbox go, year stays",
-          T.listing_title(KIA, "suspension", "Off Side Front Brake Caliper", "581901P000"),
+          title(KIA, "suspension", "Off Side Front Brake Caliper", "581901P000"),
           "KIA VENGA 2012 1.4 PETROL G4FA - Off Side Front Brake Caliper 581901P000")
     check("suspension with no generation",
-          T.listing_title("TOYOTA YARIS 2010 1.33 VVT-I", "suspension", "Front Shock Absorber", "4851009X80"),
+          title("TOYOTA YARIS 2010 1.33 VVT-I", "suspension", "Front Shock Absorber", "4851009X80"),
           "TOYOTA YARIS 2010 1.33 VVT-I - Front Shock Absorber 4851009X80")
-    check("interior example", T.listing_title(KIA, "interior", "Off Side Front Dashboard Vent", "97490-1P000EQ"),
+    check("interior example", title(KIA, "interior", "Off Side Front Dashboard Vent", "97490-1P000EQ"),
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 97490-1P000EQ")
     check("exterior example (with the part number it has)",
-          T.listing_title(KIA, "exterior", "Off Side Front Wing Panel", "841101P000"),
+          title(KIA, "exterior", "Off Side Front Wing Panel", "841101P000"),
           "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000")
-    check("exterior with no part number ends at the name", T.listing_title(KIA, "exterior", "Off Side Front Wing Panel", ""),
+    check("exterior with no part number ends at the name", title(KIA, "exterior", "Off Side Front Wing Panel", ""),
           "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel")
-    check("engine pieces", T.title_pieces(KIA, "engine", "Air Intake Pipe", "28138-1P100"),
-          [("make", "KIA"), ("model", "VENGA"), ("generation", "MK1"), ("year", "2012"), ("engine", "1.4 PETROL"),
-           ("gearbox", "5 SPEED MANUAL"), ("engine_code", "G4FA"), ("dash", "-"), ("part_name", "Air Intake Pipe"),
-           ("part_number", "28138-1P100")])
-    check("exterior pieces", T.title_pieces("KIA VENGA MK1 2012 FACELIFT SPORT SILVER 9S", "exterior", "Wing", "X1"),
-          [("make", "KIA"), ("model", "VENGA"), ("generation", "MK1"), ("year", "2012"), ("facelift", "FACELIFT"),
-           ("spec", "SPORT"), ("colour", "SILVER 9S"), ("dash", "-"), ("part_name", "Wing"), ("part_number", "X1")])
-    for kind in T.KINDS:
-        names = [f for f, _ in T.title_pieces(KIA, kind, "Part", "N1")]
-        check(f"{kind}: field names are the shared ones, in order", [f for f in T.FIELDS if f in names], names)
-    check("the same car, typed in small letters, still in capitals", T.listing_title(KIA.lower(), "engine", "Air Intake Pipe", "1"),
+    check("exterior with facelift and spec", title("KIA VENGA MK1 2012 FACELIFT SPORT SILVER 9S", "exterior", "Wing", "X1"),
+          "KIA VENGA MK1 2012 FACELIFT SPORT SILVER 9S - Wing X1")
+    check("a layout for every kind", set(T.CAR_LAYOUTS), set(T.KINDS))
+    check("suspension is the engine layout", T.CAR_LAYOUTS["suspension"], T.CAR_LAYOUTS["engine"])
+    for kind, layout in T.CAR_LAYOUTS.items():
+        check(f"{kind}: make, model and year in it, never dropped", ({"make", "model", "year"} <= set(layout),
+              {"make", "model", "year"} & set(T.DROP_ORDER)), (True, set()))
+        check(f"{kind}: every extra can be dropped", set(layout) - {"make", "model", "year"} <= set(T.DROP_ORDER), True)
+    check("the same car, typed in small letters, still in capitals", title(KIA.lower(), "engine", "Air Intake Pipe", "1"),
           "KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 1")
-    check("join_title: single spaces", T.join_title([("make", "Kia"), ("dash", "-"), ("part_name", "Wing")]), "Kia - Wing")
     try:
-        T.title_pieces(KIA, "boot", "Wing", "")
+        title(KIA, "boot", "Wing", "")
         check("unknown kind refused", "accepted", "refused")
     except ValueError:
         pass
 
 
 def optional_field_checks():
-    """A field the car doesn't have is left out: no empty pieces, no double spaces, no stray dash."""
+    """A field the car doesn't have is left out: no double spaces, no stray dash."""
     cases = [  # (car, kind, name, number, title)
         ("HONDA CR-V MK3 2008 2.2 DIESEL", "engine", "Egr Valve", "18710RBDE01",
          "HONDA CR-V MK3 2008 2.2 DIESEL - Egr Valve 18710RBDE01"),
@@ -89,10 +91,8 @@ def optional_field_checks():
         ("KIA VENGA MK1 2012 1.4 PETROL", "engine", "Starter Motor", "  ", "KIA VENGA MK1 2012 1.4 PETROL - Starter Motor"),
     ]
     for car, kind, name, number, want in cases:
-        pieces = T.title_pieces(car, kind, name, number)
-        got = T.join_title(pieces)
+        got = title(car, kind, name, number)
         check(f"title for {car!r} ({kind})", got, want)
-        check(f"no empty piece for {car!r} ({kind})", [p for p in pieces if not p[1].strip()], [])
         check(f"no double space or stray dash for {car!r} ({kind})",
               ("  " in got, got.startswith("-"), got.endswith("-"), got.count(" - ") > 1), (False, False, False, False))
 
@@ -138,7 +138,7 @@ def car_checks():
     ]
     for car, want in cases:
         check(f"car {car!r}", T.car_details(car), {k: v.upper() for k, v in want.items()})   # car words in capitals
-    check("a | in the car never reaches the line", "|" in T.listing_title("FORD FIESTA|1.4 PETROL", "engine", "Egr", "1"),
+    check("a | in the car never reaches the line", "|" in title("FORD FIESTA|1.4 PETROL", "engine", "Egr", "1"),
           False)
     # No word typed is lost: every word of the car (except a lone dash) is in one of its fields.
     for car, _ in cases:
@@ -200,26 +200,80 @@ def kind_checks():
         seen.clear()
         many = {f"i{n}": rows["i0"] for n in range(120)}
         c.chat = fake_kinds_chat([json.dumps({"kinds": {k: "engine" for k in many}})], seen)
-        check("a big folder in one call", (len(a.part_kinds(many, {}, attempts=1)), len(seen)), (120, 1))
+        check("a big folder in one call", (len(a.part_kinds(many, {k: "Air Intake Pipe" for k in many}, attempts=1)),
+                                           len(seen)), (120, 1))
+        check("an empty folder asks nothing", (a.part_kinds({}, {}, attempts=1), len(seen)), ({}, 1))
         check("room in the answer for every part", seen[0][4] >= 120 * 15, True)
     finally:
         c.chat = real
 
 
 def fit_checks():
-    """Every title goes through fit_title.py: one over eBay's 80 characters loses its extras (the MK
-    first here) and keeps its year, one already within 80 is left alone."""
+    """Every title is kept within eBay's 80 characters: one over it loses its extras (the MK first here) and
+    keeps its year, one already within 80 is left alone."""
     long_kia = "KIA VENGA MK1 2012 1.4 PETROL"
     check("interior title over 80 loses the MK, keeps the year",
-          T.listing_title(long_kia, "interior", "Off Side Front Dashboard Air Vent Trim", "974901P000EQ"),
+          title(long_kia, "interior", "Off Side Front Dashboard Air Vent Trim", "974901P000EQ"),
           "KIA VENGA 2012 1.4 PETROL - Off Side Front Dashboard Air Vent Trim 974901P000EQ")
     check("title within 80 keeps everything",
-          T.listing_title(long_kia, "interior", "Off Side Front Dashboard Vent", "974901P000EQ"),
+          title(long_kia, "interior", "Off Side Front Dashboard Vent", "974901P000EQ"),
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ")
-    sprinter = T.listing_title("MERCEDES-BENZ SPRINTER W906 2014 2.1 DIESEL 6 SPEED MANUAL OM651", "engine",
+    sprinter = title("MERCEDES-BENZ SPRINTER W906 2014 2.1 DIESEL 6 SPEED MANUAL OM651", "engine",
                                "Intake Manifold Inlet Pipe", "A6510900628")
     check("engine title over 80: MERCEDES-BENZ shortened, then gearbox and engine code go",
           sprinter, "MERCEDES SPRINTER W906 2014 2.1 DIESEL - Intake Manifold Inlet Pipe A6510900628")
+    check("a car of extras only, all dropped: no stray dash",
+          title("SILVER 9S", "exterior", "Off Side Front Dashboard Air Vent Trim Panel Cover Assembly Unit", "281381P100"),
+          "Off Side Front Dashboard Air Vent Trim Panel Cover Assembly Unit 281381P100")
+
+
+def joined(car, part, leave_out=()):
+    return " - ".join(t for t in (" ".join(text for f, text in car if f not in leave_out), part) if t)
+
+
+def shortening_checks():
+    """The order a title over 80 is shortened in, checking the length after each step (T.fit)."""
+    check("eBay's limit is 80", T.EBAY_TITLE_LIMIT, 80)
+    check("the extras, least useful first", T.DROP_ORDER,
+          ("spec", "facelift", "generation", "gearbox", "colour", "engine_code", "engine"))
+    venga = [("make", "KIA"), ("model", "VENGA"), ("generation", "MK1"), ("year", "2012"), ("engine", "1.4 PETROL")]
+    exactly = "Off Side Front Dashboard Air Vent T 974901P000EQ"
+    check("exactly 80 is 80", len(joined(venga, exactly)), 80)
+    check("exactly 80: unchanged", T.fit(venga, exactly), joined(venga, exactly))
+
+    everything = [("make", "MERCEDES-BENZ"), ("model", "SPRINTER"), ("generation", "W906"), ("year", "2014"),
+                  ("engine", "2.1 DIESEL"), ("gearbox", "6 SPEED MANUAL"), ("engine_code", "OM651"),
+                  ("facelift", "PRE-FACELIFT"), ("spec", "EXECUTIVE"), ("colour", "ARCTIC WHITE 9147")]
+    part = "Egr Valve A6510900628"
+    short = [(f, "MERCEDES" if f == "make" else t) for f, t in everything]
+    steps = [()]
+    for field in T.DROP_ORDER:
+        steps.append(steps[-1] + (field,))
+    for gone in steps:
+        want = joined(short, part, gone)
+        check(f"fits once {list(gone) or 'the make is shortened'} are gone", T.fit(everything, part, limit=len(want)), want)
+    check("MERCEDES-BENZ is shortened before any extra goes",
+          T.fit(everything, part, limit=len(joined(everything, part)) - 1).split()[0], "MERCEDES")
+    check("typed as two words too",
+          T.fit([("make", "MERCEDES BENZ")] + everything[1:], part, limit=len(joined(short, part))).split()[:2],
+          ["MERCEDES", "SPRINTER"])
+    check("other makes never shortened",
+          T.fit([("make", "VOLKSWAGEN")] + everything[1:], part, limit=40).startswith("VOLKSWAGEN SPRINTER"), True)
+    # What matters most is never dropped: a title that still doesn't fit keeps only that, whole.
+    still_long = T.fit(everything, part, limit=20)
+    check("can't fit: make, model, year, dash, part name, part number", still_long,
+          "MERCEDES SPRINTER 2014 - Egr Valve A6510900628")
+    check("no word cut short", set(still_long.split()) <= {w for _, t in short for w in t.split()} | {"-"} | set(part.split()),
+          True)
+    check("Ford Transit engine part fits",
+          title("FORD TRANSIT MK8 2016 2.0 ECOBLUE DIESEL 6 SPEED MANUAL YLF6", "engine", "Egr Valve Cooler Assembly",
+                "GK2Q9U438AA"),
+          "FORD TRANSIT 2016 2.0 ECOBLUE DIESEL - Egr Valve Cooler Assembly GK2Q9U438AA")
+    check("body panel: spec, facelift and colour go",
+          T.fit([("make", "LAND ROVER"), ("model", "RANGE ROVER SPORT L494"), ("year", "2016"),
+                 ("facelift", "PRE-FACELIFT"), ("spec", "HSE"), ("colour", "SANTORINI BLACK 1AG")],
+                "Off Side Front Wing Panel LR045046"),
+          "LAND ROVER RANGE ROVER SPORT L494 2016 - Off Side Front Wing Panel LR045046")
 
 
 def build_checks():
@@ -264,11 +318,20 @@ def build_checks():
     check("a title with its number missing is flagged", (marked, "001.jpg" in report, "003.jpg" in report),
           (True, True, False))
 
-    # The null part ID test tab still finds the part name after the title's dash.
-    check("part name after the dash", T.part_name_of("KIA VENGA MK1 2012 - Off Side Front Wing Panel"),
-          "Off Side Front Wing Panel")
-    check("part name: a line with no dash", T.part_name_of("Wing Panel"), "Wing Panel")
-    check("null part ID uses it", null_part_id.listing_title is T, True)
+    # The null part ID test tab gets each line's part name from build_lines, as it is on the line.
+    trace = {"003.jpg": {"null_part_id": {"outcome": "fallback", "reason": "not sure"}}}
+    (run / "trace.json").write_text(json.dumps(trace))
+    was = a.clean_names, a.start_model, a.part_kinds, null_part_id.mode
+    a.clean_names, a.start_model = (lambda rows, model=None, others=None, tag=None: {k: names[k] for k in rows}), (lambda: "m")
+    a.part_kinds = lambda rows, names, model=None: {k: kinds[k] for k in rows}
+    null_part_id.mode = lambda: "test"
+    try:
+        a.main(run, KIA)
+    finally:
+        a.clean_names, a.start_model, a.part_kinds, null_part_id.mode = was
+    tab = json.loads((run / "null_part_id_test.json").read_text())
+    check("null part ID test tab: today's answer is the line's part name", json.dumps(tab).count("Off Side Front Wing Panel"),
+          1)
 
 
 def test_mode_checks():
@@ -287,6 +350,7 @@ if __name__ == "__main__":
     layout_checks()
     optional_field_checks()
     fit_checks()
+    shortening_checks()
     car_checks()
     kind_checks()
     build_checks()
