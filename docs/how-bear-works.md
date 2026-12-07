@@ -103,8 +103,8 @@ all 120 are different parts. Each is saved in `<storage>/test-set/` on the serve
 `photos/001.jpg ...` and `parts.jsonl` (its number, finished line, price, listing, the photo read and the run
 notes). It costs nothing. `python3 run_steps/collect_test_parts.py` says how many are saved.
 
-`#part-id` is a second way in, one checked photo at a time (`partid/`). There are five #part-id channels,
-`#part-id-1` to `#part-id-5`, all the same, each with its own folder, cards and runs, so several people can
+`#part-id` is a second way in, one checked photo at a time (`partid/`). There are six #part-id channels,
+`#part-id-demo` then `#part-id-1` to `#part-id-5`, all the same (the demo one is for showing BEAR or trying it out), each with its own folder, cards and runs, so several people can
 work at once without mixing their parts. `/newfolder` there takes the folder's
 name and the car. Each part photo gets a card with Jev's top 3 part numbers (read with the car given) to pick
 from, ✏️ to type the right one, 🚫 for a part with no number, and the part's name (`partid/find_part_name.py`):

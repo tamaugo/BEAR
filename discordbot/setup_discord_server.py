@@ -4,8 +4,8 @@ it finds what's already there and only adds what's missing, then updates the pin
 
     🐻 BEAR     #how-to-bear (guide, pinned; read-only)   #bear-errors (the error channel; read-only)
                #update-log (what changed in each update; read-only)
-               #part-id-1 ... #part-id-5 (folders of part photos: check each number on its card, /sheet
-               prices them; five the same, so several people can work at once)
+               #part-id-demo, #part-id-1 ... #part-id-5 (folders of part photos: check each number on its
+               card, /sheet prices them; six the same, so several people can work at once)
     🚗 Cars     one channel per car, the topic is the car  (photos are priced; text is ignored)
     🗄️ Done     finished cars, dragged here by hand         (read-only, commands refused)
 
@@ -80,27 +80,32 @@ async def text_channel(guild, cat, name, topic, overwrites, wanted_id=None):
 
 
 async def part_id_channels(guild, cat, overwrites, old_id=None):
-    """(#part-id-1 ... #part-id-5 in order, the PART_ID_CHANNEL_ID to keep). The old single #part-id channel
+    """(#part-id-demo, #part-id-1 ... #part-id-5 in order, the PART_ID_CHANNEL_ID to keep). A #part-id-demo
+    made now goes just above #part-id-1, so the channels read demo, 1, 2, 3, 4, 5. The old single #part-id channel
     (old_id, or the channel named part-id) becomes #part-id-1 when there is no #part-id-1 yet: a rename keeps
     its messages, its ID and so any folder open in it (folders are kept by channel ID). If #part-id-1 is
     already there, the old channel is left as it is and PART_ID_CHANNEL_ID stays on it, so it keeps working
     and a folder open in it can still be priced."""
-    names = partid_channel.CHANNELS
+    names, first = partid_channel.CHANNELS, partid_channel.FIRST
+    had_demo = discord.utils.get(guild.text_channels, name=partid_channel.DEMO) is not None
     old = guild.get_channel(old_id) if old_id else None
     old = old or discord.utils.get(guild.text_channels, name=partid_channel.OLD_CHANNEL)
     if old is not None and old.name in names:
-        old = None   # already one of the five
+        old = None   # already one of the six
     renamed = None
     if old is not None:
-        if discord.utils.get(guild.text_channels, name=names[0]) is None:
-            print(f"  renaming #{old.name} to #{names[0]}")
-            await old.edit(name=names[0])
+        if discord.utils.get(guild.text_channels, name=first) is None:
+            print(f"  renaming #{old.name} to #{first}")
+            await old.edit(name=first)
             renamed = old.id   # found by ID below: Discord's channel list may not show the new name yet
         else:
-            print(f"  #{names[0]} is already there, so #{old.name} is left as it is and still counts as #part-id")
-    out = [await text_channel(guild, cat, name, PART_ID_TOPIC, overwrites, renamed if name == names[0] else None)
+            print(f"  #{first} is already there, so #{old.name} is left as it is and still counts as #part-id")
+    out = [await text_channel(guild, cat, name, PART_ID_TOPIC, overwrites, renamed if name == first else None)
            for name in names]
-    return out, (old.id if old is not None and renamed is None else out[0].id)
+    by_name = dict(zip(names, out))
+    if not had_demo:
+        await by_name[partid_channel.DEMO].move(before=by_name[first])
+    return out, (old.id if old is not None and renamed is None else by_name[first].id)
 
 
 async def pin_guide(ch, me, errors_id):

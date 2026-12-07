@@ -40,7 +40,7 @@ BEAR Parts
 │   ├── #how-to-bear       read-only; the bot posts and pins the guide (discord_posts.guide)
 │   ├── #bear-errors       read-only for staff; bot posts problems + "BEAR is up"
 │   ├── #update-log        read-only; the bot posts what changed in each update
-│   └── #part-id-1 ... #part-id-5   five the same: a folder each, part photos checked on cards, /sheet
+│   └── #part-id-demo, #part-id-1 ... #part-id-5   six the same: a folder each, part photos checked on cards, /sheet
 ├── 🚗 Cars                (CARS_CATEGORY_ID) one channel per car
 │   ├── #ford-fiesta-mk7-2012     topic: FORD FIESTA MK7 2012 HATCHBACK 1.4 DIESEL
 │   └── #vw-golf-mk6-2010         topic: VW GOLF MK6 2010 ESTATE 1.6 TDI
