@@ -175,16 +175,21 @@ def pipeline_checks():
 
 
 def batch_checks():
-    """clean_names sends NAME_BATCH rows per call, so a big folder can't be cut off at max_tokens."""
-    import json, re
+    """clean_names sends NAME_BATCH rows per call, so a big folder can't be cut off at max_tokens,
+    and sends those calls at the same time, with their spend still counted to the caller."""
+    import json, re, threading, time
     calls, bad = [], 0
+    lock = threading.Lock()
     real = a.c.chat
 
     def fake_chat(model, messages, **kw):
         if kw.get("tag") == "title_language":
             return json.dumps({"not_english": []}), {}
         items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
-        calls.append(len(items))
+        with lock:
+            calls.append(len(items))
+        time.sleep(0.3)   # a slow network: one after another, 3 calls would take 0.9s
+        a.c.log_spend("names", model, 0.001)
         if kw.get("tag") == "clean_names" and "i55" in items:
             names = {k: "Relay" for k in items if k != "i55"}   # one name missing in the last batch
             return json.dumps({"names": names}), {}
@@ -192,9 +197,14 @@ def batch_checks():
     a.c.chat = fake_chat
     try:
         rows = {f"i{k}": FOG_OSF for k in range(55)}
-        got = a.clean_names(rows)
-        for what, ok in [("55 rows -> 3 calls of 25, 25, 5", calls == [25, 25, 5]),
-                         ("every row named", got == {k: "Fog Light" for k in rows})]:
+        start = time.perf_counter()
+        with a.c.track_spend() as spent:
+            got = a.clean_names(rows)
+        took = time.perf_counter() - start
+        for what, ok in [("55 rows -> 3 calls of 25, 25, 5", sorted(calls) == [5, 25, 25]),
+                         ("every row named", got == {k: "Fog Light" for k in rows}),
+                         ("the 3 calls go at the same time", took < 0.75),
+                         ("their spend is counted to the caller", round(spent[0], 6) == 0.003)]:
             if not ok:
                 bad += 1
                 print(f"FAIL batch: {what} (calls {calls})")

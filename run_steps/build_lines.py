@@ -95,12 +95,14 @@ def label(model):
 def clean_names(rows, model=MODEL, attempts=c.CHAT_ATTEMPTS, others=None, tag="clean_names"):
     """{id: agent2 row fields} -> {id: tidy name} for every row, or NamesFailed. Never partial,
     never a mechanical stand-in: a name that can't be used stops the run like an outage does.
-    Sent NAME_BATCH rows per call, so a very large folder can't run past max_tokens.
+    Sent NAME_BATCH rows per call, so a very large folder can't run past max_tokens, and the calls
+    go at the same time, so a big folder waits about as long as a small one.
     others: {id: other UK sellers' titles for that part number} (market_titles), so a title in
     another language gets the English name (run 2026-11-15: a German seller's "Wischergriff")."""
     items, tidy = list(rows.items()), {}
-    for i in range(0, len(items), NAME_BATCH):
-        tidy.update(clean_batch(dict(items[i:i + NAME_BATCH]), model, attempts, others, tag=tag))
+    groups = [dict(items[i:i + NAME_BATCH]) for i in range(0, len(items), NAME_BATCH)]
+    for got in c.all_at_once(lambda g: clean_batch(g, model, attempts, others, tag=tag), groups):
+        tidy.update(got)
     return tidy
 
 
