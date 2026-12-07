@@ -152,7 +152,7 @@ def fake_kinds_chat(answers, seen):
     """A stand-in for the name model's kind call: answers[i] is the reply to the i-th call."""
     def chat(model, messages, **kw):
         seen.append((kw.get("tag"), json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1)),
-                     messages[0]["content"], kw.get("temperature")))
+                     messages[0]["content"], kw.get("temperature"), kw.get("max_tokens")))
         reply = answers[min(len(seen), len(answers)) - 1]
         if isinstance(reply, Exception):
             raise reply
@@ -198,10 +198,10 @@ def kind_checks():
                 check(f"{what}: the bot's error code", fo.classify(f"\n{e}. No names were written.\n"), code)
 
         seen.clear()
-        many = {f"i{n}": rows["i0"] for n in range(a.NAME_BATCH + 3)}
-        c.chat = lambda model, messages, **kw: (seen.append(1) or json.dumps({"kinds": {
-            k: "engine" for k in json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))}}), {})
-        check("a big folder in batches", (len(a.part_kinds(many, {}, attempts=1)), len(seen)), (a.NAME_BATCH + 3, 2))
+        many = {f"i{n}": rows["i0"] for n in range(120)}
+        c.chat = fake_kinds_chat([json.dumps({"kinds": {k: "engine" for k in many}})], seen)
+        check("a big folder in one call", (len(a.part_kinds(many, {}, attempts=1)), len(seen)), (120, 1))
+        check("room in the answer for every part", seen[0][4] >= 120 * 15, True)
     finally:
         c.chat = real
 

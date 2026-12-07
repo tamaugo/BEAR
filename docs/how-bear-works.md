@@ -25,7 +25,7 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    **listing check** (it vetoes wrong listings, and if it vetoes them all the number is rejected). A number that
    fails, the next one is tried (up to 3). The price is the most common price rounded up to x.99, never below 19.99.
 6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call), then, in a
-   separate call, says which **kind of part** each one is (engine, suspension, interior or exterior), which picks the layout of
+   separate call for the whole folder, says which **kind of part** each one is (engine, suspension, interior or exterior), which picks the layout of
    the part's title (below). If either fails, the bot retries only the names twice before reporting (BEAR-N01 to N03).
 7. The card in the channel ends green with the spreadsheet, or red with what to do.
 

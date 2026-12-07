@@ -27,6 +27,7 @@ NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
                "anthropic/claude-haiku-5.5": "Claude Haiku 5.5"}
 NAME_BATCH = 25                   # rows per name-model call: a big folder can't be cut off at max_tokens
 NAME_RETRY_TEMPERATURE = 0.4      # the second ask for a name that couldn't be used (the first is at 0)
+KIND_TOKENS_BASE, KIND_TOKENS_PER_ROW = 200, 20   # the kinds answer's max_tokens: a whole folder in one call is never cut off
 OTHER_TITLES = 10                 # other sellers' titles sent with each part, for titles not in English
 
 CLEAN_PROMPT = """You clean eBay listing titles into short part names for a UK car breaker's spreadsheet.
@@ -191,21 +192,20 @@ def ask_names(rows, model, attempts, temperature=0, others=None, tag="clean_name
 
 def part_kinds(rows, names, model=MODEL, attempts=c.CHAT_ATTEMPTS, tag="part_kinds"):
     """{id: "engine" | "suspension" | "interior" | "exterior"} for every row ({id: agent2 row fields}), from its part name
-    (names: {id: tidy name}) and listing title: which layout its eBay title gets. NAME_BATCH rows per call.
-    Like the names, never partial and never a guess: a row with no usable answer is asked for once more on
-    its own, and if it still has none, NamesFailed stops the run (the bot retries the names, then reports)."""
-    items, kinds = list(rows.items()), {}
-    for i in range(0, len(items), NAME_BATCH):
-        part = dict(items[i:i + NAME_BATCH])
-        got = ask_kinds(part, names, model, attempts, tag=tag)
-        again = {k: f for k, f in part.items() if got.get(k) not in listing_title.KINDS}
-        if again:
-            print(f"Asking again for {len(again)} kind(s) of part {label(model)} got wrong ...", file=sys.stderr, flush=True)
-            got.update(ask_kinds(again, names, model, attempts, NAME_RETRY_TEMPERATURE, tag=tag))
-        for k, f in part.items():
-            if got.get(k) not in listing_title.KINDS:
-                raise NamesFailed(f"{label(model)} gave an unusable answer (kind of part for {f[0]}: {got.get(k)!r})")
-            kinds[k] = got[k]
+    (names: {id: tidy name}) and listing title: which layout its eBay title gets. The whole folder goes in one
+    call, so a run waits for one answer whatever its size (ask_kinds sizes max_tokens to the folder).
+    Like the names, never partial and never a guess: a row with no usable answer is asked for once more,
+    and if it still has none, NamesFailed stops the run (the bot retries the names, then reports)."""
+    got = ask_kinds(rows, names, model, attempts, tag=tag)
+    again = {k: f for k, f in rows.items() if got.get(k) not in listing_title.KINDS}
+    if again:
+        print(f"Asking again for {len(again)} kind(s) of part {label(model)} got wrong ...", file=sys.stderr, flush=True)
+        got.update(ask_kinds(again, names, model, attempts, NAME_RETRY_TEMPERATURE, tag=tag))
+    kinds = {}
+    for k, f in rows.items():
+        if got.get(k) not in listing_title.KINDS:
+            raise NamesFailed(f"{label(model)} gave an unusable answer (kind of part for {f[0]}: {got.get(k)!r})")
+        kinds[k] = got[k]
     return kinds
 
 
@@ -216,7 +216,7 @@ def ask_kinds(rows, names, model, attempts, temperature=0, tag="part_kinds"):
     try:
         out, raw = c.chat(model, [{"role": "system", "content": KIND_PROMPT},
                                   {"role": "user", "content": "Items:\n" + json.dumps(items, indent=0)}],
-                          max_tokens=1000, response_format={"type": "json_object"},
+                          max_tokens=KIND_TOKENS_BASE + KIND_TOKENS_PER_ROW * len(rows), response_format={"type": "json_object"},
                           extra={"reasoning": {"effort": "none", "exclude": True}}, tag=tag,
                           attempts=attempts, capped=False, temperature=temperature)
     except Exception as e:
