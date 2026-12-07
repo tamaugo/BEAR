@@ -27,7 +27,7 @@ BEAR is built with Grok, Grok Build, Antigravity CLI, Claude CLI and Codex.
 | `discordbot/` | The Discord bot, its wording, and the server's install and update files (`deploy/`) |
 | `partid/` | The five #part-id channels (`#part-id-1` to `#part-id-5`): folders of part photos, each part number and part name checked on a card (using null part ID for null parts), then priced by the `/run` steps with `/sheet`; also `part_stickers.py`, which draws printable part stickers (no command uses it yet) |
 | `website/` | The BEAR website (its own service on the server, reached through Tailscale) |
-| `tests/` | Free offline tests: `python3 tests/run_all.py` |
+| `tests/` | Free offline tests: `python3 tests/run_all.py`; and `time_the_run.py`, which times a folder through the `/run` steps and shows which step takes longest (free, no key) |
 | `docs/` | The guides above, Jev's answers (`jev-api.md`), the null part answer key (`null-part-answer-key.md`), decisions and why (`adr/`), notes for agents (`agents/`) and older, dated plans (`history/`) |
 | `GLOSSARY.md` | BEAR's words |
 | `AGENTS.md`, `CLAUDE.md` | Rules for anyone working on the repo (`CLAUDE.md` just points to `AGENTS.md`) |
