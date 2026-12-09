@@ -329,7 +329,7 @@ async def main():
     (storage / "usage").mkdir()
     (storage / "usage" / "usage.jsonl").write_text("".join(json.dumps(u) + "\n" for u in [
         {"t": started + 60, "kind": "run", "channel": "honda-cr-v-1577311904844615782", "folder": "Q1/2",
-         "parts": 2, "priced": 1, "cost": 0.006, "outcome": "sheet", "dev": False},
+         "parts": 2, "priced": 1, "cost": 0.006, "outcome": "sheet", "test_mode": False},
         {"t": started + 70, "kind": "update", "head": "abc", "version": "0.5.1"},
     ]))
     for not_runs in ("part-id", "renames", "running", "shadow"):

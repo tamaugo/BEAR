@@ -711,7 +711,7 @@ async def main():
 
     # Every /run is added to the usage log: a spreadsheet, a failure and a /quit; never a folder with no photos.
     usage = [r for r in B.up.read_lines(B.up.usage_dir(TMP) / "usage.jsonl") if r["kind"] == "run"]
-    check("usage log: the run just done", [(usage[-1][k]) for k in ("channel", "folder", "parts", "priced", "outcome", "dev")],
+    check("usage log: the run just done", [(usage[-1][k]) for k in ("channel", "folder", "parts", "priced", "outcome", "test_mode")],
           ["car-92-92", "Q184", 7, 6, "sheet", True])
     check("usage log: failures and stops are there too", {"failed", "stopped"} <= {r["outcome"] for r in usage}, True)
     before = len(usage)
@@ -827,17 +827,17 @@ async def main():
     # models faked (no network).
     shadow_log = TMP / "shadow" / "shadow.jsonl"
     check("no shadow test in test mode", shadow_log.exists(), False)
-    dev_was = B.dev
-    B.dev = lambda: False
+    mode_was = B.test_mode
+    B.test_mode = lambda: False
     os.environ.pop("BEAR_SHADOW", None)
     check("shadow: off when not set", B.shadow_on(), False)
     os.environ["BEAR_SHADOW"] = "0"
     check("shadow: off with 0", B.shadow_on(), False)
     os.environ["BEAR_SHADOW"] = "1"
     check("shadow: on with 1", B.shadow_on(), True)
-    B.dev = lambda: True
+    B.test_mode = lambda: True
     check("shadow: never in test mode", B.shadow_on(), False)
-    B.dev = dev_was
+    B.test_mode = mode_was
     os.environ.pop("BEAR_SHADOW")
     asked = []
 

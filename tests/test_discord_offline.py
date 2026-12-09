@@ -516,7 +516,8 @@ def at(when, kind="run", **f):
 mon = _dt(2026, 11, 16, tzinfo=up.UK)
 at(mon + _td(hours=10), parts=40, priced=36, cost=0.05)
 at(mon + _td(days=1, hours=11), parts=10, priced=9, cost=0.02)
-at(mon + _td(days=1, hours=12), parts=7, priced=0, cost=0.5, dev=True)          # test mode: never counted
+at(mon + _td(days=1, hours=12), parts=7, priced=0, cost=0.5, **{"de" + "v": True})  # old usage-log field: still not counted
+at(mon + _td(days=1, hours=12, minutes=1), parts=3, priced=0, cost=0.4, test_mode=True)  # test mode: never counted
 at(mon + _td(days=1, hours=13), kind="update")
 at(mon + _td(days=2, hours=15), parts=99, priced=99, cost=9.0)                  # later on Wednesday: not yet
 at(mon - _td(days=7) + _td(hours=10), parts=20, priced=20, cost=0.04)           # last week, Monday
@@ -528,7 +529,7 @@ at(mon - _td(days=7) + _td(days=4), kind="update")
                                                           "cost": 0.01, "tag": "partid:1.jpg"}) + "\n")
 s = up.summary(store, wed)
 check("so far: Monday to now", (s["start"], s["end"], s["whole_week"]), (mon, wed, False))
-check("so far: runs, parts, priced (no dev run, nothing from later)", (s["runs"], s["parts"], s["priced"]), (2, 50, 45))
+check("so far: runs, parts, priced (no test-mode run, nothing from later)", (s["runs"], s["parts"], s["priced"]), (2, 50, 45))
 check("so far: cost with #part-id", (round(s["cost"], 4), round(s["partid_cost"], 4), s["partid_photos"]), (0.08, 0.01, 1))
 check("so far: compared with the same days last week", (round(s["last"]["cost"], 4), s["last"]["runs"], s["change"]), (0.04, 1, 100))
 check("so far: updates this week", s["updates"], 1)
@@ -591,7 +592,7 @@ check("openrouter: unreachable", up.openrouter(fake_get({"key": TimeoutError()})
       "OpenRouter can't be reached (TimeoutError)")
 rows = up.health(store, store, check_openrouter=lambda: ok, check_ebay=lambda: {"ok": False, "text": "eBay sign-in failed: x"}, limit=3)
 check("health rows", [(r[0], r[1]) for r in rows], [("OpenRouter", True), ("eBay", False), ("eBay calls today", False), ("Disk", True)])
-check("health: test mode checks no keys", [r[1] for r in up.health(store, store, dev=True)][:2], [None, None])
+check("health: test mode checks no keys", [r[1] for r in up.health(store, store, test_mode=True)][:2], [None, None])
 
 # The nightly update (autoupdate.py): updates only with new commits and no folder running
 import autoupdate as au  # noqa: E402
