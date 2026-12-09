@@ -29,7 +29,7 @@ On unless BEAR_NO_NUMBER=off (.env).
 import base64, io, json, os, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, pick_and_price as s3, jev_client as j, possible_matches
+import ebay_and_ai as c, pick_and_price, jev_client as j, possible_matches
 
 MIN_KEPT = 3        # listings Jev must keep before BEAR prices: fewer is "not sure"
 KEEP_FROM = 0.5     # Jev's yes-probability for a listing to count as this kind of part
@@ -284,7 +284,7 @@ def price(name, s1, vehicle, photo_path=None):
         if not kept:
             tr["not_sure"] = "no listing for this car is this kind of part"
             return None, tr
-    item, pinfo = s3.pick_listing(kept, "", vehicle)
+    item, pinfo = pick_and_price.pick_listing(kept, "", vehicle)
     tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
     tr["pick"] = pinfo
     if not item:

@@ -28,7 +28,7 @@ still applies. Kept in its own file among the /run steps; #part-id stays separat
 import base64, io, json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, pick_and_price as s3, jev_client as j, possible_matches
+import ebay_and_ai as c, pick_and_price, jev_client as j, possible_matches
 
 MODES = ("off", "test", "on")
 
@@ -297,7 +297,7 @@ def identify(name, s1, vehicle, photo_path=None, fail_cause=None, stops_run=None
                 if not kept:
                     return _finish_fallback(
                         tr, "no listing for this car is this kind of part", photo_path, raw_photo_found, vehicle, spent)
-            item, pinfo = s3.pick_listing(kept, "", vehicle, title_tag="null_part_id_title")
+            item, pinfo = pick_and_price.pick_listing(kept, "", vehicle, title_tag="null_part_id_title")
             tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
             tr["pick"] = pinfo
             if not item:
@@ -338,7 +338,7 @@ def _finish_fallback(tr, reason, photo_path, raw_photo_found, vehicle, spent):
 
 def look_alike_line(vehicle, name, s, img):
     """A look-alike written like any other line (car - name, price on BEAR's x.99 rule), shaded orange."""
-    price = f"{s3.sell_price(s['price']):.2f}" if (s.get("price") or 0) > 0 else ""
+    price = f"{pick_and_price.sell_price(s['price']):.2f}" if (s.get("price") or 0) > 0 else ""
     return f"{LOOK_ALIKE}{vehicle} - {name} | {price} | {s.get('category', '')} | {s.get('url', '')} | {img}"
 
 

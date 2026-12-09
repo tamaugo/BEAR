@@ -90,11 +90,11 @@ def scenes():
                  note="Text stays; BEAR ignores it (only photos are read)")
         + bot({"content": discord_posts.reply("on_it"), "embeds": []}, used="/run",
               ephemeral=True, when="Today at 14:02", note="/run: a private \"on it\", then ONE live card, edited in place")
-        + bot(discord_posts.run_card("checking", "Q184", CAR), note="Stage 1: checking")
-        + bot(discord_posts.run_card("waiting", "Q184", CAR, wait_seconds=30), note="Stage 2 (only if photos are still arriving)")
-        + bot(discord_posts.run_card("downloading", "Q184", CAR, parts=12, got=7), note="Stage 3: \"Running 12 parts\" appears straight away")
-        + bot(discord_posts.run_card("queued", "Q184", CAR, parts=12, queue_ahead=1, max_runs=2), note="Stage 4 (only if 2 folders are already running)")
-        + bot(discord_posts.run_card("running", "Q184", CAR, parts=12, since=NOW - 240), note="Stage 5")
+        + bot(discord_posts.run_card("checking", "Q184", CAR), note="checking")
+        + bot(discord_posts.run_card("waiting", "Q184", CAR, wait_seconds=30), note="only if photos are still arriving")
+        + bot(discord_posts.run_card("downloading", "Q184", CAR, parts=12, got=7), note="\"Running 12 parts\" appears straight away")
+        + bot(discord_posts.run_card("queued", "Q184", CAR, parts=12, queue_ahead=1, max_runs=2), note="only if 2 folders are already running")
+        + bot(discord_posts.run_card("running", "Q184", CAR, parts=12, since=NOW - 240), note="running")
         + bot(discord_posts.done_card("Q184", CAR, 12, 10, fname, minutes=9), file=fname, when="Today at 14:11",
               note="Final state: the same card, green, with the spreadsheet"))
     s["vw-golf-mk6-2010"] = (
