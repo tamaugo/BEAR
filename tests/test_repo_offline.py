@@ -62,6 +62,16 @@ def owner_dated(text):
     )), re.I).finditer(text)
 
 
+def path_inserts(text):
+    """(line number, the folder being added) for each sys.path insert or append on one line."""
+    found = []
+    for n, line in enumerate(text.splitlines(), 1):
+        m = re.search(r"sys\.path\.(?:insert|append)\((.*)\)\s*(?:#.*)?$", line.strip())
+        if m:
+            found.append((n, re.sub(r"\s+", "", m.group(1))))
+    return found
+
+
 def md_files(files):
     # docs/history is kept as written at the time, old links and all
     return [p for p in files if p.suffix == ".md" and "history" not in p.relative_to(ROOT).parts]
@@ -112,6 +122,13 @@ def main():
         if "history" in rel.parts:
             continue
         text = f.read_text(errors="ignore")
+        seen = {}
+        for n, arg in path_inserts(text):
+            if arg in seen:
+                check(f"{rel}:{n} adds the same folder to the Python path as line {seen[arg]}. "
+                      "One insert is enough; a second copy is how the path list grows", False)
+            else:
+                seen[arg] = n
         for hit in owner_dated(text):
             line_no = text.count("\n", 0, hit.start()) + 1
             shown = " ".join(hit.group().split())

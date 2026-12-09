@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-nonum-test-"))
 os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
 sys.path.insert(0, str(ROOT / "run_steps"))
-sys.path.insert(0, str(ROOT / "run_steps"))
 import ebay_and_ai as c  # noqa: E402
 import price_without_number as s4  # noqa: E402
 import run as R  # noqa: E402

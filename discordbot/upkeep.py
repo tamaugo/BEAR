@@ -258,7 +258,6 @@ def openrouter(get=_get_json, key=None):
 
 def ebay():
     """{"ok", "text"}: can BEAR still sign in to eBay with its keys (one call to eBay)."""
-    sys.path.insert(0, str(REPO / "run_steps"))
     try:
         import ebay_and_ai as c
         c._tok["v"] = None   # a real sign-in, not a token from earlier
