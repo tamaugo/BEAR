@@ -11,7 +11,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "run_steps"))
-sys.path.insert(0, str(ROOT / "run_steps"))
 import ebay_and_ai as c  # noqa: E402
 import jev_client as j  # noqa: E402
 

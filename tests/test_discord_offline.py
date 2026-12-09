@@ -560,7 +560,6 @@ check("housekeeping: renames untouched", (store / "renames" / "car-1" / "SKU" / 
 check("housekeeping: 0 days keeps everything", up.clear_old_photos(store, 0), (0, 0))
 
 # eBay calls: run_steps/ebay_and_ai.py adds a byte per call, upkeep reads the count.
-sys.path.insert(0, str(ROOT / "run_steps"))
 import ebay_and_ai as bc  # noqa: E402
 cache_was, bc.CACHE = bc.CACHE, store
 for _ in range(3):
