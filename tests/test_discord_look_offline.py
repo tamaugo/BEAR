@@ -5,7 +5,7 @@ No Discord, no network, no cost.
 
 usage: python3 tests/test_discord_look_offline.py
 """
-import re, sys
+import re, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "discordbot"))
@@ -170,9 +170,10 @@ except ValueError:
 # looking for the whole word.
 old_phrase = "de" + "v mode"
 old_word = "de" + "v"
-for path in sorted(ROOT.rglob("*.py")):
-    if "__pycache__" in path.parts:
-        continue
+# Only the files git tracks: on the server BEAR's folder also holds the installed libraries (.venv).
+tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "*.py"], capture_output=True,
+                         text=True, check=True).stdout.splitlines()
+for path in (ROOT / name for name in tracked):
     for n, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
         low = line.lower()
         if old_phrase in low:
