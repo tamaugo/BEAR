@@ -56,8 +56,9 @@ def read_photo(path, vehicle, model=MODEL, max_side=1600, rotate=0):
         {"type": "image_url", "image_url": {"url": c.img_data_uri(path, max_side, rotate)}}]}]
     cost = 0
     for attempt in range(2):
-        out, raw = c.chat(model, msgs, max_tokens=1200, response_format={"type": "json_object"},
-                          temperature=0 if attempt == 0 else 0.3, tag=f"s1:{Path(path).name}")
+        with c.log_as(why="first read" if attempt == 0 else "read again: the first answer was broken"):
+            out, raw = c.chat(model, msgs, max_tokens=1200, response_format={"type": "json_object"},
+                              temperature=0 if attempt == 0 else 0.3, tag=f"s1:{Path(path).name}")
         cost += (raw.get("usage") or {}).get("cost") or 0
         try:
             d = parse_json(out) or {}
@@ -125,7 +126,8 @@ def read_photo_robust(path, vehicle, model=MODEL):
         return d
     extra, cost = [], d.get("_cost") or 0
     for rot in (90, 180, 270):
-        r = read_photo(path, vehicle, model, rotate=rot)
+        with c.log_as(why=f"turned {rot}°: nothing read upright"):
+            r = read_photo(path, vehicle, model, rotate=rot)
         cost += r.get("_cost") or 0
         for cand in r.get("candidates") or []:
             cand["note"] = f"(read after rotating {rot}deg) " + (cand.get("note") or "")
@@ -161,7 +163,8 @@ def read_photo_cached(path, vehicle, model=MODEL):
     except (OSError, ValueError):
         d = None
     if d and d.get("candidates"):
-        c.log_spend("chat", model, 0, {"tag": f"s1:{Path(path).name}", "reused": key[:16]})
+        c.log_spend("chat", model, 0, {"tag": f"s1:{Path(path).name}", "reused": key[:16], "why": "saved read reused",
+                                       "found": c.short(", ".join(x.get("text") or "" for x in d["candidates"]))})
         return {**d, "_cost": 0, "_reused": True}
     d = read_photo_robust(path, vehicle, model)
     if d.get("candidates"):

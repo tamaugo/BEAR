@@ -707,6 +707,18 @@
       background: var(--bg-paper);
     }
 
+    tbody tr.row-step td {
+      font-weight: 700;
+      background: var(--bg-paper);
+    }
+
+    .call-found {
+      max-width: 380px;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+      color: var(--ink-body);
+    }
+
     tbody tr.row-failed {
       background: #fdf6f6;
     }
@@ -1080,6 +1092,7 @@
             <button class="filter-tab active" data-filter="all" type="button">All</button>
             <button class="filter-tab" data-filter="ok" type="button">Priced</button>
             <button class="filter-tab" data-filter="failed" type="button">Failed</button>
+            <button class="filter-tab" data-filter="calls" type="button" title="Every model, Jev and eBay call this run made">Call log</button>
           </div>
           <button class="btn btn-orange" id="downloadSheetBtn" type="button">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -1088,7 +1101,24 @@
         </div>
       </div>
 
-      <div class="table-wrap">
+      <div class="table-wrap" id="callWrap" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th>step</th>
+              <th>part photo</th>
+              <th>call</th>
+              <th>why</th>
+              <th>found</th>
+              <th>cost</th>
+              <th>seconds</th>
+            </tr>
+          </thead>
+          <tbody id="callBody"></tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap" id="sheetWrap">
         <table>
           <thead>
             <tr>
@@ -1314,8 +1344,48 @@
     }
 
 
+    // A run's call log, fetched again only when the run has logged more calls since.
+    let calls = { key: null, data: null };
+    async function renderCalls(run) {
+      const key = `${run.id}|${run.spend.calls}|${run.going}`;
+      if (calls.key !== key) {
+        try {
+          calls = { key, data: await (await fetch(`${API}/calls?run=${encodeURIComponent(run.id)}`, { cache: 'no-store' })).json() };
+        } catch (e) {
+          $('callBody').innerHTML = '<tr><td colspan="7">The call log could not be loaded</td></tr>';
+          return;
+        }
+      }
+      if (activeFilter !== 'calls' || activeRun() !== run) return;
+      const { steps = [], calls: rows = [] } = calls.data || {};
+      const total = steps.reduce((a, s) => a + s.cost, 0);
+      const secs = s => s == null ? '' : `${s.toFixed(1)}`;
+      $('callBody').innerHTML = !rows.length ? '<tr><td colspan="7">No calls logged for this run</td></tr>'
+        : steps.map(s => `
+          <tr class="row-step">
+            <td>${esc(s.step)}</td>
+            <td colspan="3">${plural(s.calls, 'model call')} · ${plural(s.ebay, 'eBay search')}</td>
+            <td>${total ? Math.round(100 * s.cost / total) : 0}% of the cost</td>
+            <td>${usd(s.cost, 4)}</td>
+            <td>${secs(s.secs)}</td>
+          </tr>`).join('') + rows.map(r => `
+          <tr class="${r.error ? 'row-failed' : ''}">
+            <td>${esc(r.step || '')}</td>
+            <td class="pn-code">${esc(r.photo || '')}</td>
+            <td><span title="${esc(r.model || '')}">${esc(r.kind === 'ebay' ? r.model : (r.model || '').split('/').pop())}</span><div class="part-sub">${esc(r.tag || '')}</div></td>
+            <td>${esc(r.why || (r.saved ? 'saved search' : ''))}</td>
+            <td class="call-found">${esc(r.error ? `FAILED: ${r.error}` : r.found || '')}</td>
+            <td>${usd(r.cost || 0, 4)}</td>
+            <td>${secs(r.secs)}</td>
+          </tr>`).join('');
+    }
+
     function renderSheet() {
       const run = activeRun();
+      const callView = activeFilter === 'calls' && !!run;
+      $('callWrap').hidden = !callView;
+      $('sheetWrap').hidden = callView;
+      if (callView) renderCalls(run);
       if (!run) {
         const folder = FOLDERS.find(f => f.id === selected.folder);
         activeSheetNameEl.textContent = folder ? `${folder.name}.xlsx` : '—';

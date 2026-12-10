@@ -439,6 +439,55 @@ def spend_checks():
         check("ledger tokens", (line["cost"], line["prompt_tokens"], line["completion_tokens"], line["reasoning_tokens"]),
               (0.001, 1200, 80, 30))
 
+        # a2. the call log: each line carries its step, part photo and why, in helper threads too
+        def last():
+            return json.loads(c.LEDGER.read_text().splitlines()[-1])
+        with c.log_as(step="pick and price", photo="001.jpg"):
+            with c.log_as(why="search by photo"):
+                c.log_spend("chat", "m", 0.001, {"tag": "x"})
+                check("call log: step, photo and why", (last()["step"], last()["photo"], last()["why"]),
+                      ("pick and price", "001.jpg", "search by photo"))
+            c.log_spend("chat", "m", 0.001, {"tag": "y"})
+            check("call log: an inner block's why ends with it", "why" in last(), False)
+            c.all_at_once(lambda i: c.log_spend("chat", "m", 0, {"tag": f"t{i}"}), [1, 2])
+            check("call log: helper threads keep the step and photo",
+                  {(json.loads(l)["tag"], json.loads(l).get("photo")) for l in c.LEDGER.read_text().splitlines()[-2:]},
+                  {("t1", "001.jpg"), ("t2", "001.jpg")})
+        c.log_spend("chat", "m", 0.001, {"tag": "z"})
+        check("call log: nothing carried after the block", "step" in last(), False)
+        check("call log: what a call found, on one short line", c.short("a\n b " + "x" * 400, 20), "a b " + "x" * 15 + "…")
+
+        # a3. every eBay search is logged, a saved one too, and a failed model call says why
+        (tmp / "ebay_q").mkdir()
+        c.CACHE = tmp / "ebay_q"
+        import hashlib
+        key = hashlib.sha1(f"1K0615601|200|{c.CAR_PARTS_CATEGORY}".encode()).hexdigest()[:16]
+        (c.CACHE / f"ebay_{key}.json").write_text(json.dumps({"q": "1K0615601", "items": [{}, {}]}))
+        with c.log_as(step="eBay check", photo="001.jpg"):
+            c.ebay_search_raw("1K0615601")
+        check("call log: a saved eBay search", {k: last().get(k) for k in ("kind", "tag", "found", "saved", "cost", "step")},
+              {"kind": "ebay", "tag": "1K0615601", "found": "2 listings", "saved": True, "cost": 0, "step": "eBay check"})
+        c.CACHE = tmp
+        import io, urllib.error, urllib.request
+        urlopen, key_before = urllib.request.urlopen, os.environ.get("OPENROUTER_API_KEY")
+        os.environ["OPENROUTER_API_KEY"] = "test-key"   # never sent: the call is refused before it leaves
+
+        def refuse(*a, **k):
+            raise urllib.error.HTTPError("u", 400, "bad", {}, io.BytesIO(b"bad request"))
+        urllib.request.urlopen = refuse
+        try:
+            c.chat("m", [], tag="visual_gate")
+        except RuntimeError:
+            pass
+        finally:
+            urllib.request.urlopen = urlopen
+            if key_before is None:
+                os.environ.pop("OPENROUTER_API_KEY")
+            else:
+                os.environ["OPENROUTER_API_KEY"] = key_before
+        check("call log: a failed model call", (last()["tag"], last()["cost"], last()["error"]),
+              ("visual_gate", 0, "OpenRouter HTTP 400: bad request"))
+
         # b. a saved read is reused for the same photo, model, prompt and vehicle, at cost 0
         photo = tmp / "001.jpg"
         photo.write_bytes(b"photo bytes A")

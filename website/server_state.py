@@ -86,9 +86,12 @@ def sheet_lines(path):
 
 
 def spend_of(rows):
-    """A cost log's rows added up: cost (US dollars), model calls and tokens, overall and per model."""
+    """A call log's model and Jev calls added up: cost (US dollars), calls and tokens, overall and per
+    model. Its eBay searches cost nothing and are not model calls, so they are left out."""
     out = {"cost": 0.0, "calls": 0, "tokens": 0, "models": {}}
     for r in rows:
+        if r.get("kind") == "ebay":
+            continue
         cost = r.get("cost") if isinstance(r.get("cost"), (int, float)) else 0.0
         tokens = sum(r.get(k) or 0 for k in ("prompt_tokens", "completion_tokens", "reasoning_tokens")
                      if isinstance(r.get(k), (int, float)))
@@ -98,6 +101,25 @@ def spend_of(rows):
             total["calls"] += 1
             total["tokens"] += tokens
     return out
+
+
+CALL_FIELDS = ("t", "kind", "model", "cost", "step", "photo", "why", "tag", "found", "error", "secs", "saved", "reused")
+
+
+def call_log(run_dir):
+    """A run's call log (spend.jsonl) for the page: every line, oldest first, and the lines added up
+    per step (cost, model calls, eBay searches, seconds), costliest step first. Lines from before the
+    log said the step are put under "not recorded"."""
+    calls = [{k: r[k] for k in CALL_FIELDS if r.get(k) is not None}
+             for r in read_jsonl(Path(run_dir) / "spend.jsonl")]
+    steps = {}
+    for r in calls:
+        s = steps.setdefault(r.get("step") or "not recorded", {"cost": 0.0, "calls": 0, "ebay": 0, "secs": 0.0})
+        s["cost"] += r.get("cost") if isinstance(r.get("cost"), (int, float)) else 0.0
+        s["ebay" if r.get("kind") == "ebay" else "calls"] += 1
+        s["secs"] += r.get("secs") if isinstance(r.get("secs"), (int, float)) else 0.0
+    return {"calls": calls,
+            "steps": sorted(({"step": k, **v} for k, v in steps.items()), key=lambda s: -s["cost"])}
 
 
 def run_dirs(storage):

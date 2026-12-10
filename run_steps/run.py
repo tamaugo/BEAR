@@ -47,7 +47,8 @@ def read_all(photos, read, tick=None):
 
     def one(p):
         try:
-            return read(p)
+            with c.log_as(step="photo read", photo=p.name):
+                return read(p)
         except Exception as e:
             if stops_run(e):
                 raise
@@ -61,7 +62,8 @@ def read_all(photos, read, tick=None):
     # The reading model failed on some photos (a busy spell): give each one more try at the end.
     for p in [p for p in photos if errors.get(p.name, ("",))[0] == FAIL_READ]:
         try:
-            reads[p.name] = read(p)
+            with c.log_as(step="photo read", photo=p.name):
+                reads[p.name] = read(p)
             del errors[p.name]
         except Exception as e:
             if stops_run(e):
@@ -112,13 +114,19 @@ def process(name, s1, vehicle, make, photo_path=None):
                               for the 'Null part ID test' tab
       BEAR_NULL_PART_ID=on    null part ID fills the main tab and today's no-number pricing does not run
     Rows that failed because a service was down are not null parts and keep their error."""
+    with c.log_as(photo=name, step="pick and price"):   # the steps before it and after it say their own
+        return process_photo(name, s1, vehicle, make, photo_path)
+
+
+def process_photo(name, s1, vehicle, make, photo_path):
     line, tr = process_number(name, s1, vehicle, make, photo_path)
     if not (line.endswith(NO_NUMBER_LEFT) and s1):
         return line, tr
     mode = null_part_id.mode()
     if mode == "on":
-        res = null_part_id.identify(name, s1, vehicle, photo_path,
-                                    fail_cause=fail_cause, stops_run=stops_run)
+        with c.log_as(step="null part ID"):
+            res = null_part_id.identify(name, s1, vehicle, photo_path,
+                                        fail_cause=fail_cause, stops_run=stops_run)
         res["mode"] = "on"
         tr["null_part_id"] = res
         if res["outcome"] == "priced":
@@ -131,7 +139,7 @@ def process(name, s1, vehicle, make, photo_path=None):
     today_line = line
     if price_without_number.enabled():
         tr["to_stage4"] = True
-        with c.track_spend() as today_spent:
+        with c.track_spend() as today_spent, c.log_as(step="no-number pricing"):
             try:
                 priced, tr["no_number"] = price_without_number.price(name, s1, vehicle, photo_path)
             except Exception as e:   # eBay or Jev failing here keeps today's row; a spend stop still stops
@@ -143,8 +151,9 @@ def process(name, s1, vehicle, make, photo_path=None):
             tr["market_titles"] = tr["no_number"].pop("market_titles", [])
             today_line = priced
     if mode == "test":
-        res = null_part_id.identify(
-            name, s1, vehicle, photo_path, fail_cause=fail_cause, stops_run=stops_run)
+        with c.log_as(step="null part ID", why="test: beside no-number pricing"):
+            res = null_part_id.identify(
+                name, s1, vehicle, photo_path, fail_cause=fail_cause, stops_run=stops_run)
         res["mode"] = "test"
         tr["null_part_id"] = res
     return today_line, tr
@@ -157,7 +166,8 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     brands = check_on_ebay.brand_readings(s1)
     if brands:
         tr["brand_dropped"] = brands
-    verified = check_on_ebay.verify(s1, make)
+    with c.log_as(step="eBay check"):
+        verified = check_on_ebay.verify(s1, make)
     tr["verified"] = [{"text": v["text"], "n": len(v["listings"]), "make": v["make_hits"],
                        "err": v.get("error")} for v in verified]
     if verified and all(v.get("error") for v in verified):
@@ -168,7 +178,8 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     # (150 substring hits) must not suppress the rescue (IMG_3931, pt2).
     if not any(len(v["listings"]) >= retry_hard_reads.STRONG and v["cand"].get("role") == "primary" for v in live):
         # hard read: try confusable-character / revision-suffix rescues
-        rescued = retry_hard_reads.rescue(s1, make, ebay_errors)
+        with c.log_as(step="hard-read retry"):
+            rescued = retry_hard_reads.rescue(s1, make, ebay_errors)
         tr["rescued"] = [{"text": v["text"], "n": len(v["listings"]), "from": v["cand"].get("read_as"),
                           "how": v["cand"].get("rescue")} for v in rescued]
         live = pick_and_price.drop_substring_readings(live + rescued)
@@ -176,13 +187,14 @@ def process_number(name, s1, vehicle, make, photo_path=None):
                 [a for x in s1.get("candidates") or [] if x.get("role") in ("primary", "unclear") for a in x.get("alt_readings") or []]
     raw_reads = [r for r in raw_reads if r]
     if not live and photo_path and raw_reads:
-        st, tok = possible_matches.corroborate(photo_path, "", raw_reads)
-        tr["image_corroboration"] = (st, tok)
-        if st == "better":
-            items, err = check_on_ebay.ebay_for(tok)
-            if items:
-                live = [{"text": tok, "cand": {"role": "primary", "rescue": "image-corroborated"},
-                         "listings": items, "make_hits": 0}]
+        with c.log_as(why="search by photo: no reading is on eBay"):
+            st, tok = possible_matches.corroborate(photo_path, "", raw_reads)
+            tr["image_corroboration"] = (st, tok)
+            if st == "better":
+                items, err = check_on_ebay.ebay_for(tok)
+                if items:
+                    live = [{"text": tok, "cand": {"role": "primary", "rescue": "image-corroborated"},
+                             "listings": items, "make_hits": 0}]
     if not live:
         if ebay_errors:   # a search that failed might have found it: say eBay, not "no listing"
             tr["ebay_errors"] = ebay_errors[:20]
@@ -196,7 +208,8 @@ def process_number(name, s1, vehicle, make, photo_path=None):
         if not (len(prim) == 1 and prim[0] is chosen):
             weak = True  # low confidence: see if the photo search knows a better number
     if weak and photo_path:
-        st, tok = possible_matches.corroborate(photo_path, chosen["text"], raw_reads)
+        with c.log_as(why="search by photo: the chosen number is weak"):
+            st, tok = possible_matches.corroborate(photo_path, chosen["text"], raw_reads)
         tr["image_corroboration"] = (st, tok)
         if st == "better" and c.norm(tok) not in {c.norm(v["text"]) for v in live}:
             items, err = check_on_ebay.ebay_for(tok)
@@ -312,13 +325,15 @@ def finish(out_dir, photo_dir, vehicle, spend0, n):
     """Names, results.xlsx and fallback look-alikes."""
     print("Building results.xlsx ...", file=sys.stderr, flush=True)
     try:
-        print(build_lines.main(out_dir, vehicle))
+        with c.log_as(step="building the lines"):
+            print(build_lines.main(out_dir, vehicle))
     except build_lines.Stop as e:
         build_lines.stop_exit(e)
     if null_part_id.mode() == "on":
         print("Adding fallback look-alikes for unpriced null parts ...", file=sys.stderr, flush=True)
         try:
-            added = null_part_id.apply_fallbacks(out_dir, vehicle)
+            with c.log_as(step="possible matches"):
+                added = null_part_id.apply_fallbacks(out_dir, vehicle)
             if added:
                 print(f"Added {added} fallback look-alike lines (shaded, check by eye) in results.xlsx")
         except Exception as e:
@@ -326,7 +341,8 @@ def finish(out_dir, photo_dir, vehicle, spend0, n):
     else:
         print("Looking for possible matches for unpriced photos ...", file=sys.stderr, flush=True)
         try:
-            added = possible_matches.main(out_dir, photo_dir, vehicle)
+            with c.log_as(step="possible matches"):
+                added = possible_matches.main(out_dir, photo_dir, vehicle)
             if added:
                 print(f"Added {added} look-alike lines (shaded, check by eye) in place of unpriced photos in results.xlsx")
         except Exception as e:  # hints are a convenience; never fail the run over them
