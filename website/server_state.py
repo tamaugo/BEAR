@@ -13,6 +13,7 @@ sys.path.insert(0, str(REPO / "discordbot"))
 sys.path.insert(0, str(REPO / "run_steps"))
 import folders as fo  # noqa: E402
 import heartbeat as hb  # noqa: E402  (the .env reader the bot uses)
+import upkeep as up  # noqa: E402
 
 # Folders in <storage> that hold no runs. website/ holds the BEAR website's runs, and its folders and
 # notes in website/folders/ and website/running/ (website_folders.py, process_folder.py).
@@ -200,7 +201,7 @@ def runs(storage, usage):
             "started": started, "finished": u.get("t"), "outcome": info.get("outcome") or u.get("outcome"),
             "going": f"{where}/{name}" in going,
             "problem": {"code": problem, "meaning": fo.ERRORS.get(problem, ("",))[0]} if problem else None,
-            "parts": u.get("parts"), "priced": u.get("priced"), "test_mode": bool(u.get("dev")),
+            "parts": u.get("parts"), "priced": u.get("priced"), "test_mode": up.simulated(u),
             "spend": spend_of(spend_rows), "lines": lines, "has_sheet": lines is not None,
             "photos": photos, "error_codes": sorted(codes),
         })

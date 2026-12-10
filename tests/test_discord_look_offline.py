@@ -56,9 +56,9 @@ m = MARKER.match(discord_posts.folder_card("Q184", CAR)["content"])
 check("odd names show as typed", discord_posts.folder_card("Q_1_ *x*", CAR)["content"] == "\N{FILE FOLDER} Folder **Q\\_1\\_ \\*x\\***")
 check("marker exactly matches the backend", discord_posts.folder_card("Q184", CAR)["content"] == marker("Q184"))
 check("marker reads back", m and m.group(1) == "Q184")
-fits("folder", discord_posts.folder_card("Q184", CAR, dev=True))
+fits("folder", discord_posts.folder_card("Q184", CAR, test_mode=True))
 for state in ("checking", "waiting", "downloading", "queued", "running"):
-    p = discord_posts.run_card(state, "Q184", CAR, parts=12, got=3, queue_ahead=2, since=1, max_runs=2, dev=True)
+    p = discord_posts.run_card(state, "Q184", CAR, parts=12, got=3, queue_ahead=2, since=1, max_runs=2, test_mode=True)
     fits(state, p)
     if state not in ("checking", "waiting"):
         check(f"{state} says Running x parts", "Running 12 parts" in p["embeds"][0]["title"])
@@ -70,7 +70,7 @@ try:
     fails.append("unknown state accepted")
 except ValueError:
     pass
-fits("done", discord_posts.done_card("Q184", CAR, 12, 10, "Q184.xlsx", 9, dev=True))
+fits("done", discord_posts.done_card("Q184", CAR, 12, 10, "Q184.xlsx", 9, test_mode=True))
 check("done says 2 not priced", "2 not priced" in discord_posts.done_card("Q", CAR, 12, 10, "f.xlsx")["embeds"][0]["description"])
 check("done all priced has no 'not priced'", "not priced" not in discord_posts.done_card("Q", CAR, 5, 5, "f.xlsx")["embeds"][0]["description"])
 fits("status empty", discord_posts.status_card([], 2, 1000))
@@ -139,15 +139,15 @@ fits("summary, a full week of big numbers", discord_posts.summary_card({**week, 
                                                                                "cost": 123.45}] * 7}, 99999.0))
 
 # Renaming: every state fits, the offer says when it closes, the done card names the zips.
-fits("stopped", discord_posts.stopped_card("Q184", dev=True))
-fits("stopped by a restart", discord_posts.stopped_card("Q184", dev=True, restarted=True))
+fits("stopped", discord_posts.stopped_card("Q184", test_mode=True))
+fits("stopped by a restart", discord_posts.stopped_card("Q184", test_mode=True, restarted=True))
 restart = discord_posts.stopped_card("Q184", restarted=True)["embeds"][0]
 check("restart card says what happened", "Stopped by a restart" in restart["title"] and "**/run**" in restart["description"])
 check("restart card says folder, not box", "box" not in str(restart) and "folder" in restart["description"])
 for state in ("offer", "skipped", "stopped", "nothing", "waiting", "saving", "posting", "done"):
     fits(f"rename {state}", discord_posts.rename_card(state, "MYSKU", "Q184", deadline=100, photos=40, got=10, zips=3,
                                              first="MYSKU-1.jpg", last="MYSKU-40.jpg", others=2,
-                                             too_big=[f"MYSKU-{i}.jpg" for i in range(30)], dev=True))
+                                             too_big=[f"MYSKU-{i}.jpg" for i in range(30)], test_mode=True))
 check("offer shows the deadline", "<t:100:R>" in discord_posts.rename_card("offer", deadline=100)["embeds"][0]["description"])
 done = discord_posts.rename_card("done", "MYSKU", "Q184", photos=6, zips=2, first="MYSKU-1.jpg", last="MYSKU-6.jpg")["embeds"][0]
 check("done names the photos", "`MYSKU-1.jpg` to `MYSKU-6.jpg`" in done["description"] and "2 zips" in done["description"])
@@ -164,13 +164,22 @@ except ValueError:
 
 # GLOSSARY.md: say "test mode", not the old name. The setting stays BEAR_SIM.
 # The old name is built here so this file does not contain the words it is looking for.
-old_name = "de" + "v mode"
+# The code name is the same word: a function, argument or flag called that is what the next
+# change copies, and the phrase comes back with it. Older usage-log lines are read in
+# upkeep.simulated, which builds the old field name the same way, so this file can keep
+# looking for the whole word.
+old_phrase = "de" + "v mode"
+old_word = "de" + "v"
 for path in sorted(ROOT.rglob("*.py")):
     if "__pycache__" in path.parts:
         continue
     for n, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
-        if old_name in line.lower():
-            check(f"{path.relative_to(ROOT)}:{n} says {old_name!r}. Say test mode. The setting stays BEAR_SIM", False)
+        low = line.lower()
+        if old_phrase in low:
+            check(f"{path.relative_to(ROOT)}:{n} says {old_phrase!r}. Say test mode. The setting stays BEAR_SIM", False)
+        elif re.search(r"\b" + old_word + r"\b", line):
+            check(f"{path.relative_to(ROOT)}:{n} names it {old_word!r}. Call it test_mode. "
+                  "The setting stays BEAR_SIM. An old usage-log line is read in upkeep.simulated", False)
 
 if fails:
     print("\n".join("FAIL " + f for f in fails))
