@@ -481,8 +481,21 @@ def jev_assets_check():
     check("no assets: body unchanged", sorted(sent[1]), ["model", "questions", "state"])
 
 
+def one_copy_checks():
+    """The listing rules (this car, this part) are one function. A second copy in null part ID
+    would pass these checks on its own and then drift. Jev's kind-of-part question stays separate:
+    null part ID's is stricter."""
+    import null_part_id as NP
+    shared = ("side_marker", "car_words", "part_queries", "names_part", "names_car", "fits_car",
+              "search", "marks", "judged_listings", "_photo_b64", "_id", "ask_name")
+    for name in shared:
+        check(f"{name} is the one copy in match_the_part.py", getattr(s4, name) is getattr(NP, name), True)
+    check("null part ID keeps its own stricter kind-of-part question", s4.same_kind is NP.same_kind, False)
+
+
 if __name__ == "__main__":
     unit_checks()
+    one_copy_checks()
     pipeline_checks()
     sheet_checks()
     card_location_checks()
