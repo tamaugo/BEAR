@@ -93,17 +93,17 @@ class Replay:
 
 def replay(case, trusting=False):
     rp = Replay(case, trusting)
-    saved = (R.s2.ebay_for, R.possible_matches.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
-             R.s4.possible_matches.search_by_image)
-    R.s2.ebay_for, R.possible_matches.corroborate, R.s2b.visual_gate, c.jev = rp.ebay_for, rp.corroborate, rp.visual_gate, rp.jev
+    saved = (R.check_on_ebay.ebay_for, R.possible_matches.corroborate, R.retry_hard_reads.visual_gate, c.jev, c.ebay_search_raw,
+             R.price_without_number.possible_matches.search_by_image)
+    R.check_on_ebay.ebay_for, R.possible_matches.corroborate, R.retry_hard_reads.visual_gate, c.jev = rp.ebay_for, rp.corroborate, rp.visual_gate, rp.jev
     c.ebay_search_raw = lambda *a, **k: []              # no-number pricing's searches were never saved
-    R.s4.possible_matches.search_by_image = lambda *a, **k: []
+    R.price_without_number.possible_matches.search_by_image = lambda *a, **k: []
     try:
         photo = TMP / case["photo"]
         return R.process(case["photo"], case["s1"], case["vehicle"], case["vehicle"].split()[0], photo)
     finally:
-        (R.s2.ebay_for, R.possible_matches.corroborate, R.s2b.visual_gate, c.jev, c.ebay_search_raw,
-         R.s4.possible_matches.search_by_image) = saved
+        (R.check_on_ebay.ebay_for, R.possible_matches.corroborate, R.retry_hard_reads.visual_gate, c.jev, c.ebay_search_raw,
+         R.price_without_number.possible_matches.search_by_image) = saved
 
 
 def same_part_line(line):
@@ -123,8 +123,8 @@ def main():
         rows.append((where, case["old_line"], line))
         if case["wrong"]:
             check(f"{where}: the wrong line is gone", same_part_line(line) == same_part_line(case["old_line"]), False)
-            check(f"{where}: sent to stage 4", tr.get("to_stage4"), True)
-            check(f"{where}: FAILED here (stage 4 has no saved searches)", line.split("|")[1].strip(), "FAILED")
+            check(f"{where}: sent to no-number pricing", tr.get("to_stage4"), True)
+            check(f"{where}: FAILED here (no-number pricing has no saved searches)", line.split("|")[1].strip(), "FAILED")
         else:
             check(f"{where}: right line unchanged", same_part_line(line), same_part_line(case["old_line"]))
             check(f"{where}: passed the part-type check", [t["ok"] for t in tr["type_check"]][-1:], [True])

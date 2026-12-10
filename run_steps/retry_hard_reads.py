@@ -13,7 +13,7 @@ import itertools, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
-import check_on_ebay as s2
+import check_on_ebay
 
 STRONG = 3
 MAX_VARIANTS = 60
@@ -44,11 +44,11 @@ def suffix_base(text):
 
 def rescue_candidates(s1):
     cands = [x for x in (s1.get("candidates") or []) if x.get("role") in ("primary", "unclear")
-             and len(c.norm(x.get("text") or "")) >= 6 and not s2.is_brand(x.get("text"))]
+             and len(c.norm(x.get("text") or "")) >= 6 and not check_on_ebay.is_brand(x.get("text"))]
     out = []
     for x in cands:
         for t in [x["text"]] + list(x.get("alt_readings") or []):
-            if s2.is_brand(t):
+            if check_on_ebay.is_brand(t):
                 continue
             base = suffix_base(t)
             if base:
@@ -68,7 +68,7 @@ def rescue(s1, make, errors=None):
     to `errors` instead of being taken as "no listing", so the row can say eBay was unavailable."""
     found = []
     for t, cand in rescue_candidates(s1):
-        items, err = s2.ebay_for(t, quick=True)
+        items, err = check_on_ebay.ebay_for(t, quick=True)
         if err and errors is not None:
             errors.append(f"{t}: {err}")
         if items:
