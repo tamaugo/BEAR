@@ -146,9 +146,9 @@ def _post(embed, content=None):
     return {"content": _cut(content, LIMITS["content"]) if content else None, "embeds": [embed]}
 
 
-def _footer(dev=False, extra=None):
+def _footer(test_mode=False, extra=None):
     bits = [extra] if extra else []
-    if dev:
+    if test_mode:
         bits.append("TEST MODE: simulated, no credit spent")
     return " · ".join(bits) or None
 
@@ -174,20 +174,20 @@ def kwargs(post):
 
 # --- Folder marker -------------------------------------------------------------------------------
 
-def folder_card(name, car, dev=False):
+def folder_card(name, car, test_mode=False):
     """The /newfolder reply. The content line must stay exactly "📁 Folder **<name>**": /run finds the
     folder by reading it back (folders.MARKER)."""
     how = ("**1.** Upload the **part-number photos**, any way you like\n"
            "**2.** **/run** when the folder is done")
-    return _post(_embed(BRAND, description=f"**{car}**\n\n{how}", footer=_footer(dev, "Every photo is one part")),
+    return _post(_embed(BRAND, description=f"**{car}**\n\n{how}", footer=_footer(test_mode, "Every photo is one part")),
                  content=f"{FOLDER} Folder **{shown(name)}**")
 
 
-def partid_folder_card(name, car, dev=False):
+def partid_folder_card(name, car, test_mode=False):
     """The /newfolder reply in #part-id: the folder, its car, and what to do next."""
     how = ("**1.** Post the **part photos**: each gets a card. Check its number and pick where it goes on the car\n"
            "**2.** **/sheet** when the folder is done: BEAR prices it straight away")
-    return _post(_embed(BRAND, description=f"**{car}**\n\n{how}", footer=_footer(dev, "Every photo is one part")),
+    return _post(_embed(BRAND, description=f"**{car}**\n\n{how}", footer=_footer(test_mode, "Every photo is one part")),
                  content=f"{FOLDER} Folder **{shown(name)}**")
 
 
@@ -202,7 +202,7 @@ def open_folder_warning(previous):
 # the next state. done_card / problem_card are the last edit.
 
 def run_card(state, folder, car, parts=None, got=None, queue_ahead=None, since=None,
-             wait_seconds=None, max_runs=None, dev=False):
+             wait_seconds=None, max_runs=None, test_mode=False):
     """state: checking | waiting | downloading | queued | running. folder is None while /run is
     still looking for it."""
     p = _plural(parts, "part") if parts is not None else None
@@ -229,10 +229,10 @@ def run_card(state, folder, car, parts=None, got=None, queue_ahead=None, since=N
     if parts is not None and state in ("downloading", "queued", "running"):
         desc += (f"\n\n*Uploaded more than {p}? Some photos aren't in this folder. "
                  f"Add them and **/run** again once this one is done.*")
-    return _post(_embed(colour, title, desc, footer=_footer(dev)))
+    return _post(_embed(colour, title, desc, footer=_footer(test_mode)))
 
 
-def done_card(folder, car, parts, priced, filename, minutes=None, dev=False, late=0):
+def done_card(folder, car, parts, priced, filename, minutes=None, test_mode=False, late=0):
     """Last edit of the run card when the spreadsheet is ready. The spreadsheet itself is attached to
     the same message (or posted right under it if the card can't take a file).
     late: photos (or zips) uploaded to the folder after /run had started, so not in this spreadsheet."""
@@ -245,10 +245,10 @@ def done_card(folder, car, parts, priced, filename, minutes=None, dev=False, lat
                      f"{'is' if late == 1 else 'are'} not in this spreadsheet. **/run** again to price the whole folder.")
     extra = f"took {minutes} min" if minutes is not None else None
     return _post(_embed(GREEN, f"\N{WHITE HEAVY CHECK MARK} {shown(folder)} · Done", "\n".join(lines),
-                        footer=_footer(dev, extra)))
+                        footer=_footer(test_mode, extra)))
 
 
-def problem_card(folder, code, error_channel_id, photo_links=(), dev=False, partial=False):
+def problem_card(folder, code, error_channel_id, photo_links=(), test_mode=False, partial=False):
     """Last edit of the run card (or a new message) when something went wrong.
     photo_links: jump URLs of the exact photos that caused a D05/D06, so a phone user can tap to them.
     partial=True: the spreadsheet was posted but some parts were lost to this problem."""
@@ -266,10 +266,10 @@ def problem_card(folder, code, error_channel_id, photo_links=(), dev=False, part
     name = f"{shown(folder)} · " if folder else ""
     title = f"\N{CROSS MARK} {name}{TITLES.get(code, 'Problem')}" if not partial else \
         f"\N{WARNING SIGN} {name}Some parts not priced"
-    return _post(_embed(RED if not partial else AMBER, title, desc, footer=_footer(dev, code)))
+    return _post(_embed(RED if not partial else AMBER, title, desc, footer=_footer(test_mode, code)))
 
 
-def stopped_card(folder, dev=False, restarted=False):
+def stopped_card(folder, test_mode=False, restarted=False):
     """Last edit of the run card after /quit. restarted=True: the bot was restarted (an update or a
     fix) while the folder was running, and the run went with it."""
     name = f"{shown(folder)} · " if folder else ""
@@ -277,10 +277,10 @@ def stopped_card(folder, dev=False, restarted=False):
         return _post(_embed(RED, f"\N{BLACK SQUARE FOR STOP} {name}Stopped by a restart",
                             "BEAR was restarted (an update or a fix) while this folder was running, so it "
                             "stopped. Nothing more is posted for it. Use **/run** to start it again.",
-                            footer=_footer(dev)))
+                            footer=_footer(test_mode)))
     return _post(_embed(RED, f"\N{BLACK SQUARE FOR STOP} {name}Stopped",
                         "Stopped with **/quit**: nothing more is posted for this folder. **/run** starts it again.",
-                        footer=_footer(dev)))
+                        footer=_footer(test_mode)))
 
 
 # --- Renaming the photos -------------------------------------------------------------------------
@@ -288,7 +288,7 @@ def stopped_card(folder, dev=False, restarted=False):
 # offer -> skipped, or waiting -> saving -> posting -> done / nothing / stopped.
 
 def rename_card(state, sku=None, folder=None, deadline=None, photos=None, got=None, zips=None,
-                first=None, last=None, others=0, too_big=(), alone=False, dev=False):
+                first=None, last=None, others=0, too_big=(), alone=False, test_mode=False):
     """alone=True for /rename on its own (no spreadsheet to wait for)."""
     tag = f"{TAG} {shown(sku)} · " if sku else f"{TAG} "
     if state == "offer":
@@ -296,16 +296,16 @@ def rename_card(state, sku=None, folder=None, deadline=None, photos=None, got=No
                             "Tap **Rename photos** and type a SKU. Every photo in this folder comes back "
                             "named `SKU-1`, `SKU-2` ... in a zip, after the spreadsheet.\n"
                             f"Closes {_when(deadline)}. Leave it and the photos aren't renamed.",
-                            footer=_footer(dev, "/quit stops the whole run")))
+                            footer=_footer(test_mode, "/quit stops the whole run")))
     if state == "skipped":
-        return _post(_embed(GREY, f"{TAG} Not renamed", "No SKU given, photos not renamed.", footer=_footer(dev)))
+        return _post(_embed(GREY, f"{TAG} Not renamed", "No SKU given, photos not renamed.", footer=_footer(test_mode)))
     if state == "stopped":
         return _post(_embed(RED, f"\N{BLACK SQUARE FOR STOP} {tag}Stopped",
-                            "Stopped with **/quit**: no zip will be posted.", footer=_footer(dev)))
+                            "Stopped with **/quit**: no zip will be posted.", footer=_footer(test_mode)))
     if state == "nothing":
         where = f"folder **{shown(folder)}**" if folder else "this folder"
         return _post(_embed(GREY, f"{tag}Nothing to rename", f"There are no photos in {where}.",
-                            footer=_footer(dev)))
+                            footer=_footer(test_mode)))
     if state == "waiting":
         line = "Waiting for the folder's photos ..."
     elif state == "saving":
@@ -323,11 +323,11 @@ def rename_card(state, sku=None, folder=None, deadline=None, photos=None, got=No
             lines.append(f"Too big for Discord, kept on the server: {listed}"
                          + (f" and {len(too_big) - 10} more" if len(too_big) > 10 else "") + ".")
         return _post(_embed(GREEN, f"{TAG} {shown(sku)} · {_plural(photos, 'photo')} renamed",
-                            "\n".join(lines), footer=_footer(dev)))
+                            "\n".join(lines), footer=_footer(test_mode)))
     else:
         raise ValueError(f"unknown rename state {state!r}")
     title = f"{tag}Renaming {_plural(photos, 'photo')}" if photos else f"{tag}Renaming"
-    return _post(_embed(GREY, title, line, footer=_footer(dev)))
+    return _post(_embed(GREY, title, line, footer=_footer(test_mode)))
 
 
 def zip_post(zip_file, n, total, first, last):
@@ -338,7 +338,7 @@ def zip_post(zip_file, n, total, first, last):
 
 # --- Error channel -------------------------------------------------------------------------------
 
-def error_report(folder, code, meaning, fix, channel_id, car=None, detail="", jump_url=None, dev=False):
+def error_report(folder, code, meaning, fix, channel_id, car=None, detail="", jump_url=None, test_mode=False):
     """The error channel post. meaning/fix are the owner-facing text (folders.ERRORS). The content
     line keeps the agreed format so it reads right in notifications and search:
     **Q184** encountered an issue — `BEAR-D05` — fix: ..."""
@@ -349,7 +349,7 @@ def error_report(folder, code, meaning, fix, channel_id, car=None, detail="", ju
     desc = meaning
     if detail:
         desc += "\n```\n" + detail.replace("```", "'''")[:1400] + "\n```"
-    return _post(_embed(RED, f"{TITLES.get(code, 'Problem')} · {code}", desc, fields, _footer(dev)), content=content)
+    return _post(_embed(RED, f"{TITLES.get(code, 'Problem')} · {code}", desc, fields, _footer(test_mode)), content=content)
 
 
 def update_requested(who, forced=False):
@@ -413,7 +413,7 @@ def ebay_warning(calls, limit):
                         "Hold big folders until tomorrow. Photos that are hard to read use the most calls."))
 
 
-def health_card(rows, dev=False, daily=False):
+def health_card(rows, test_mode=False, daily=False):
     """/health (everything), or the daily check in the error channel (posted only when something is
     wrong). rows: [(what, ok, text)], ok True / False / None = not checked."""
     mark = {True: "\N{WHITE HEAVY CHECK MARK}", False: "\N{CROSS MARK}", None: "\N{WHITE CIRCLE}"}
@@ -421,10 +421,10 @@ def health_card(rows, dev=False, daily=False):
     title = (f"\N{CROSS MARK} BEAR's daily check found a problem" if daily else
              f"{BEAR} BEAR health: " + ("something needs a look" if bad else "all good"))
     lines = [f"{mark[ok]} **{what}**: {text}" for what, ok, text in rows]
-    return _post(_embed(RED if bad else GREEN, title, "\n".join(lines), footer=_footer(dev)))
+    return _post(_embed(RED if bad else GREEN, title, "\n".join(lines), footer=_footer(test_mode)))
 
 
-def summary_card(s, key_spent=None, dev=False):
+def summary_card(s, key_spent=None, test_mode=False):
     """The weekly summary (error channel, each Monday) and /summary (this week so far). s is
     upkeep.summary(); key_spent is what the OpenRouter key has spent all time, when OpenRouter says."""
     day = lambda d: f"{d.strftime('%a')} {d.day} {d.strftime('%b')}"   # noqa: E731
@@ -456,23 +456,23 @@ def summary_card(s, key_spent=None, dev=False):
     table = "\n".join(f"{d['day']:<11}{_plural(d['runs'], 'run'):>8}{_plural(d['parts'], 'part'):>11}{_usd(d['cost']):>9}"
                       for d in s["days"])
     desc = "\n".join(lines) + (f"\n```\n{table}\n```" if table else "")
-    return _post(_embed(BRAND, title, desc, footer=_footer(dev, "Money is in US dollars, as OpenRouter bills it")))
+    return _post(_embed(BRAND, title, desc, footer=_footer(test_mode, "Money is in US dollars, as OpenRouter bills it")))
 
 
 # --- /status -------------------------------------------------------------------------------------
 
-def status_card(active, max_runs, now, dev=False):
+def status_card(active, max_runs, now, test_mode=False):
     """active: [{"folder", "channel_id", "state", "parts", "since"}]."""
     if not active:
         return _post(_embed(GREY, f"{BEAR} Nothing running",
-                            f"BEAR can price {_plural(max_runs, 'folder')} at once.", footer=_footer(dev)))
+                            f"BEAR can price {_plural(max_runs, 'folder')} at once.", footer=_footer(test_mode)))
     rows = []
     for a in active:
         mins = int((now - a["since"]) // 60)
         parts = f" · {_plural(a['parts'], 'part')}" if a.get("parts") else ""
         rows.append(f"**{shown(a['folder'])}** in <#{a['channel_id']}> · {a['state']}{parts} · {mins} min")
     running = sum(1 for a in active if a["state"] == "running")
-    return _post(_embed(GREY, f"{BEAR} {running} of {max_runs} running", "\n".join(rows), footer=_footer(dev)))
+    return _post(_embed(GREY, f"{BEAR} {running} of {max_runs} running", "\n".join(rows), footer=_footer(test_mode)))
 
 
 # --- Small replies -------------------------------------------------------------------------------

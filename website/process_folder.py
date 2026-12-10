@@ -150,6 +150,6 @@ def record(storage, run_dir, folder, outcome):
                          else (len(list((run_dir / "photos").glob("*"))), 0))
         up.record(storage, "run", channel=PLACE, folder=folder, parts=parts, priced=priced,
                   cost=round(up.spend_total(run_dir / "spend.jsonl"), 6), outcome=outcome,
-                  dev=bool(hb.setting("BEAR_SIM")))
+                  test_mode=bool(hb.setting("BEAR_SIM")))
     except Exception:
         log.exception("can't add the website run %s to the usage log", run_dir.name)

@@ -48,6 +48,26 @@ def check(what, got, want):
         fails.append(f"{what}: got {got!r}, want {want!r}")
 
 
+def agents_map_matches_code():
+    """AGENTS.md is what the next change copies. The #part-id row has to name every channel
+    this code has, and the note about a new test file has to name the test that checks setup.sh."""
+    text = (ROOT / "AGENTS.md").read_text()
+    missing = [n for n in P.CHANNELS if n not in text]
+    if missing:
+        fails.append("AGENTS.md's #part-id map does not name " + ", ".join(missing)
+                     + ". List every name in partid_channel.CHANNELS. "
+                     "The row still said five after part-id-demo was added")
+    if "five #part-id" in text:
+        fails.append("AGENTS.md still says five #part-id channels. "
+                     "List every name in partid_channel.CHANNELS")
+    if "test_repo_offline.py` fails until" in text:
+        fails.append("AGENTS.md says tests/test_repo_offline.py fails when a test is missing from "
+                     "setup.sh. The check is in tests/test_discord_offline.py")
+    if "test_discord_offline.py` fails until" not in text:
+        fails.append("AGENTS.md must say tests/test_discord_offline.py fails until a new test file "
+                     "is listed in discordbot/deploy/setup.sh")
+
+
 class Att:
     def __init__(self, filename):
         self.filename, self.content_type = filename, None
@@ -1083,6 +1103,7 @@ async def server_layout():
         check("layout: from nothing", ([c.name for c in chans], g.made, setting), (P.CHANNELS, P.CHANNELS, chans[1].id))
 
 
+agents_map_matches_code()
 asyncio.run(main())
 if fails:
     print("FAIL\n  " + "\n  ".join(fails))

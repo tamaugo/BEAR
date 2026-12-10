@@ -21,7 +21,6 @@ ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-names-test-"))
 os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
 sys.path.insert(0, str(ROOT / "run_steps"))
-sys.path.insert(0, str(ROOT / "run_steps"))
 import build_lines as a  # noqa: E402
 import run as R  # noqa: E402
 from final_check import run_validator  # noqa: E402

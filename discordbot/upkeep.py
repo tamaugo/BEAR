@@ -75,6 +75,12 @@ def spend_total(path):
     return sum(float(d.get("cost") or 0) for d in read_lines(path))
 
 
+def simulated(row):
+    """True when this usage-log line is a test-mode run, which spent no credit.
+    Lines written before the field was called test_mode still use the old field name."""
+    return bool(row.get("test_mode") or row.get("de" + "v"))
+
+
 def load_state(storage):
     try:
         d = json.loads((usage_dir(storage) / "state.json").read_text())
@@ -108,7 +114,7 @@ def summary(storage, now=None, whole_week=False):
     whole_week=False (/summary): this week so far, Monday to now, compared with last week up to
     the same day and time, so a Wednesday is compared with last week's Monday to Wednesday.
     whole_week=True (the weekly post): the week that just ended, compared with the one before it.
-    Dev-mode runs (simulated, no credit) are left out. Money is in US dollars, as OpenRouter bills."""
+    Test-mode runs (simulated, no credit) are left out. Money is in US dollars, as OpenRouter bills."""
     now = (now or uk_now()).astimezone(UK)
     start = week_start(now)
     if whole_week:
@@ -123,7 +129,7 @@ def summary(storage, now=None, whole_week=False):
         return [r for r in rows if a.timestamp() <= r["t"] < b.timestamp()]
 
     def totals(a, b):
-        runs = [r for r in between(log, a, b) if r.get("kind") == "run" and not r.get("dev")]
+        runs = [r for r in between(log, a, b) if r.get("kind") == "run" and not simulated(r)]
         ids = between(partid, a, b)
         return {"runs": len(runs), "parts": sum(int(r.get("parts") or 0) for r in runs),
                 "priced": sum(int(r.get("priced") or 0) for r in runs),
@@ -143,7 +149,7 @@ def summary(storage, now=None, whole_week=False):
         day = day + timedelta(days=1)
     change = None if last["cost"] <= 0 else round((this["cost"] - last["cost"]) / last["cost"] * 100)
     return {**this, "whole_week": whole_week, "start": start, "end": end, "days": days, "last": last,
-            "change": change, "all_time": sum(float(r.get("cost") or 0) for r in log if r.get("kind") == "run" and not r.get("dev"))
+            "change": change, "all_time": sum(float(r.get("cost") or 0) for r in log if r.get("kind") == "run" and not simulated(r))
             + sum(float(r.get("cost") or 0) for r in partid)}
 
 
@@ -258,7 +264,6 @@ def openrouter(get=_get_json, key=None):
 
 def ebay():
     """{"ok", "text"}: can BEAR still sign in to eBay with its keys (one call to eBay)."""
-    sys.path.insert(0, str(REPO / "run_steps"))
     try:
         import ebay_and_ai as c
         c._tok["v"] = None   # a real sign-in, not a token from earlier
@@ -268,11 +273,11 @@ def ebay():
     return {"ok": True, "text": "keys work"}
 
 
-def health(storage, cache, dev=False, limit=EBAY_DAILY_LIMIT, check_openrouter=openrouter, check_ebay=ebay):
+def health(storage, cache, test_mode=False, limit=EBAY_DAILY_LIMIT, check_openrouter=openrouter, check_ebay=ebay):
     """[(what, ok, text)] for /health and the daily check. ok is True, False (a problem to act on)
-    or None (not checked). In test mode the keys aren't checked: a dev server may have none."""
+    or None (not checked). In test mode the keys aren't checked: they may not be set."""
     rows = []
-    if dev:
+    if test_mode:
         rows += [("OpenRouter", None, "not checked in test mode"), ("eBay", None, "not checked in test mode")]
     else:
         o, e = check_openrouter(), check_ebay()

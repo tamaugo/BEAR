@@ -23,7 +23,6 @@ TMP = Path(tempfile.mkdtemp(prefix="bear-wrong-lines-"))
 os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
 os.environ.pop("BEAR_NO_NUMBER", None)                       # no-number pricing on, as on the server
 sys.path.insert(0, str(ROOT / "run_steps"))
-sys.path.insert(0, str(ROOT / "run_steps"))
 import ebay_and_ai as c  # noqa: E402
 import run as R  # noqa: E402
 
