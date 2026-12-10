@@ -62,7 +62,10 @@ def search_by_image(path, limit=50):
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
             err = e
             time.sleep(1)
-    c.log_ebay("ebay photo search", t0, Path(path).name, error=f"{type(err).__name__}: {err}")
+        except Exception as e:
+            c.log_ebay("ebay photo search", t0, Path(path).name, None, error=f"{type(e).__name__}: {e}")
+            raise
+    c.log_ebay("ebay photo search", t0, Path(path).name, None, error=f"{type(err).__name__}: {err}")
     return []
 
 
@@ -120,7 +123,8 @@ def main(run_dir, photo_dir, vehicle):
             continue
         img = f[4].strip()
         try:
-            found = search_by_image(photo_dir / img)
+            with c.log_as(photo=img):
+                found = search_by_image(photo_dir / img)
         except Exception:   # e.g. a corrupt photo: no hints for it, the others still get theirs
             found = []
         top = rank(found, ctx)[:PER_PHOTO]

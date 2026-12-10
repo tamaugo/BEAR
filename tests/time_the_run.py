@@ -36,7 +36,7 @@ c, build_lines, possible_matches, collect_test_parts = run.c, run.build_lines, r
 
 VEHICLE = "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"
 
-# Seconds each call takes. The model times are medians from the server's cost logs (runs of Oct to
+# Seconds each call takes. The model times are medians from the server's call logs (runs of Oct to
 # Dec 2026: the gap before each call's log line in one-photo runs, and photo reads 6 at a time in
 # bigger ones). The log has no eBay times, so those are estimates.
 WAITS = {

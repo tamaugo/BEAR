@@ -45,7 +45,7 @@ def enabled():
 
 
 def name_part(photo_path, s1, vehicle):
-    """(part description, side). The cost log records this call as no_number_name."""
+    """(part description, side). The call log records this call as no_number_name."""
     return ask_name(photo_path, s1, vehicle, "no_number_name")
 
 

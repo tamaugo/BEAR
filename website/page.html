@@ -1347,7 +1347,7 @@
     // A run's call log, fetched again only when the run has logged more calls since.
     let calls = { key: null, data: null };
     async function renderCalls(run) {
-      const key = `${run.id}|${run.spend.calls}|${run.going}`;
+      const key = `${run.id}|${run.spend.calls}|${run.spend.ebay}|${run.going}`;
       if (calls.key !== key) {
         try {
           calls = { key, data: await (await fetch(`${API}/calls?run=${encodeURIComponent(run.id)}`, { cache: 'no-store' })).json() };
@@ -1357,18 +1357,19 @@
         }
       }
       if (activeFilter !== 'calls' || activeRun() !== run) return;
-      const { steps = [], calls: rows = [] } = calls.data || {};
+      const { steps = [], photos = [], calls: rows = [] } = calls.data || {};
       const total = steps.reduce((a, s) => a + s.cost, 0);
-      const secs = s => s == null ? '' : `${s.toFixed(1)}`;
-      $('callBody').innerHTML = !rows.length ? '<tr><td colspan="7">No calls logged for this run</td></tr>'
-        : steps.map(s => `
+      const secs = s => s == null ? '' : s.toFixed(1);
+      const totals = (list, photo) => list.map(s => `
           <tr class="row-step">
-            <td>${esc(s.step)}</td>
-            <td colspan="3">${plural(s.calls, 'model call')} · ${plural(s.ebay, 'eBay search')}</td>
-            <td>${total ? Math.round(100 * s.cost / total) : 0}% of the cost</td>
+            <td>${photo ? '' : esc(s.name)}</td>
+            <td class="pn-code">${photo ? esc(s.name) : ''}</td>
+            <td colspan="3">${plural(s.calls, 'model call')} · ${plural(s.ebay, 'eBay search')} · ${total ? Math.round(100 * s.cost / total) : 0}% of the cost</td>
             <td>${usd(s.cost, 4)}</td>
             <td>${secs(s.secs)}</td>
-          </tr>`).join('') + rows.map(r => `
+          </tr>`).join('');
+      $('callBody').innerHTML = !rows.length ? '<tr><td colspan="7">No calls logged for this run</td></tr>'
+        : totals(steps, false) + totals(photos, true) + rows.map(r => `
           <tr class="${r.error ? 'row-failed' : ''}">
             <td>${esc(r.step || '')}</td>
             <td class="pn-code">${esc(r.photo || '')}</td>

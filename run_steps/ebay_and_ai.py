@@ -1,5 +1,5 @@
 """BEAR v2 shared code: env loading (never printed), eBay Browse search with disk
-cache, OpenRouter chat + Jev decisions calls with a cost log.
+cache, OpenRouter chat + Jev decisions calls with a call log.
 
 Secrets: loaded from BEAR/.env into this process only. Nothing here ever prints,
 logs or returns a secret value.
@@ -28,7 +28,7 @@ def _env(name):
 
 
 def tokens(usage):
-    """Token counts from an OpenRouter usage block, for the cost log: prompt, completion, reasoning."""
+    """Token counts from an OpenRouter usage block, for the call log: prompt, completion, reasoning."""
     usage = usage or {}
     return {"prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
             "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")}
@@ -208,7 +208,7 @@ def prune_ebay_cache(max_age_h=24):
     return gone
 
 
-def log_ebay(model, t0, what, found=None, error=None, **extra):
+def log_ebay(model, t0, what, found, error=None, **extra):
     """One call log line for an eBay search (cost 0): what was searched, how many listings came back
     or the error, and how long it took."""
     log_spend("ebay", model, 0, {"tag": what, "secs": round(time.time() - t0, 2), **extra,
@@ -221,7 +221,7 @@ def ebay_search_raw(q, limit=200, max_age_h=24, category=CAR_PARTS_CATEGORY):
     try:
         items, saved = _ebay_search_raw(q, limit, max_age_h, category)
     except Exception as e:
-        log_ebay("ebay search", t0, q, error=f"{type(e).__name__}: {e}")
+        log_ebay("ebay search", t0, q, None, error=f"{type(e).__name__}: {e}")
         raise
     log_ebay("ebay search", t0, q, items, **({"saved": True} if saved else {}))
     return items
@@ -335,7 +335,7 @@ def _retry_wait(err, attempt):
 def chat(model, messages, *, temperature=0, max_tokens=1500, response_format=None, extra=None, tag="",
          attempts=CHAT_ATTEMPTS, capped=True):
     """capped=False: this call goes ahead even when the run has reached BEAR_RUN_CAP_USD (the part
-    names: see build_lines.clean_batch). It is still written to the cost log."""
+    names: see build_lines.clean_batch). It is still written to the call log."""
     if capped:
         _check_cap()
     body = {"model": model, "messages": messages, "temperature": temperature,

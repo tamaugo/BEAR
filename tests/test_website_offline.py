@@ -329,7 +329,7 @@ async def main():
          "tag": "1K0615601", "found": "12 listings", "secs": 0.4},
     ], log="model failed\nBEAR-E01 most rows failed\n")
     old = make_run(storage, channel, "Q9-20261130-090000", [], photos=())   # stopped before its spreadsheet
-    os.utime(old / "photos.tsv", (started - 86400,) * 2)   # no cost log: it started when its photos came
+    os.utime(old / "photos.tsv", (started - 86400,) * 2)   # no call log: it started when its photos came
     (storage / "usage").mkdir()
     (storage / "usage" / "usage.jsonl").write_text("".join(json.dumps(u) + "\n" for u in [
         {"t": started + 60, "kind": "run", "channel": "honda-cr-v-1577311904844615782", "folder": "Q1/2",
@@ -382,9 +382,12 @@ async def main():
         log = await r.json()
         check("calls: every line of the call log, oldest first", [x.get("tag") for x in log["calls"]],
               [None, None, "visual_gate", "1K0615601"])
-        check("calls: added up per step, costliest first", [(s["step"], round(s["cost"], 6), s["calls"], s["ebay"], s["secs"])
+        check("calls: added up per step, costliest first", [(s["name"], round(s["cost"], 6), s["calls"], s["ebay"], s["secs"])
                                                              for s in log["steps"]],
               [("not recorded", 0.006, 2, 0, 0.0), ("pick and price", 0.003, 1, 0, 2.5), ("eBay check", 0.0, 0, 1, 0.4)])
+        check("calls: added up per part photo", [(s["name"], round(s["cost"], 6), s["calls"], s["ebay"]) for s in log["photos"]],
+              [("whole folder", 0.006, 2, 0), ("001.jpg", 0.003, 1, 1)])
+        check("data: eBay searches counted apart from model calls", first["spend"]["ebay"], 1)
         check("calls: what a call found", log["calls"][2]["found"], "YES")
         for bad in ("nope", f"{channel}/../../etc", "part-id/Q5-20261201-165141"):
             r = await client.get("/api/calls", params={"run": bad})

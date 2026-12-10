@@ -19,7 +19,7 @@ import json, os, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-names-test-"))
-os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
+os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real call log
 sys.path.insert(0, str(ROOT / "run_steps"))
 import build_lines as a  # noqa: E402
 import run as R  # noqa: E402
@@ -418,7 +418,7 @@ def english_checks():
 
 
 def spend_checks():
-    """Spend saving without changing results: token counts in the cost log, saved reads reused for a
+    """Spend saving without changing results: token counts in the call log, saved reads reused for a
     byte-identical photo, no Jev call for a single listing, old eBay cache files deleted."""
     import json, os, tempfile, time
     import ebay_and_ai as c, read_photos, pick_and_price

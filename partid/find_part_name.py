@@ -10,7 +10,7 @@
 - Changed/typed name: searches eBay UK for the folder's car plus the typed name and returns the top
   listing, eBay category and price.
 
-Model calls go to #part-id's cost log (BEAR_SPEND_LEDGER = <storage>/part-id/spend.jsonl) under tags
+Model calls go to #part-id's call log (BEAR_SPEND_LEDGER = <storage>/part-id/spend.jsonl) under tags
 ('partid_name', 'null_part_id_*') that do not start with 'partid:', so discordbot/upkeep.py counts their
 cost in #part-id spend without inflating the #part-id photo count.
 

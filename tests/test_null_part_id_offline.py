@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-null-part-id-test-"))
-os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
+os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real call log
 sys.path.insert(0, str(ROOT / "run_steps"))
 
 import ebay_and_ai as c  # noqa: E402
@@ -221,10 +221,10 @@ def outcome_and_switch_checks():
         check("on: cost recorded on null part", tr["null_part_id"]["cost_usd"] > 0, True)
         check("on: every Jev call tagged null_part_id_*",
               all(t.startswith("null_part_id_") for t in state["jev_tags"]) and bool(state["jev_tags"]), True)
-        # Check the cost log has null_part_id tags
+        # Check the call log has null_part_id tags
         ledger_tags = [json.loads(l).get("tag") for l in c.LEDGER.read_text().splitlines() if l.strip()]
-        check("cost log records null_part_id_kind", "null_part_id_kind" in ledger_tags, True)
-        check("cost log records null_part_id_title", "null_part_id_title" in ledger_tags, True)
+        check("call log records null_part_id_kind", "null_part_id_kind" in ledger_tags, True)
+        check("call log records null_part_id_title", "null_part_id_title" in ledger_tags, True)
 
         # 3. Working part number NEVER reaches null part ID
         state["np_calls"] = 0

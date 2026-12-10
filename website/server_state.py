@@ -1,5 +1,5 @@
 """What the BEAR website shows about the server, read from disk: every run (its spreadsheet's lines, its
-cost log, its photos), the usage log, the eBay call counts, the disk, and whether the Discord bot is up.
+call log, its photos), the usage log, the eBay call counts, the disk, and whether the Discord bot is up.
 It only reads, and it never reads or returns a key: the only settings it passes on are SETTINGS.
 
 A run is a folder <storage>/<where>/<folder>-<YYYYmmdd-HHMMSS>/ (bot.py new_dir). <where> is the car
@@ -87,10 +87,11 @@ def sheet_lines(path):
 
 def spend_of(rows):
     """A call log's model and Jev calls added up: cost (US dollars), calls and tokens, overall and per
-    model. Its eBay searches cost nothing and are not model calls, so they are left out."""
-    out = {"cost": 0.0, "calls": 0, "tokens": 0, "models": {}}
+    model. Its eBay searches cost nothing and are not model calls: they are only counted, in ebay."""
+    out = {"cost": 0.0, "calls": 0, "tokens": 0, "models": {}, "ebay": 0}
     for r in rows:
         if r.get("kind") == "ebay":
+            out["ebay"] += 1
             continue
         cost = r.get("cost") if isinstance(r.get("cost"), (int, float)) else 0.0
         tokens = sum(r.get(k) or 0 for k in ("prompt_tokens", "completion_tokens", "reasoning_tokens")
@@ -108,18 +109,21 @@ CALL_FIELDS = ("t", "kind", "model", "cost", "step", "photo", "why", "tag", "fou
 
 def call_log(run_dir):
     """A run's call log (spend.jsonl) for the page: every line, oldest first, and the lines added up
-    per step (cost, model calls, eBay searches, seconds), costliest step first. Lines from before the
-    log said the step are put under "not recorded"."""
+    per step and per part photo (cost, model calls, eBay searches, seconds), costliest first. Lines
+    with no step (from before the log said it) or no photo (calls for the whole folder) are put under
+    "not recorded" and "whole folder"."""
     calls = [{k: r[k] for k in CALL_FIELDS if r.get(k) is not None}
              for r in read_jsonl(Path(run_dir) / "spend.jsonl")]
-    steps = {}
-    for r in calls:
-        s = steps.setdefault(r.get("step") or "not recorded", {"cost": 0.0, "calls": 0, "ebay": 0, "secs": 0.0})
-        s["cost"] += r.get("cost") if isinstance(r.get("cost"), (int, float)) else 0.0
-        s["ebay" if r.get("kind") == "ebay" else "calls"] += 1
-        s["secs"] += r.get("secs") if isinstance(r.get("secs"), (int, float)) else 0.0
-    return {"calls": calls,
-            "steps": sorted(({"step": k, **v} for k, v in steps.items()), key=lambda s: -s["cost"])}
+
+    def added_up(field, missing):
+        totals = {}
+        for r in calls:
+            s = totals.setdefault(r.get(field) or missing, {"cost": 0.0, "calls": 0, "ebay": 0, "secs": 0.0})
+            s["cost"] += r.get("cost") if isinstance(r.get("cost"), (int, float)) else 0.0
+            s["ebay" if r.get("kind") == "ebay" else "calls"] += 1
+            s["secs"] += r.get("secs") if isinstance(r.get("secs"), (int, float)) else 0.0
+        return sorted(({"name": k, **v} for k, v in totals.items()), key=lambda s: -s["cost"])
+    return {"calls": calls, "steps": added_up("step", "not recorded"), "photos": added_up("photo", "whole folder")}
 
 
 def run_dirs(storage):

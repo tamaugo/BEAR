@@ -114,49 +114,45 @@ def process(name, s1, vehicle, make, photo_path=None):
                               for the 'Null part ID test' tab
       BEAR_NULL_PART_ID=on    null part ID fills the main tab and today's no-number pricing does not run
     Rows that failed because a service was down are not null parts and keep their error."""
-    with c.log_as(photo=name, step="pick and price"):   # the steps before it and after it say their own
-        return process_photo(name, s1, vehicle, make, photo_path)
+    with c.log_as(photo=name, step="pick and price"):   # the other steps inside set their own step
+        line, tr = process_number(name, s1, vehicle, make, photo_path)
+        if not (line.endswith(NO_NUMBER_LEFT) and s1):
+            return line, tr
+        mode = null_part_id.mode()
+        if mode == "on":
+            with c.log_as(step="null part ID"):
+                res = null_part_id.identify(name, s1, vehicle, photo_path,
+                                            fail_cause=fail_cause, stops_run=stops_run)
+            res["mode"] = "on"
+            tr["null_part_id"] = res
+            if res["outcome"] == "priced":
+                tr["market_titles"] = res.get("market_titles") or []
+                return res["line"], tr
+            if res["outcome"] == "error" and res.get("fail_line"):
+                return f"{name} | {res['fail_line']}", tr
+            return line, tr
 
-
-def process_photo(name, s1, vehicle, make, photo_path):
-    line, tr = process_number(name, s1, vehicle, make, photo_path)
-    if not (line.endswith(NO_NUMBER_LEFT) and s1):
-        return line, tr
-    mode = null_part_id.mode()
-    if mode == "on":
-        with c.log_as(step="null part ID"):
-            res = null_part_id.identify(name, s1, vehicle, photo_path,
-                                        fail_cause=fail_cause, stops_run=stops_run)
-        res["mode"] = "on"
-        tr["null_part_id"] = res
-        if res["outcome"] == "priced":
-            tr["market_titles"] = res.get("market_titles") or []
-            return res["line"], tr
-        if res["outcome"] == "error" and res.get("fail_line"):
-            return f"{name} | {res['fail_line']}", tr
-        return line, tr
-
-    today_line = line
-    if price_without_number.enabled():
-        tr["to_stage4"] = True
-        with c.track_spend() as today_spent, c.log_as(step="no-number pricing"):
-            try:
-                priced, tr["no_number"] = price_without_number.price(name, s1, vehicle, photo_path)
-            except Exception as e:   # eBay or Jev failing here keeps today's row; a spend stop still stops
-                if stops_run(e):
-                    raise
-                priced, tr["no_number"] = None, {"error": f"{type(e).__name__}: {str(e)[:200]}"}
-        tr["no_number"]["cost_usd"] = round(today_spent[0], 6)
-        if priced:
-            tr["market_titles"] = tr["no_number"].pop("market_titles", [])
-            today_line = priced
-    if mode == "test":
-        with c.log_as(step="null part ID", why="test: beside no-number pricing"):
-            res = null_part_id.identify(
-                name, s1, vehicle, photo_path, fail_cause=fail_cause, stops_run=stops_run)
-        res["mode"] = "test"
-        tr["null_part_id"] = res
-    return today_line, tr
+        today_line = line
+        if price_without_number.enabled():
+            tr["to_stage4"] = True
+            with c.track_spend() as today_spent, c.log_as(step="no-number pricing"):
+                try:
+                    priced, tr["no_number"] = price_without_number.price(name, s1, vehicle, photo_path)
+                except Exception as e:   # eBay or Jev failing here keeps today's row; a spend stop still stops
+                    if stops_run(e):
+                        raise
+                    priced, tr["no_number"] = None, {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+            tr["no_number"]["cost_usd"] = round(today_spent[0], 6)
+            if priced:
+                tr["market_titles"] = tr["no_number"].pop("market_titles", [])
+                today_line = priced
+        if mode == "test":
+            with c.log_as(step="null part ID", why="test: beside no-number pricing"):
+                res = null_part_id.identify(
+                    name, s1, vehicle, photo_path, fail_cause=fail_cause, stops_run=stops_run)
+            res["mode"] = "test"
+            tr["null_part_id"] = res
+        return today_line, tr
 
 
 def process_number(name, s1, vehicle, make, photo_path=None):
