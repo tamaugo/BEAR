@@ -22,7 +22,7 @@ For each null part, identify() returns one of three outcomes recorded in the run
   fallback  not sure, with the reason and up to 3 look-alike listings from search by photo
   error     a service was down (never silently turned into a fallback)
 
-Every model call is written to the cost log under a null_part_id_* tag, and the folder's spend cap
+Every model call is written to the call log under a null_part_id_* tag, and the folder's spend cap
 still applies. Kept in its own file among the /run steps; #part-id stays separate.
 
 Which listing names this part and fits this car is match_the_part.py, shared with no-number
@@ -54,7 +54,7 @@ def mode():
 
 
 def name_part(photo_path, s1, vehicle):
-    """(part description, side). The cost log records this call as null_part_id_name."""
+    """(part description, side). The call log records this call as null_part_id_name."""
     return ask_name(photo_path, s1, vehicle, "null_part_id_name")
 
 

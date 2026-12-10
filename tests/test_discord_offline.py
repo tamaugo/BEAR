@@ -163,7 +163,7 @@ def bear_retry_checks():
     import jev_client as jc
     from final_check import FAILURE_PATTERNS
     c.CACHE = Path(tempfile.mkdtemp())
-    c.LEDGER = c.CACHE / "spend.jsonl"   # never the real cost log
+    c.LEDGER = c.CACHE / "spend.jsonl"   # never the real call log
     slept, calls = [], []
     real = (c.time.sleep, jc.time.sleep, c.urllib.request.urlopen, jc.urllib.request.urlopen, c.ebay_token,
             jc.resolve_api_key)

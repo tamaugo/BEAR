@@ -45,6 +45,7 @@ def search_by_image(path, limit=50):
     """eBay UK car-parts listings visually similar to the photo. Retries at a smaller size
     (measured: one photo got HTTP 500 at 800px on one attempt, fine on the next)."""
     params = {"limit": str(limit), "filter": "itemLocationCountry:GB", "category_ids": c.CAR_PARTS_CATEGORY}
+    t0, err = time.time(), None
     for side in (800, 640, 512):
         req = urllib.request.Request(
             "https://api.ebay.com/buy/browse/v1/item_summary/search_by_image?" + urllib.parse.urlencode(params),
@@ -55,9 +56,16 @@ def search_by_image(path, limit=50):
         c.count_ebay_call()
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                return json.loads(r.read()).get("itemSummaries", []) or []
-        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError):
+                items = json.loads(r.read()).get("itemSummaries", []) or []
+            c.log_ebay("ebay photo search", t0, Path(path).name, items, size=side)
+            return items
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+            err = e
             time.sleep(1)
+        except Exception as e:
+            c.log_ebay("ebay photo search", t0, Path(path).name, None, error=f"{type(e).__name__}: {e}")
+            raise
+    c.log_ebay("ebay photo search", t0, Path(path).name, None, error=f"{type(err).__name__}: {err}")
     return []
 
 
@@ -115,7 +123,8 @@ def main(run_dir, photo_dir, vehicle):
             continue
         img = f[4].strip()
         try:
-            found = search_by_image(photo_dir / img)
+            with c.log_as(photo=img):
+                found = search_by_image(photo_dir / img)
         except Exception:   # e.g. a corrupt photo: no hints for it, the others still get theirs
             found = []
         top = rank(found, ctx)[:PER_PHOTO]

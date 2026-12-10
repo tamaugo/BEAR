@@ -4,8 +4,8 @@ BEAR reads the part numbers off photos of used car parts, prices each part again
 listings, and makes a spreadsheet ready for listing. You use it through the BEAR website, on your own
 devices through Tailscale: start a folder, upload the part photos, process it and download the
 spreadsheet. Or through Discord: each car has its own channel, `/newfolder` starts a folder, you upload
-the part photos, and `/run` posts the finished spreadsheet back. It costs about 0.5p a part with a number
-and 0.15p a part without one.
+the part photos, and `/run` posts the finished spreadsheet back. What it costs a part, live, is on the BEAR website (each
+run's call log).
 BEAR is built with Grok, Grok Build, Antigravity CLI, Claude CLI and Codex.
 
 ## Start here

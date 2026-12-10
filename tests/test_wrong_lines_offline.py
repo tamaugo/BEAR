@@ -20,7 +20,7 @@ import json, os, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-wrong-lines-"))
-os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
+os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real call log
 os.environ.pop("BEAR_NO_NUMBER", None)                       # no-number pricing on, as on the server
 sys.path.insert(0, str(ROOT / "run_steps"))
 import ebay_and_ai as c  # noqa: E402

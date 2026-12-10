@@ -147,7 +147,7 @@ real (folders, downloads, queue, errors) but the photo reads, eBay results and n
    Mac run of the same photos. Only switch over once they match.
 3. First real folder: a small box, checked by hand.
 
-Cost: about 0.5p a part with a number and 0.15p a null part (1 Dec 2026, see `docs/how-bear-works.md`). `BEAR_RUN_CAP_USD` (default 3 in `.env`) stops a single folder from
+Cost: the BEAR website shows the live cost per part, from each run's call log (see `docs/how-bear-works.md`). `BEAR_RUN_CAP_USD` (default 3 in `.env`) stops a single folder from
 spending more than that; the OpenRouter key's own cap is the real limit (`BEAR-K01` when hit).
 
 ---
@@ -176,7 +176,7 @@ each one a part, `001.jpg`, … in upload order; a zip's photos sit at the zip's
 order inside it), `zips/` (every zip uploaded to the folder, as it was, kept to look into later),
 `photos.tsv` (which Discord message each photo came from, and for a zip the photo's name inside it,
 so a spreadsheet row can be traced back), `results/` (`results.xlsx`, `agent2_results.md`, `trace.json`, …), `bear.log` and
-`spend.jsonl` (what that folder cost).
+`spend.jsonl` (the call log: every model, Jev and eBay call the folder made, what it found and cost).
 
 Renames are in `/var/lib/bear/runs/renames/<channel>-<id>/<SKU>-<date-time>/`, on the same disk
 as the runs (the SSD). Once the zips are posted the photos and zips are deleted; `renamed.tsv`
@@ -381,8 +381,8 @@ Discord's upload limits. Why it is built this way: [adr/0001](adr/0001-bear-webs
   are already running, then the spreadsheet appears in Run History. **Process Again** runs the same
   folder again, as a new run. A run that fails says its error code.
 - **Run History** lists every run, Discord's too, with its lines, photos and `<folder name>.xlsx`
-  download, and the website folders not run yet. The usage panel shows what BEAR is spending and how
-  the server is.
+  download, its **Call log** (every call and what each step cost, live while it runs), and the website
+  folders not run yet. The usage panel shows what BEAR is spending and how the server is.
 - **Photos:** a website folder's photos are the only copy (Discord keeps its own; the website doesn't),
   so they are kept until `BEAR_KEEP_DAYS` days (4) after the folder last ran or received photos,
   whichever is later, never before it has run. Existing folders with photos and no recorded upload

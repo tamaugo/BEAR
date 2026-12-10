@@ -1,5 +1,5 @@
 """BEAR v2 shared code: env loading (never printed), eBay Browse search with disk
-cache, OpenRouter chat + Jev decisions calls with a cost log.
+cache, OpenRouter chat + Jev decisions calls with a call log.
 
 Secrets: loaded from BEAR/.env into this process only. Nothing here ever prints,
 logs or returns a secret value.
@@ -28,7 +28,7 @@ def _env(name):
 
 
 def tokens(usage):
-    """Token counts from an OpenRouter usage block, for the cost log: prompt, completion, reasoning."""
+    """Token counts from an OpenRouter usage block, for the call log: prompt, completion, reasoning."""
     usage = usage or {}
     return {"prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
             "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")}
@@ -36,6 +36,25 @@ def tokens(usage):
 
 _thread_spend = threading.local()
 _spend_lock = threading.Lock()
+_log_fields = threading.local()
+
+
+@contextlib.contextmanager
+def log_as(**fields):
+    """Every call log line this thread writes inside the block also carries these fields: step (the /run
+    step), photo (the part photo) and why (why the call was made). Blocks inside blocks add to them."""
+    before = getattr(_log_fields, "fields", {})
+    _log_fields.fields = {**before, **fields}
+    try:
+        yield
+    finally:
+        _log_fields.fields = before
+
+
+def short(text, n=300):
+    """What a call found, for the call log: one line, at most n characters."""
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= n else text[:n - 1] + "…"
 
 
 @contextlib.contextmanager
@@ -55,29 +74,32 @@ def track_spend():
 
 def all_at_once(fn, jobs, workers=6):
     """[fn(job) for job in jobs], with up to `workers` running at the same time, in the same order.
-    Spend logged inside fn still counts towards the caller's track_spend totals. If a job raises,
+    Spend logged inside fn still counts towards the caller's track_spend totals, and its call log
+    lines carry the caller's log_as fields. If a job raises,
     the first failing job's error (in order) is raised, as a loop would."""
     jobs = list(jobs)
     if len(jobs) <= 1:
         return [fn(j) for j in jobs]
     caller = getattr(_thread_spend, "buckets", None)
+    fields = getattr(_log_fields, "fields", {})
 
     def run(job):
-        _thread_spend.buckets = caller
+        _thread_spend.buckets, _log_fields.fields = caller, fields
         try:
             return fn(job)
         finally:
-            _thread_spend.buckets = None
+            _thread_spend.buckets, _log_fields.fields = None, {}
     import concurrent.futures as cf
     with cf.ThreadPoolExecutor(min(workers, len(jobs))) as ex:
         return list(ex.map(run, jobs))
 
 
 def log_spend(kind, model, cost, extra=None, usage=None):
-    """One cost log line: cost, and the token counts (prompt, completion, reasoning) when known."""
+    """One call log line: what was called, its cost and the token counts (prompt, completion, reasoning)
+    when known, the log_as fields (step, photo, why), and extra (tag, what it found, seconds, error)."""
     with LEDGER.open("a") as f:
-        f.write(json.dumps({"t": time.time(), "kind": kind, "model": model,
-                            "cost": cost, **tokens(usage), **(extra or {})}) + "\n")
+        f.write(json.dumps({"t": time.time(), "kind": kind, "model": model, "cost": cost, **tokens(usage),
+                            **getattr(_log_fields, "fields", {}), **(extra or {})}) + "\n")
     buckets = getattr(_thread_spend, "buckets", None)
     if buckets:
         amt = float(cost or 0)
@@ -186,11 +208,31 @@ def prune_ebay_cache(max_age_h=24):
     return gone
 
 
+def log_ebay(model, t0, what, found, error=None, **extra):
+    """One call log line for an eBay search (cost 0): what was searched, how many listings came back
+    or the error, and how long it took."""
+    log_spend("ebay", model, 0, {"tag": what, "secs": round(time.time() - t0, 2), **extra,
+                                 **({"error": short(error, 200)} if error else {"found": f"{len(found)} listings"})})
+
+
 def ebay_search_raw(q, limit=200, max_age_h=24, category=CAR_PARTS_CATEGORY):
+    """eBay UK listings for the search q (saved for max_age_h hours), with a call log line for each search."""
+    t0 = time.time()
+    try:
+        items, saved = _ebay_search_raw(q, limit, max_age_h, category)
+    except Exception as e:
+        log_ebay("ebay search", t0, q, None, error=f"{type(e).__name__}: {e}")
+        raise
+    log_ebay("ebay search", t0, q, items, **({"saved": True} if saved else {}))
+    return items
+
+
+def _ebay_search_raw(q, limit, max_age_h, category):
+    """(listings, True when they came from a saved search and cost no eBay call)."""
     key = hashlib.sha1(f"{q}|{limit}|{category}".encode()).hexdigest()[:16]
     cf = CACHE / f"ebay_{key}.json"
     if cf.exists() and time.time() - cf.stat().st_mtime < max_age_h * 3600:
-        return json.loads(cf.read_text())["items"]
+        return json.loads(cf.read_text())["items"], True
     params = {"q": q, "filter": "itemLocationCountry:GB", "limit": str(limit), "fieldgroups": "EXTENDED"}
     if category:
         params["category_ids"] = category
@@ -223,9 +265,9 @@ def ebay_search_raw(q, limit=200, max_age_h=24, category=CAR_PARTS_CATEGORY):
             tmp = cf.with_name(f"{cf.name}.{os.getpid()}.{threading.get_ident()}.tmp")
             tmp.write_text(json.dumps({"q": q, "items": items}))
             os.replace(tmp, cf)
-            return items
+            return items, False
         time.sleep(1 + attempt)
-    return items  # degraded, not cached
+    return items, False  # degraded, not cached
 
 
 def norm(s):
@@ -293,7 +335,7 @@ def _retry_wait(err, attempt):
 def chat(model, messages, *, temperature=0, max_tokens=1500, response_format=None, extra=None, tag="",
          attempts=CHAT_ATTEMPTS, capped=True):
     """capped=False: this call goes ahead even when the run has reached BEAR_RUN_CAP_USD (the part
-    names: see build_lines.clean_batch). It is still written to the cost log."""
+    names: see build_lines.clean_batch). It is still written to the call log."""
     if capped:
         _check_cap()
     body = {"model": model, "messages": messages, "temperature": temperature,
@@ -302,7 +344,7 @@ def chat(model, messages, *, temperature=0, max_tokens=1500, response_format=Non
         body["response_format"] = response_format
     if extra:
         body.update(extra)
-    last = None
+    last, t0 = None, time.time()
     for attempt in range(attempts):
         req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",
                                      data=json.dumps(body).encode(), method="POST")
@@ -312,12 +354,15 @@ def chat(model, messages, *, temperature=0, max_tokens=1500, response_format=Non
             with urllib.request.urlopen(req, timeout=120) as r:
                 d = json.loads(r.read())
             cost = (d.get("usage") or {}).get("cost") or 0
-            log_spend("chat", model, cost, {"tag": tag}, d.get("usage"))
-            return d["choices"][0]["message"].get("content") or "", d
+            out = d["choices"][0]["message"].get("content") or ""
+            log_spend("chat", model, cost, {"tag": tag, "secs": round(time.time() - t0, 2),
+                                            "tries": attempt + 1, "found": short(out)}, d.get("usage"))
+            return out, d
         except urllib.error.HTTPError as e:
             msg = e.read().decode(errors="replace")[:300]
             last = RuntimeError(f"OpenRouter HTTP {e.code}: {msg}")
             if e.code in (401, 402, 400):
+                log_failed("chat", model, tag, t0, last)
                 raise last from None
             if attempt + 1 < attempts:
                 time.sleep(_retry_wait(e, attempt))
@@ -325,7 +370,13 @@ def chat(model, messages, *, temperature=0, max_tokens=1500, response_format=Non
             last = RuntimeError(f"OpenRouter call failed: {type(e).__name__}: {str(e)[:200]}")
             if attempt + 1 < attempts:
                 time.sleep(2 ** attempt)
+    log_failed("chat", model, tag, t0, last)
     raise last
+
+
+def log_failed(kind, model, tag, t0, err):
+    """The call log line for a model or Jev call that failed after its retries (it cost nothing)."""
+    log_spend(kind, model, 0, {"tag": tag, "secs": round(time.time() - t0, 2), "error": short(err, 200)})
 
 
 def img_data_uri(path, max_side=1600, rotate=0):
@@ -362,14 +413,18 @@ def decide(model, state, questions, tag="", assets=None):
     Retried like chat calls (CHAT_ATTEMPTS, about a minute), not jev_client's own ~3 seconds."""
     _check_cap()
     attempts = 1 if _jev_fails[0] >= JEV_DOWN_AFTER else CHAT_ATTEMPTS
+    t0 = time.time()
     try:
         r = jev_client.call_decisions(model, state, questions, max_attempts=attempts, wait=_retry_wait,
                                       assets=assets)
     except jev_client.JevPaymentError as e:   # same words as chat's 402, so the bot reports BEAR-K01
+        log_failed("decisions", model, tag, t0, e)
         raise JevFailed(f"OpenRouter HTTP 402 (Jev): {str(e)[:200]}") from None
     except Exception as e:
         _jev_fails[0] += 1
+        log_failed("decisions", model, tag, t0, f"{type(e).__name__}: {e}")
         raise JevFailed(f"Jev failed: {type(e).__name__}: {str(e)[:200]}") from None
     _jev_fails[0] = 0
-    log_spend("decisions", model, jev_client.get_cost(r), {"tag": tag}, r.get("usage"))
+    log_spend("decisions", model, jev_client.get_cost(r), {"tag": tag, "secs": round(time.time() - t0, 2),
+              "found": short(json.dumps(r.get("answers"), separators=(",", ":")))}, r.get("usage"))
     return r

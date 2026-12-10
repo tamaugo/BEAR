@@ -5,7 +5,7 @@ Checked:
   (that every test runs on GitHub and in setup.sh is checked in test_discord_offline.py)
   1. every link between the repo's Markdown files points at a file or folder that exists;
   2. the top level holds only what the README's map lists, so a stray folder gets noticed;
-  3. no cost log is in git, and .gitignore's rules work;
+  3. no call log is in git, and .gitignore's rules work;
      nothing live points at old names (bear2/, pipeline/, tools/, harness/, legacy/, the old guide names);
   4. the files the server's update needs are still where it looks for them. During an update the
      server keeps running the OLD setup.sh, with its old list of test files, and its installed
@@ -98,7 +98,7 @@ def main():
         if not name.startswith(".") and name != "README.md":
             check(f"README.md's map mentions the top-level {name}", f"`{name}" in readme)
 
-    check("no cost log (spend.jsonl) is in git", not any(f.name == "spend.jsonl" for f in files))
+    check("no call log (spend.jsonl) is in git", not any(f.name == "spend.jsonl" for f in files))
     for line in (ROOT / ".gitignore").read_text().splitlines():
         check(f".gitignore: comments go on their own line, or the rule stops working: {line!r}",
               line.startswith("#") or " #" not in line)

@@ -323,9 +323,13 @@ async def main():
     ], photos=("001.jpg", "002.jpg"), spend=[
         {"t": started, "model": "google/gemini-3.1-flash-lite", "cost": 0.004, "prompt_tokens": 1000, "completion_tokens": 50},
         {"t": started + 5, "model": "typesafe/jev-1.13", "cost": 0.002},
+        {"t": started + 6, "kind": "chat", "model": "google/gemini-3.5-flash", "cost": 0.003, "step": "pick and price",
+         "photo": "001.jpg", "tag": "visual_gate", "found": "YES", "secs": 2.5},
+        {"t": started + 7, "kind": "ebay", "model": "ebay search", "cost": 0, "step": "eBay check", "photo": "001.jpg",
+         "tag": "1K0615601", "found": "12 listings", "secs": 0.4},
     ], log="model failed\nBEAR-E01 most rows failed\n")
     old = make_run(storage, channel, "Q9-20261130-090000", [], photos=())   # stopped before its spreadsheet
-    os.utime(old / "photos.tsv", (started - 86400,) * 2)   # no cost log: it started when its photos came
+    os.utime(old / "photos.tsv", (started - 86400,) * 2)   # no call log: it started when its photos came
     (storage / "usage").mkdir()
     (storage / "usage" / "usage.jsonl").write_text("".join(json.dumps(u) + "\n" for u in [
         {"t": started + 60, "kind": "run", "channel": "honda-cr-v-1577311904844615782", "folder": "Q1/2",
@@ -355,7 +359,7 @@ async def main():
         check("data: the run's lines", [(l["kind"], l["price"], l["image"]) for l in first["lines"]],
               [("priced", 24.99, "001.jpg"), ("failed", None, "002.jpg")])
         check("data: spend adds up", (round(first["spend"]["cost"], 6), first["spend"]["calls"], first["spend"]["tokens"]),
-              (0.006, 2, 1050))
+              (0.009, 3, 1050))
         check("data: error codes from the log", first["error_codes"], ["E01"])
         check("data: photos", first["photos"], ["001.jpg", "002.jpg"])
         check("data: a run with no spreadsheet", (snap["runs"][1]["has_sheet"], snap["runs"][1]["lines"]), (False, None))
@@ -373,6 +377,21 @@ async def main():
         for bad in (snap["runs"][1]["id"], "nope", f"{channel}/../../etc", "../usage", "part-id/Q5-20261201-165141"):
             r = await client.get("/api/sheet", params={"run": bad})
             check(f"sheet: nothing for {bad!r}", r.status, 404)
+
+        r = await client.get("/api/calls", params={"run": rid})
+        log = await r.json()
+        check("calls: every line of the call log, oldest first", [x.get("tag") for x in log["calls"]],
+              [None, None, "visual_gate", "1K0615601"])
+        check("calls: added up per step, costliest first", [(s["name"], round(s["cost"], 6), s["calls"], s["ebay"], s["secs"])
+                                                             for s in log["steps"]],
+              [("not recorded", 0.006, 2, 0, 0.0), ("pick and price", 0.003, 1, 0, 2.5), ("eBay check", 0.0, 0, 1, 0.4)])
+        check("calls: added up per part photo", [(s["name"], round(s["cost"], 6), s["calls"], s["ebay"]) for s in log["photos"]],
+              [("whole folder", 0.006, 2, 0), ("001.jpg", 0.003, 1, 1)])
+        check("data: eBay searches counted apart from model calls", first["spend"]["ebay"], 1)
+        check("calls: what a call found", log["calls"][2]["found"], "YES")
+        for bad in ("nope", f"{channel}/../../etc", "part-id/Q5-20261201-165141"):
+            r = await client.get("/api/calls", params={"run": bad})
+            check(f"calls: nothing for {bad!r}", r.status, 404)
 
         r = await client.get("/api/photo", params={"run": rid, "name": "001.jpg"})
         got = await r.read()
@@ -410,6 +429,7 @@ check("setup.sh: never on the open internet", "funnel" in setup, False)
 page = (ROOT / "website" / "page.html").read_text()
 check("page: has a BEAR Demo link in the top bar", 'id="demoLink"' in page and "BEAR Demo" in page, True)
 check("page: the health line no longer says the website is up", "Website up" in page, False)
+check("page: a run's call log tab reads /api/calls", 'data-filter="calls"' in page and "/calls?run=" in page, True)
 
 if fails:
     print("\n".join(fails))

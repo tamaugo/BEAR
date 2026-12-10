@@ -10,6 +10,7 @@ devices (setup.sh: tailscale serve), so there is no login. It reads the runs str
   GET    /                                       the page (page.html)
   GET    /api/data                               what the page shows, and the OpenRouter key check
   GET    /api/sheet?run=<id>                     a run's spreadsheet, named <folder>.xlsx
+  GET    /api/calls?run=<id>                     a run's call log: every model, Jev and eBay call, and per step
   GET    /api/photo?run=<id>&name=<f>            a small copy of one of a run's part photos
   POST   /api/folders                            a new folder: {"name", "car"}
   PATCH  /api/folders/<id>                       change its name and car: {"name", "car"}
@@ -159,6 +160,16 @@ async def sheet(request):
         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
 
 
+async def calls(request):
+    site = request.app["site"]
+    await site.data()
+    run = site.run(request)
+    path = ss.run_path(site.storage, run["id"]) if run else None
+    if path is None:
+        return fail(404, "No such run")
+    return web.json_response(ss.call_log(path), headers={"Cache-Control": "no-store"})
+
+
 async def run_photo(request):
     site = request.app["site"]
     await site.data()
@@ -281,6 +292,7 @@ def make_app(storage, cache=CACHE, check_key=up.openrouter, waits=pf.NAME_RETRY_
     r.add_get("/", page)
     r.add_get("/api/data", data)
     r.add_get("/api/sheet", sheet)
+    r.add_get("/api/calls", calls)
     r.add_get("/api/photo", run_photo)
     r.add_post("/api/folders", new_folder)
     r.add_patch("/api/folders/{fid}", rename_folder)
