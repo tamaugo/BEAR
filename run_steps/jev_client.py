@@ -220,7 +220,7 @@ if __name__ == "__main__":
         except json.JSONDecodeError as e:
             sys.exit(f"--state is not valid JSON: {e}")
     else:
-        smoke_state = {"note": "jev_client.py smoke test -- not real pipeline data."}
+        smoke_state = {"note": "jev_client.py smoke test -- not real /run data."}
 
     # A single cheap noul question is enough to prove auth + connectivity + parsing
     # all work, without needing any of the question sets the /run steps use.

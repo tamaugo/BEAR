@@ -12,7 +12,8 @@ Checked:
      services start autoupdate.py, setup.sh and bot.py by path. Renaming any of them would make
      every update fail and put itself back, so BEAR would never update again;
   5. no Python file says who decided something and when. Say what the code does and why.
-     A decision goes in docs/how-bear-works.md or GLOSSARY.md.
+     A decision goes in docs/how-bear-works.md or GLOSSARY.md;
+  6. no file uses a word GLOSSARY.md's "Don't write" table retired, except the ones in OFTEN_RIGHT.
 
 usage: python3 tests/test_repo_offline.py
 """
@@ -32,6 +33,25 @@ SERVER_NEEDS = [
     "tests/test_partid_offline.py", "tests/test_agent3_validator.py", "tests/test_no_number_offline.py",
     "tests/test_wrong_lines_offline.py", "tests/test_discord_flow_offline.py",
 ]
+
+
+# "Don't write" words that are also right in other senses (a fuse box, trace.json, a read's candidates, the
+# FAILED rows' "Agent 1"), so no check can tell: a reviewer watches for these.
+OFTEN_RIGHT = {"box", "trace", "candidate", "agent 1", "agent 2", "agent 3"}
+
+
+def old_words():
+    """{retired word: what to write instead}, from GLOSSARY.md's "Don't write" table, less OFTEN_RIGHT."""
+    table = (ROOT / "GLOSSARY.md").read_text().split("| Don't write | Write |", 1)[1].splitlines()[2:]
+    words = {}
+    for row in table:
+        if not row.startswith("|"):
+            break
+        old, new = (cell.strip() for cell in row.split("|")[1:3])
+        for word in re.split(r"\s*[/,]\s*", old):
+            if word.lower() not in OFTEN_RIGHT:
+                words[word] = new
+    return words
 
 
 def check(what, ok):
@@ -103,6 +123,7 @@ def main():
         check(f".gitignore: comments go on their own line, or the rule stops working: {line!r}",
               line.startswith("#") or " #" not in line)
 
+    retired = {re.compile(rf'(?<![\w"/]){re.escape(w)}s?(?![\w"/])', re.I): new for w, new in old_words().items()}
     gone = ("bear2/", "pipeline/", "tools/", "harness/", "legacy/", "SETUP.md", "FRONTEND.md", "CURRENT.md",
             "agent3_validator.py", "look.py", "common.py", "image_hints.py", "partid_bot.py")
     for f in files:
@@ -114,6 +135,12 @@ def main():
         text = f.read_text(errors="ignore")
         for g in gone:
             check(f"{rel} no longer mentions {g}", not re.search(rf"(?<![\w/.-]){re.escape(g)}", text))
+        if rel.name == "GLOSSARY.md" or rel.parts[:2] == ("docs", "agents"):   # the table itself; the skills' own files
+            continue
+        for pattern, new in retired.items():
+            for hit in pattern.finditer(text):
+                check(f"{rel}:{text.count(chr(10), 0, hit.start()) + 1} says {hit.group()!r}: GLOSSARY.md says to write "
+                      f"{new!r} (a retired word quoted in double quotes is allowed)", False)
 
     for f in files:
         if f.suffix != ".py" or not f.is_file():

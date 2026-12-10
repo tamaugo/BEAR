@@ -145,7 +145,7 @@ real (folders, downloads, queue, errors) but the photo reads, eBay results and n
 2. **Photo quality check first** (PLAN §8): Discord's phone app may shrink photos. Upload a few
    test-set photos from the phone, run a small folder, and compare the part numbers with the
    Mac run of the same photos. Only switch over once they match.
-3. First real folder: a small box, checked by hand.
+3. First real folder: a small folder, checked by hand.
 
 Cost: the BEAR website shows the live cost per part, from each run's call log (see `docs/how-bear-works.md`). `BEAR_RUN_CAP_USD` (default 3 in `.env`) stops a single folder from
 spending more than that; the OpenRouter key's own cap is the real limit (`BEAR-K01` when hit).

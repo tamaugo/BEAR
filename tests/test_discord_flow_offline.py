@@ -227,7 +227,7 @@ async def main():
           ["001.jpg", "002.jpg", "003.jpg", "004.webp"])
     check("photos.tsv", [l.split("\t")[:2] for l in (run_dir / "photos.tsv").read_text().splitlines()],
           [["001.jpg", "IMG_1.jpg"], ["002.jpg", "IMG_2.jpg"], ["003.jpg", "IMG_10.jpg"], ["004.webp", "IMG_11.webp"]])
-    check("own spend ledger used", (run_dir / "results" / "results.xlsx").exists(), True)
+    check("own call log used", (run_dir / "results" / "results.xlsx").exists(), True)
     check("no error posted", ERRORS.sent, [])
     check("finished run leaves no restart note", list(B.RUNNING_DIR.glob("*.json")), [])
 
