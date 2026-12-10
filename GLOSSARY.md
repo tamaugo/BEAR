@@ -56,7 +56,7 @@ A `/run` goes through these steps, in this order. Call them by these names (see 
 | Word | What it means |
 |---|---|
 | **Spend cap** | The most one folder may spend (`BEAR_RUN_CAP_USD`). Hitting it gives error K02. |
-| **Cost log** | `spend.jsonl` in each run: the cost and tokens of every model call. |
+| **Call log** | `spend.jsonl` in each run: one line for every model call, Jev call and eBay search, with its step, part photo, why it was made, what it found, cost, tokens and seconds. The BEAR website's **Call log** tab shows it. |
 | **Run notes** | `trace.json` in each run: what every check did for each part. |
 | **Error code** | `BEAR-` plus a letter and number (D01, N02, K01, V01…). The full list is in [docs/how-bear-works.md](docs/how-bear-works.md). |
 | **Test mode** (`BEAR_SIM`) | A fake run that uses no credit, used by the tests. |
@@ -92,7 +92,7 @@ Names should say what something does, in plain words, so nobody has to remember 
 | deterministic | fixed rules, no AI |
 | pipeline | the `/run` steps |
 | consensus price | the most common price |
-| spend ledger | cost log |
+| spend ledger, cost log | call log |
 | plumbing | shared code |
 | candidate | possible number |
 | trace | run notes |

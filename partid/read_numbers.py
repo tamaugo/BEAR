@@ -4,7 +4,7 @@ every possible reading of it.
 A separate copy of the photo reader (run_steps/read_photos.py: same model and prompt), kept
 apart on purpose. Change this file freely:
 /run never uses it, and changes to run_steps/read_photos.py never reach it. Only the shared code
-(OpenRouter call, photo resize, cost log) is shared, from run_steps/ebay_and_ai.py, unchanged.
+(OpenRouter call, photo resize, call log) is shared, from run_steps/ebay_and_ai.py, unchanged.
 Left out: the photo reader's second try on broken JSON.
 
 The photo reader only reads: readings() lists every number and every other reading it gave, unranked.

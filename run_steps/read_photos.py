@@ -56,8 +56,9 @@ def read_photo(path, vehicle, model=MODEL, max_side=1600):
         {"type": "image_url", "image_url": {"url": c.img_data_uri(path, max_side)}}]}]
     cost = 0
     for attempt in range(2):
-        out, raw = c.chat(model, msgs, max_tokens=1200, response_format={"type": "json_object"},
-                          temperature=0 if attempt == 0 else 0.3, tag=f"s1:{Path(path).name}")
+        with c.log_as(why="first read" if attempt == 0 else "read again: the first answer was broken"):
+            out, raw = c.chat(model, msgs, max_tokens=1200, response_format={"type": "json_object"},
+                              temperature=0 if attempt == 0 else 0.3, tag=f"s1:{Path(path).name}")
         cost += (raw.get("usage") or {}).get("cost") or 0
         try:
             d = parse_json(out) or {}
@@ -140,7 +141,8 @@ def read_photo_cached(path, vehicle, model=MODEL):
     except (OSError, ValueError):
         d = None
     if d and d.get("candidates"):
-        c.log_spend("chat", model, 0, {"tag": f"s1:{Path(path).name}", "reused": key[:16]})
+        c.log_spend("chat", model, 0, {"tag": f"s1:{Path(path).name}", "reused": key[:16], "why": "saved read reused",
+                                       "found": c.short(", ".join(x.get("text") or "" for x in d["candidates"]))})
         return {**d, "_cost": 0, "_reused": True}
     d = read_photo(path, vehicle, model)
     if d.get("candidates"):

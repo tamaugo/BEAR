@@ -16,10 +16,10 @@ import json, os, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-nonum-test-"))
-os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
+os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real call log
 sys.path.insert(0, str(ROOT / "run_steps"))
 import ebay_and_ai as c  # noqa: E402
-import price_without_number as s4  # noqa: E402
+import price_without_number  # noqa: E402
 import run as R  # noqa: E402
 import build_lines as a  # noqa: E402
 import jev_client  # noqa: E402
@@ -75,46 +75,46 @@ fake_search.queries = []
 
 
 def unit_checks():
-    check("side NF", s4.side_marker({"candidates": [{"text": "NF"}]}), "NSF")
-    check("side OR", s4.side_marker({"candidates": [{"text": "O R"}]}), "OSR")
-    check("side NS", s4.side_marker({"candidates": [{"text": "NS"}, {"text": "NF"}]}), "NS")
-    check("no side", s4.side_marker({"candidates": [{"text": "GS1D"}]}), None)
-    check("car", s4.car_words("MAZDA CX-5 MK1 2014 2.2 DIESEL"), "MAZDA CX-5")
-    check("car slash", s4.car_words("MITSUBISHI SHOGUN/PAJERO GLS 1998 2.8 DIESEL"), "MITSUBISHI SHOGUN")
-    check("car two-word make", s4.car_words("LAND ROVER DISCOVERY 3 2006"), "LAND ROVER DISCOVERY")
-    check("car unknown", s4.car_words("UNKNOWN VEHICLE"), None)
-    check("queries", s4.part_queries("exterior door handle assembly with lock mechanism"),
+    check("side NF", price_without_number.side_marker({"candidates": [{"text": "NF"}]}), "NSF")
+    check("side OR", price_without_number.side_marker({"candidates": [{"text": "O R"}]}), "OSR")
+    check("side NS", price_without_number.side_marker({"candidates": [{"text": "NS"}, {"text": "NF"}]}), "NS")
+    check("no side", price_without_number.side_marker({"candidates": [{"text": "GS1D"}]}), None)
+    check("car", price_without_number.car_words("MAZDA CX-5 MK1 2014 2.2 DIESEL"), "MAZDA CX-5")
+    check("car slash", price_without_number.car_words("MITSUBISHI SHOGUN/PAJERO GLS 1998 2.8 DIESEL"), "MITSUBISHI SHOGUN")
+    check("car two-word make", price_without_number.car_words("LAND ROVER DISCOVERY 3 2006"), "LAND ROVER DISCOVERY")
+    check("car unknown", price_without_number.car_words("UNKNOWN VEHICLE"), None)
+    check("queries", price_without_number.part_queries("exterior door handle assembly with lock mechanism"),
           ["exterior door handle", "door handle", "exterior door"])
-    check("queries try the start too", s4.part_queries("crankshaft pulley harmonic balancer")[-1], "crankshaft pulley")
-    check("queries drop car words", s4.part_queries("Mazda CX-5 MK1 climate control panel unit", "MAZDA CX-5"),
+    check("queries try the start too", price_without_number.part_queries("crankshaft pulley harmonic balancer")[-1], "crankshaft pulley")
+    check("queries drop car words", price_without_number.part_queries("Mazda CX-5 MK1 climate control panel unit", "MAZDA CX-5"),
           ["climate control panel", "control panel", "climate control"])
-    check("queries alternatives", s4.part_queries("fuel injector leak off return pipe / fuel rail feed pipe")[0],
+    check("queries alternatives", price_without_number.part_queries("fuel injector leak off return pipe / fuel rail feed pipe")[0],
           "fuel injector leak off return")
-    check("title names the part", s4.names_part("FORD S-MAX CAMSHAFT PULLEY QXWA", "engine timing belt camshaft pulley"), True)
-    check("an engine is not a pulley", s4.names_part("Ford S-Max 2.0 TDCi Reconditioned Engine", "engine timing belt camshaft pulley"), False)
-    check("plural", s4.names_part("MAZDA CX-5 TOW HOOKS", "towing eye hook"), True)
+    check("title names the part", price_without_number.names_part("FORD S-MAX CAMSHAFT PULLEY QXWA", "engine timing belt camshaft pulley"), True)
+    check("an engine is not a pulley", price_without_number.names_part("Ford S-Max 2.0 TDCi Reconditioned Engine", "engine timing belt camshaft pulley"), False)
+    check("plural", price_without_number.names_part("MAZDA CX-5 TOW HOOKS", "towing eye hook"), True)
     check("name, side first", a.no_number_name("Rear Door Handle", "NSF"), "Near Side Front Door Handle")
     check("name, no side", a.no_number_name("Towing Eye", None), "Towing Eye")
     check("name, only position words", a.no_number_name("Front", "OS"), "Off Side Front")
     check("name, Front keeps Left", a.no_number_name("Front Left Door Handle", "FRONT"), "Front Left Door Handle")
     check("name, Front replaces Rear but keeps Left", a.no_number_name("Rear Light Left", "FRONT"), "Front Light Left")
     check("name, Front keeps Right", a.no_number_name("Headlight Right", "FRONT"), "Front Headlight Right")
-    check("other generation", s4.fits_car("FORD FOCUS MK2 05-12 ACCELERATOR PEDAL", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), False)
-    check("same generation", s4.fits_car("Ford Focus Mk3 Front Door Lock Latch", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
-    check("both generations", s4.fits_car("Ford Focus Mk2 Mk3 handle", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
-    check("roman generation", s4.fits_car("FORD FOCUS MK III mirror trim", "FORD FOCUS MK3 2012"), True)
-    check("years outside", s4.fits_car("FORD FOCUS 03-07 DOOR PULL HANDLE", "FORD FOCUS MK3 2012"), False)
-    check("years inside", s4.fits_car("MK3 FORD FOCUS 2011-2018 WINDOW SWITCH", "FORD FOCUS MK3 2012"), True)
-    check("other fuel", s4.fits_car("08-12 MAZDA 6 MK2 2.2 DIESEL THROTTLE BODY", V), False)
-    check("other engine size", s4.fits_car("MAZDA 6 MK2 2.0 16V PETROL ENGINE MOUNT", V), False)
-    check("same engine", s4.fits_car("Mazda 6 Mk2 2008 Sedan 2.5 Petrol Engine Mount", V), True)
-    check("says nothing: fits", s4.fits_car("MAZDA 6 GH FRONT LEFT EXTERIOR DOOR HANDLE", V), True)
-    check("part numbers are not years", s4.fits_car("FORD FOCUS 3M51-226A36-AEW handle", "FORD FOCUS MK3 2012"), True)
-    check("car named", s4.names_car("2014 Mazda CX5 Front Bumper Bracket", "MAZDA CX-5"), True)
-    check("car spelt with a space", s4.names_car("MAZDA CX 5 BRACKET", "MAZDA CX-5"), True)
-    check("another car", s4.names_car("Mazda 3 bracket", "MAZDA CX-5"), False)
-    check("short model needs the make", s4.names_car("MAZDA 6 GH HANDLE", "MAZDA 6"), True)
-    check("short model alone is not enough", s4.names_car("FORD FOCUS 6 PIN PLUG", "MAZDA 6"), False)
+    check("other generation", price_without_number.fits_car("FORD FOCUS MK2 05-12 ACCELERATOR PEDAL", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), False)
+    check("same generation", price_without_number.fits_car("Ford Focus Mk3 Front Door Lock Latch", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
+    check("both generations", price_without_number.fits_car("Ford Focus Mk2 Mk3 handle", "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"), True)
+    check("roman generation", price_without_number.fits_car("FORD FOCUS MK III mirror trim", "FORD FOCUS MK3 2012"), True)
+    check("years outside", price_without_number.fits_car("FORD FOCUS 03-07 DOOR PULL HANDLE", "FORD FOCUS MK3 2012"), False)
+    check("years inside", price_without_number.fits_car("MK3 FORD FOCUS 2011-2018 WINDOW SWITCH", "FORD FOCUS MK3 2012"), True)
+    check("other fuel", price_without_number.fits_car("08-12 MAZDA 6 MK2 2.2 DIESEL THROTTLE BODY", V), False)
+    check("other engine size", price_without_number.fits_car("MAZDA 6 MK2 2.0 16V PETROL ENGINE MOUNT", V), False)
+    check("same engine", price_without_number.fits_car("Mazda 6 Mk2 2008 Sedan 2.5 Petrol Engine Mount", V), True)
+    check("says nothing: fits", price_without_number.fits_car("MAZDA 6 GH FRONT LEFT EXTERIOR DOOR HANDLE", V), True)
+    check("part numbers are not years", price_without_number.fits_car("FORD FOCUS 3M51-226A36-AEW handle", "FORD FOCUS MK3 2012"), True)
+    check("car named", price_without_number.names_car("2014 Mazda CX5 Front Bumper Bracket", "MAZDA CX-5"), True)
+    check("car spelt with a space", price_without_number.names_car("MAZDA CX 5 BRACKET", "MAZDA CX-5"), True)
+    check("another car", price_without_number.names_car("Mazda 3 bracket", "MAZDA CX-5"), False)
+    check("short model needs the make", price_without_number.names_car("MAZDA 6 GH HANDLE", "MAZDA 6"), True)
+    check("short model alone is not enough", price_without_number.names_car("FORD FOCUS 6 PIN PLUG", "MAZDA 6"), False)
 
 
 def pipeline_checks():
@@ -134,18 +134,18 @@ def pipeline_checks():
         os.environ["BEAR_NO_NUMBER"] = "off"
         line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
         check("off: FAILED as before", line, f"001.jpg | {R.FAIL1}")
-        check("off: no stage 4 search", [q for q in fake_search.queries if "door handle" in q.lower()], [])
+        check("off: no no-number search", [q for q in fake_search.queries if "door handle" in q.lower()], [])
 
         # on by default: nothing in .env prices it
         os.environ.pop("BEAR_NO_NUMBER", None)
-        check("on by default", s4.enabled(), True)
+        check("on by default", price_without_number.enabled(), True)
         os.environ["BEAR_NO_NUMBER"] = "on"
-        check("on when set on", s4.enabled(), True)
+        check("on when set on", price_without_number.enabled(), True)
         line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
         f = [x.strip() for x in line.split("|")]
         check("priced: blank number", f[1], "")
         # kept: 24.00, 24.50, 23.90, 12.00 (used) -> most common x.99 = 23.99/24.99 tie... see most common
-        check("priced: BEAR's price rule", f[4], f"{s4.s3.sell_price(s4.s3.consensus_price([24.0, 24.5, 23.9, 12.0])):.2f}")
+        check("priced: BEAR's price rule", f[4], f"{price_without_number.pick_and_price.sell_price(price_without_number.pick_and_price.consensus_price([24.0, 24.5, 23.9, 12.0])):.2f}")
         check("priced: link is a kept listing", f[5] in {"https://www.ebay.co.uk/itm/1", "https://www.ebay.co.uk/itm/2",
                                                      "https://www.ebay.co.uk/itm/3", "https://www.ebay.co.uk/itm/6"}, True)
         check("priced: side from the yard marker", tr["no_number"]["side"], "NSF")
@@ -195,17 +195,17 @@ def pipeline_checks():
                        item(3, "MAZDA 6 MK2 DOOR HANDLE OSF BLACK", 23.9)]
         s1n = dict(s1, candidates=[{"text": "GS1D-58-410", "role": "primary", "legibility": "poor", "alt_readings": []}])
         line, tr = R.process("001.jpg", s1n, V, "MAZDA", photo)
-        check("real number not on eBay: to stage 4", tr.get("to_stage4"), True)
+        check("real number not on eBay: sent to no-number pricing", tr.get("to_stage4"), True)
         check("real number not on eBay: priced, no number", [x.strip() for x in line.split("|")][1], "")
 
         # eBay failing in no-number pricing keeps the FAILED row; a spend stop still stops the run
         c.ebay_search_raw = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("eBay 503"))
         line, tr = R.process("001.jpg", s1, V, "MAZDA", photo)
-        check("stage 4 error: FAILED kept", line, f"001.jpg | {R.FAIL1}")
+        check("no-number pricing error: FAILED kept", line, f"001.jpg | {R.FAIL1}")
         c.ebay_search_raw = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("OpenRouter HTTP 402 (Jev): no credit"))
         try:
             R.process("001.jpg", s1, V, "MAZDA", photo)
-            FAILS.append("a spend stop in stage 4 did not stop the run")
+            FAILS.append("a spend stop in no-number pricing did not stop the run")
         except RuntimeError:
             pass
     finally:
@@ -489,8 +489,8 @@ def one_copy_checks():
     shared = ("side_marker", "car_words", "part_queries", "names_part", "names_car", "fits_car",
               "search", "marks", "judged_listings", "_photo_b64", "_id", "ask_name")
     for name in shared:
-        check(f"{name} is the one copy in match_the_part.py", getattr(s4, name) is getattr(NP, name), True)
-    check("null part ID keeps its own stricter kind-of-part question", s4.same_kind is NP.same_kind, False)
+        check(f"{name} is the one copy in match_the_part.py", getattr(price_without_number, name) is getattr(NP, name), True)
+    check("null part ID keeps its own stricter kind-of-part question", price_without_number.same_kind is NP.same_kind, False)
 
 
 if __name__ == "__main__":

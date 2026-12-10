@@ -159,11 +159,11 @@ check("outage: empty", fo.outage_problem(""), None)
 def bear_retry_checks():
     """bear2: eBay and Jev hiccups are retried; a part that still fails names the real cause."""
     import io, tempfile, urllib.error, json as _json
-    import ebay_and_ai as c, run as R, retry_hard_reads as s2b, check_on_ebay as s2
+    import ebay_and_ai as c, run as R, retry_hard_reads, check_on_ebay
     import jev_client as jc
     from final_check import FAILURE_PATTERNS
     c.CACHE = Path(tempfile.mkdtemp())
-    c.LEDGER = c.CACHE / "spend.jsonl"   # never the real cost log
+    c.LEDGER = c.CACHE / "spend.jsonl"   # never the real call log
     slept, calls = [], []
     real = (c.time.sleep, jc.time.sleep, c.urllib.request.urlopen, jc.urllib.request.urlopen, c.ebay_token,
             jc.resolve_api_key)
@@ -202,13 +202,13 @@ def bear_retry_checks():
         except urllib.error.HTTPError:
             check("eBay: 400 is not retried", len(calls), 1)
         c.urllib.request.urlopen = opener([http(503)] * c.EBAY_ATTEMPTS)
-        check("eBay: still down after its retries", s2.ebay_for("XYZ999", quick=True), (None, "HTTPError"))
+        check("eBay: still down after its retries", check_on_ebay.ebay_for("XYZ999", quick=True), (None, "HTTPError"))
         # eBay down: after EBAY_DOWN_AFTER searches fail in a row, the rest try once with no wait
         c.urllib.request.urlopen = opener([http(503)] * c.EBAY_ATTEMPTS * (c.EBAY_DOWN_AFTER - 1) + [http(503)] * 2)
         for q in range(c.EBAY_DOWN_AFTER - 1):
-            s2.ebay_for(f"DOWN{q}", quick=True)
+            check_on_ebay.ebay_for(f"DOWN{q}", quick=True)
         slept.clear()
-        check("eBay down: one try, no waiting", (s2.ebay_for("DOWN9", quick=True), slept), ((None, "HTTPError"), []))
+        check("eBay down: one try, no waiting", (check_on_ebay.ebay_for("DOWN9", quick=True), slept), ((None, "HTTPError"), []))
         c.urllib.request.urlopen = opener([{"itemSummaries": [item]}, http(503), {"itemSummaries": [item]}])
         c.ebay_search_raw("BACK1")
         check("eBay back: retries again", (c.ebay_search_raw("BACK2"), c._ebay_fails[0]), ([item], 0))
@@ -248,10 +248,10 @@ def bear_retry_checks():
 
         # rescue() reports eBay errors instead of dropping them
         errs = []
-        s2b.s2.ebay_for, saved = (lambda t, quick=False: (None, "HTTPError")), s2.ebay_for
-        check("rescue: nothing found", s2b.rescue({"candidates": [{"text": "0165-18", "role": "primary"}]}, "VW", errs), [])
+        retry_hard_reads.check_on_ebay.ebay_for, saved = (lambda t, quick=False: (None, "HTTPError")), check_on_ebay.ebay_for
+        check("rescue: nothing found", retry_hard_reads.rescue({"candidates": [{"text": "0165-18", "role": "primary"}]}, "VW", errs), [])
         check("rescue: errors kept", bool(errs) and errs[0].endswith("HTTPError"), True)
-        s2b.s2.ebay_for = saved
+        retry_hard_reads.check_on_ebay.ebay_for = saved
     finally:
         (c.time.sleep, jc.time.sleep, c.urllib.request.urlopen, jc.urllib.request.urlopen, c.ebay_token,
          jc.resolve_api_key) = real
@@ -270,17 +270,17 @@ def bear_retry_checks():
         check(f"validator knows {got}", got.replace(" | ", " - ") in FAILURE_PATTERNS, True)
 
     # A reading whose eBay search failed, and nothing else found: eBay, not "no listing".
-    saved = s2.verify, s2b.rescue
-    R.s2.verify = lambda s1, make: [{"text": "1K0615601", "cand": {"role": "primary"}, "listings": [], "make_hits": 0,
+    saved = check_on_ebay.verify, retry_hard_reads.rescue
+    R.check_on_ebay.verify = lambda s1, make: [{"text": "1K0615601", "cand": {"role": "primary"}, "listings": [], "make_hits": 0,
                                      "error": "HTTPError"},
                                     {"text": "1K0615GO1", "cand": {"role": "unclear"}, "listings": [], "make_hits": 0}]
-    R.s2b.rescue = lambda s1, make, errors=None: []
+    R.retry_hard_reads.rescue = lambda s1, make, errors=None: []
     try:
         line, tr = R.process("001.jpg", {"candidates": [{"text": "1K0615601", "role": "primary",
                                                          "legibility": "clear"}]}, "VW GOLF", "VW")
         check("eBay error + nothing found = eBay Lookup Unavailable", line, "001.jpg | " + R.FAIL_UN)
     finally:
-        R.s2.verify, R.s2b.rescue = saved
+        R.check_on_ebay.verify, R.retry_hard_reads.rescue = saved
 
 
 bear_retry_checks()

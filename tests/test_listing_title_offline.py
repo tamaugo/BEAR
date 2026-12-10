@@ -11,7 +11,7 @@ import json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-title-test-"))
-os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
+os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real call log
 sys.path.insert(0, str(ROOT / "run_steps"))
 sys.path.insert(0, str(ROOT / "discordbot"))
 import listing_title as T  # noqa: E402
@@ -172,7 +172,7 @@ def kind_checks():
         c.chat = fake_kinds_chat([json.dumps({"kinds": {"i0": "Engine", "i1": " exterior ", "i2": "suspension"}})], seen)
         check("kinds", a.part_kinds(rows, names, attempts=1), {"i0": "engine", "i1": "exterior", "i2": "suspension"})
         check("the four kinds are asked for", all(f'"{k}"' in seen[0][2] for k in T.KINDS), True)
-        check("one call, tagged part_kinds for the cost log", [s[0] for s in seen], ["part_kinds"])
+        check("one call, tagged part_kinds for the call log", [s[0] for s in seen], ["part_kinds"])
         check("each item has its name and listing title", seen[0][1]["i0"],
               {"name": "Air Intake Pipe", "title": "KIA VENGA AIR INTAKE PIPE 28138-1P100"})
         check("the name instructions are not sent with it", a.CLEAN_PROMPT in seen[0][2], False)

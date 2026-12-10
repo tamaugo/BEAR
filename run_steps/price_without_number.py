@@ -32,7 +32,7 @@ Jev's "same kind of part?" question below is this step's own.
 import os, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, pick_and_price as s3, jev_client as j, possible_matches  # noqa: E402
+import ebay_and_ai as c, pick_and_price, jev_client as j, possible_matches  # noqa: E402
 from match_the_part import (  # noqa: E402
     CAP, KEEP_FROM, MIN_KEPT, SIDES, _id, _photo_b64, car_words, fits_car, judged_listings, marks,
     name_part as ask_name, names_car, names_part, part_queries, search, side_marker,
@@ -45,7 +45,7 @@ def enabled():
 
 
 def name_part(photo_path, s1, vehicle):
-    """(part description, side). The cost log records this call as no_number_name."""
+    """(part description, side). The call log records this call as no_number_name."""
     return ask_name(photo_path, s1, vehicle, "no_number_name")
 
 
@@ -109,7 +109,7 @@ def price(name, s1, vehicle, photo_path=None):
         if not kept:
             tr["not_sure"] = "no listing for this car is this kind of part"
             return None, tr
-    item, pinfo = s3.pick_listing(kept, "", vehicle)
+    item, pinfo = pick_and_price.pick_listing(kept, "", vehicle)
     tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
     tr["pick"] = pinfo
     if not item:

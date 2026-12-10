@@ -52,7 +52,7 @@ size or fuel (G4FA) is the engine code. The first other word is the make (two fo
 every other word stays with the model, in the order typed, so a word BEAR doesn't know is never lost: it is in every
 title (a body style such as Estate, a chassis code such as GJ, the Sport of Range Rover Sport). When the name model
 isn't sure a part is painted bodywork, it doesn't call it exterior. The kind of part costs one more call to the name model for every 25 parts, a tiny fraction of a penny per
-part (`part_kinds` in the cost log).
+part (`part_kinds` in the call log).
 
 FAILED rows keep their wording. Parts priced with no part number (no-number pricing, null part ID) get a title like
 any other part, ending at the name. Possible matches (the orange look-alike lines) still start with the car exactly
@@ -90,8 +90,8 @@ the number steps ended with no usable part number: none read, or every reading r
 `test` (today's system still fills the main `Parts` tab, and null part ID also runs and fills a second
 `Null part ID test` tab comparing both answers and their costs side by side), or `on` (null part ID fills the
 main tab with light blue lines when sure and cleaned orange fallback look-alikes when not sure, and today's
-no-number pricing and possible matches do not run). Every null part ID model call is logged under its own
-`null_part_id_*` tag in `spend.jsonl`, and the folder's spend cap still applies.
+no-number pricing and possible matches do not run). Every null part ID model call is in the call log under the
+`null part ID` step and its own `null_part_id_*` tag, and the folder's spend cap still applies.
 
 **Part number test set** (`run_steps/collect_test_parts.py`) gathers test cases for comparing future changes. With
 `BEAR_TEST_SET=on` in `.env` (read at each `/run`, no restart), every finished run adds the parts whose own part
@@ -129,12 +129,20 @@ BEAR took from a number's own eBay listing stays on the card only: the `/run` st
 listings against what the photo reader saw, and a name taken from those same listings would always agree.
 A photo posted with no folder open is deleted.
 
-**Cost**, per part: about **0.5p** for a part with a number (the photo check on each number is most of it)
-and about **0.15p** for a null part (no number), with null part ID adding about 0.02p of that. The search by
-photo is an eBay search and costs nothing. Measured 1 Dec 2026 on 6 folders (65 photos: 19 with a number, 46
-null parts, mostly the null part test folders; converted at about $0.79 to £1), so the figure for a part with
-a number rests on few parts. Before the photo and part-type checks were added it was about 0.13p (measured 16 Nov 2026: $0.52 over 318 parts in 25 `/run` folders, 0.164 US cents a part; usually 0.10 to 0.19 US cents, the latest Mazda runs 0.15 to 0.27). #part-id is not counted. Each folder has its own cap, `BEAR_RUN_CAP_USD`. The spend
-cost log (`spend.jsonl` in each run folder) records cost and token counts per call.
+**Cost:** the live figures are on the BEAR website, read from each run's **call log** (`spend.jsonl` in the run
+folder): the usage panel shows the average cost per part over every run, and a run's **Call log** tab shows every
+call it made and what each step cost. Don't copy cost figures into these docs: they go stale, the call log
+doesn't. #part-id's own calls are in its own call log (`part-id/spend.jsonl`). Each folder has its own cap,
+`BEAR_RUN_CAP_USD`.
+
+**Call log:** one line for every model call, Jev call and eBay search (the search by photo too), written as it
+happens, so a running folder's log is live. Each line says the step (`photo read`, `eBay check`, `hard-read
+retry`, `pick and price`, `no-number pricing`, `null part ID`, `possible matches`, `building the lines`), the
+part photo, why the call was made (`first read`, `read again: the first answer was broken`,
+`search by photo: ...`), which call (`tag`), what it found (the answer, cut to 300 characters, or
+how many listings), its cost, tokens and seconds, and the error when it failed after its retries. An eBay
+search answered from the 24-hour saved searches says `saved` and cost no eBay call. Calls made before the log
+said its step show under "not recorded".
 
 ## When something goes wrong
 

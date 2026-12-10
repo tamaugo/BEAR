@@ -4,7 +4,7 @@
   The usage log     <storage>/usage/usage.jsonl, kept for good: one line per /run (when, channel,
                     folder, parts, priced, cost in US dollars, how it ended) and one per update.
                     summary() adds it up per day and per week (weeks start on Monday, UK time) for
-                    the weekly summary and /summary. #part-id's spend comes from its own cost log.
+                    the weekly summary and /summary. #part-id's spend comes from its own call log.
   Housekeeping      a run's photos (and the zips they came in) are deleted from the server after
                     BEAR_KEEP_DAYS days (4). They stay in Discord, and /run downloads them again.
                     The spreadsheet, the logs, the reads and photos.tsv are kept.
@@ -71,7 +71,7 @@ def read_lines(path):
 
 
 def spend_total(path):
-    """What a cost log (spend.jsonl) adds up to, in US dollars."""
+    """What a call log (spend.jsonl) adds up to, in US dollars."""
     return sum(float(d.get("cost") or 0) for d in read_lines(path))
 
 
@@ -110,7 +110,7 @@ def week_start(now):
 
 
 def summary(storage, now=None, whole_week=False):
-    """What BEAR did and cost over a week, from the usage log and #part-id's cost log.
+    """What BEAR did and cost over a week, from the usage log and #part-id's call log.
     whole_week=False (/summary): this week so far, Monday to now, compared with last week up to
     the same day and time, so a Wednesday is compared with last week's Monday to Wednesday.
     whole_week=True (the weekly post): the week that just ended, compared with the one before it.

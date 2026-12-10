@@ -36,7 +36,7 @@ c, build_lines, possible_matches, collect_test_parts = run.c, run.build_lines, r
 
 VEHICLE = "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"
 
-# Seconds each call takes. The model times are medians from the server's cost logs (runs of Oct to
+# Seconds each call takes. The model times are medians from the server's call logs (runs of Oct to
 # Dec 2026: the gap before each call's log line in one-photo runs, and photo reads 6 at a time in
 # bigger ones). The log has no eBay times, so those are estimates.
 WAITS = {
@@ -228,7 +228,7 @@ def time_folder(kind, n, quick):
                                            BEAR_NO_NUMBER="on", BEAR_NAME_MODEL="", BEAR_NO_NUMBER_NAMER="",
                                            BEAR_RUN_CAP_USD="100", BEAR_SIM=""))
             for module, attr, value in (
-                (sys, "argv", args), (c, "CACHE", root / "cache"), (run.s1m, "READS", root / "cache" / "reads"),
+                (sys, "argv", args), (c, "CACHE", root / "cache"), (run.read_photos, "READS", root / "cache" / "reads"),
                 (c, "LEDGER", root / "spend.jsonl"), (c, "chat", world.chat), (c, "jev", world.jev),
                 (c, "ebay_search_raw", world.search), (possible_matches, "search_by_image", world.search_by_photo),
                 (run, "process", process), (c, "all_at_once", all_at_once),

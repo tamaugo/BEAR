@@ -10,7 +10,7 @@
 - Changed/typed name: searches eBay UK for the folder's car plus the typed name and returns the top
   listing, eBay category and price.
 
-Model calls go to #part-id's cost log (BEAR_SPEND_LEDGER = <storage>/part-id/spend.jsonl) under tags
+Model calls go to #part-id's call log (BEAR_SPEND_LEDGER = <storage>/part-id/spend.jsonl) under tags
 ('partid_name', 'null_part_id_*') that do not start with 'partid:', so discordbot/upkeep.py counts their
 cost in #part-id spend without inflating the #part-id photo count.
 
@@ -39,8 +39,8 @@ def null_part_id_enabled():
 def _listing_dict(summary, sell_price=None):
     price = summary.get("price")
     if sell_price is None and (price or 0) > 0:
-        import pick_and_price as s3
-        sell_price = s3.sell_price(price)
+        import pick_and_price
+        sell_price = pick_and_price.sell_price(price)
     return {
         "title": (summary.get("title") or "").replace("|", " "),
         "price": price,
@@ -97,12 +97,12 @@ def find_for_number(photo_path, vehicle, part_number, read_dict=None):
             "fallback_matches": None,
             "error": None,
         }
-    import check_on_ebay as s2
+    import check_on_ebay
     import ebay_and_ai as c
 
     target = c.norm(part_number or "")
     items = []
-    for q in s2.query_variants(part_number):
+    for q in check_on_ebay.query_variants(part_number):
         found = c.ebay_search_raw(q, limit=20)
         matched = [it for it in found if target and target in c.norm(it.get("title") or "")]
         if matched:

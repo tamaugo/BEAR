@@ -11,12 +11,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-null-part-id-test-"))
-os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real cost log
+os.environ["BEAR_SPEND_LEDGER"] = str(TMP / "spend.jsonl")   # never the real call log
 sys.path.insert(0, str(ROOT / "run_steps"))
 
 import ebay_and_ai as c  # noqa: E402
 import null_part_id as NP  # noqa: E402
-import price_without_number as s4  # noqa: E402
+import price_without_number  # noqa: E402
 import possible_matches as pm  # noqa: E402
 import run as R  # noqa: E402
 import build_lines as a  # noqa: E402
@@ -169,10 +169,10 @@ def outcome_and_switch_checks():
 
     saved = (
         c.ebay_search_raw, c.jev, pm.corroborate, pm.search_by_image,
-        R.s2b.visual_gate, s4.price, NP.identify,
+        R.retry_hard_reads.visual_gate, price_without_number.price, NP.identify,
         os.environ.get("BEAR_NULL_PART_ID"), os.environ.get("BEAR_NO_NUMBER"),
     )
-    orig_s4_price = s4.price
+    orig_s4_price = price_without_number.price
     orig_np_identify = NP.identify
 
     def tracked_s4_price(*args, **kw):
@@ -187,8 +187,8 @@ def outcome_and_switch_checks():
     c.jev = fake_jev
     pm.corroborate = lambda *args, **kw: ("none", None)
     pm.search_by_image = fake_sbi
-    R.s2b.visual_gate = lambda *args, **kw: True
-    s4.price = tracked_s4_price
+    R.retry_hard_reads.visual_gate = lambda *args, **kw: True
+    price_without_number.price = tracked_s4_price
     NP.identify = tracked_np_identify
     os.environ["BEAR_NO_NUMBER"] = "on"
 
@@ -221,10 +221,10 @@ def outcome_and_switch_checks():
         check("on: cost recorded on null part", tr["null_part_id"]["cost_usd"] > 0, True)
         check("on: every Jev call tagged null_part_id_*",
               all(t.startswith("null_part_id_") for t in state["jev_tags"]) and bool(state["jev_tags"]), True)
-        # Check the cost log has null_part_id tags
+        # Check the call log has null_part_id tags
         ledger_tags = [json.loads(l).get("tag") for l in c.LEDGER.read_text().splitlines() if l.strip()]
-        check("cost log records null_part_id_kind", "null_part_id_kind" in ledger_tags, True)
-        check("cost log records null_part_id_title", "null_part_id_title" in ledger_tags, True)
+        check("call log records null_part_id_kind", "null_part_id_kind" in ledger_tags, True)
+        check("call log records null_part_id_title", "null_part_id_title" in ledger_tags, True)
 
         # 3. Working part number NEVER reaches null part ID
         state["np_calls"] = 0
@@ -307,7 +307,7 @@ def outcome_and_switch_checks():
         check("test: working number still skips both", (R.process("001.jpg", s1_working, V, "MAZDA", photo)[1].get("null_part_id")), None)
     finally:
         (c.ebay_search_raw, c.jev, pm.corroborate, pm.search_by_image,
-         R.s2b.visual_gate, s4.price, NP.identify) = saved[:7]
+         R.retry_hard_reads.visual_gate, price_without_number.price, NP.identify) = saved[:7]
         for k, v in (("BEAR_NULL_PART_ID", saved[7]), ("BEAR_NO_NUMBER", saved[8])):
             if v is None:
                 os.environ.pop(k, None)
@@ -647,7 +647,34 @@ def off_mode_no_test_tab_check():
     check("off mode: stale test tab file cleaned up", (run / "null_part_id_test.json").exists(), False)
 
 
+def step_name_checks():
+    """The /run steps are imported by their file names. A short stage-number alias is what the
+    next file copies. The photo-read dict argument stays s1. Saved names stay as they are on disk."""
+    short = "s" + "1m"
+    shorter = "s" + "2b"
+    word = "st" + "age"
+    alias = re.compile(r"\b(?:" + short + "|" + shorter + r")\b|\bas\s+s(?:1|2|3|4)\b|\bs[2-4]\.")
+    numbered = re.compile(r"\b" + word + r"\s*[-_]?\s*[0-9]", re.I)
+    saved = "stage" + "1.json"
+    for path in sorted(ROOT.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        text = path.read_text(errors="ignore").replace(saved, "")
+        rel = path.relative_to(ROOT)
+        for n, line in enumerate(text.splitlines(), 1):
+            if alias.search(line):
+                FAILS.append(f"{rel}:{n} calls a step by its old stage-number name ({line.strip()}). "
+                             "Import read_photos, check_on_ebay, retry_hard_reads, pick_and_price or "
+                             "price_without_number by that name. The photo-read argument stays s1. "
+                             "Saved names stay: " + saved + " and to_" + word + "4")
+            elif numbered.search(line):
+                FAILS.append(f"{rel}:{n} numbers a step ({line.strip()}). "
+                             "Use the step's name: the photo read, the eBay check, the hard-read retry, "
+                             "pick and price, no-number pricing. Saved names stay: " + saved + " and to_" + word + "4")
+
+
 if __name__ == "__main__":
+    step_name_checks()
     mode_checks()
     outcome_and_switch_checks()
     kind_question_checks()
