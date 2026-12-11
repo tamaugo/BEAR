@@ -50,10 +50,10 @@ def parse_json(s):
     return json.loads(m.group(0)) if m else None
 
 
-def read_photo(path, vehicle, model=MODEL, max_side=1600, rotate=0):
+def read_photo(path, vehicle, model=MODEL, max_side=1600):
     msgs = [{"role": "user", "content": [
         {"type": "text", "text": prompt_for(vehicle)},
-        {"type": "image_url", "image_url": {"url": c.img_data_uri(path, max_side, rotate)}}]}]
+        {"type": "image_url", "image_url": {"url": c.img_data_uri(path, max_side)}}]}]
     cost = 0
     for attempt in range(2):
         with c.log_as(why="first read" if attempt == 0 else "read again: the first answer was broken"):
@@ -116,30 +116,8 @@ def salvage(text):
             "item_count": int(cnt.group(1)) if cnt else 1, "_salvaged": True}
 
 
-def read_photo_robust(path, vehicle, model=MODEL):
-    """First pass upright. If it finds no possible number, re-read the photo rotated
-    90/180/270 degrees and merge. Measured: flash-lite returned [] for a 90-degree-rotated
-    wiring-loom label (r4rot, IMG_4866) that it reads fine upright. A no-number part
-    (fuel cap) costs 3 extra cheap calls, ~$0.002."""
-    d = read_photo(path, vehicle, model)
-    if d.get("candidates"):
-        return d
-    extra, cost = [], d.get("_cost") or 0
-    for rot in (90, 180, 270):
-        with c.log_as(why=f"turned {rot}°: nothing read upright"):
-            r = read_photo(path, vehicle, model, rotate=rot)
-        cost += r.get("_cost") or 0
-        for cand in r.get("candidates") or []:
-            cand["note"] = f"(read after rotating {rot}deg) " + (cand.get("note") or "")
-            extra.append(cand)
-        if not d.get("part_description") and r.get("part_description"):
-            d["part_description"] = r["part_description"]
-    d["candidates"], d["_cost"], d["_rotation_retry"] = extra, cost, True
-    return d
-
-
 READS = c.CACHE / "reads"   # saved reads, reused for a byte-identical photo (read_photo_cached)
-READ_VERSION = "1"          # change when read_photo_robust's own logic changes, so old reads aren't reused
+READ_VERSION = "1"          # change when read_photo's own logic changes, so old reads aren't reused
 
 
 def read_key(path, vehicle, model):
@@ -153,7 +131,7 @@ def read_key(path, vehicle, model):
 
 
 def read_photo_cached(path, vehicle, model=MODEL):
-    """read_photo_robust, but a photo read before (same bytes, model, prompt and vehicle) reuses that
+    """read_photo, but a photo read before (same bytes, model, prompt and vehicle) reuses that
     read at no cost. Only reads that found a number are reused: a photo where
     nothing was read is read again, so /run again still gives it a fresh try."""
     key = read_key(path, vehicle, model)
@@ -166,7 +144,7 @@ def read_photo_cached(path, vehicle, model=MODEL):
         c.log_spend("chat", model, 0, {"tag": f"s1:{Path(path).name}", "reused": key[:16], "why": "saved read reused",
                                        "found": c.short(", ".join(x.get("text") or "" for x in d["candidates"]))})
         return {**d, "_cost": 0, "_reused": True}
-    d = read_photo_robust(path, vehicle, model)
+    d = read_photo(path, vehicle, model)
     if d.get("candidates"):
         READS.mkdir(parents=True, exist_ok=True)
         tmp = saved.with_name(f"{saved.name}.{os.getpid()}.{threading.get_ident()}.tmp")

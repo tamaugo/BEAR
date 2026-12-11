@@ -14,7 +14,7 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 
 1. `/newfolder name:Q184` starts a folder. People upload the part-number photos below it; each photo is one part.
 2. `/run` waits until uploads stop, downloads the photos and runs BEAR on them (up to 2 folders at once, the rest queue).
-3. **Read:** Gemini 3.1 Flash Lite reads every possible part number on each photo, re-reading rotated if it finds none.
+3. **Read:** Gemini 3.1 Flash Lite reads every possible part number on each photo, once, as the photo was taken: part photos must be taken straight, because a photo is never turned and read again.
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
    (FoMoCo, DENSO, BOSCH ...) is never a number. Hard reads get look-alike-letter rescues.
@@ -138,8 +138,8 @@ doesn't. #part-id's own calls are in its own call log (`part-id/spend.jsonl`). E
 **Call log:** one line for every model call, Jev call and eBay search (the search by photo too), written as it
 happens, so a running folder's log is live. Each line says the step (`photo read`, `eBay check`, `hard-read
 retry`, `pick and price`, `no-number pricing`, `null part ID`, `possible matches`, `building the lines`), the
-part photo, why the call was made (`first read`, `read again: the first answer was broken`, `turned 90°: nothing
-read upright`, `search by photo: ...`), which call (`tag`), what it found (the answer, cut to 300 characters, or
+part photo, why the call was made (`first read`, `read again: the first answer was broken`,
+`search by photo: ...`), which call (`tag`), what it found (the answer, cut to 300 characters, or
 how many listings), its cost, tokens and seconds, and the error when it failed after its retries. An eBay
 search answered from the 24-hour saved searches says `saved` and cost no eBay call. Calls made before the log
 said its step show under "not recorded".

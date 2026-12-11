@@ -148,16 +148,16 @@ def pipeline_checks():
 
     # The whole of run.py main(): the folder finishes with every row, bad photos as FAILED rows.
     out = TMP / "results"
-    saved = R.read_photos.read_photo_robust, R.process, R.finish, sys.argv, R.read_photos.READS
+    saved = R.read_photos.read_photo, R.process, R.finish, sys.argv, R.read_photos.READS
     R.read_photos.READS = TMP / "reads"   # never the real saved reads
-    R.read_photos.read_photo_robust = lambda p, vehicle, model=None: read(p)
+    R.read_photos.read_photo = lambda p, vehicle, model=None: read(p)
     R.process = lambda name, s1, *rest: (f"{name} | {s1['candidates'][0]['text']} | Title | 1 | 19.99 | https://e/x", {})
     R.finish = lambda *args, **kw: None
     sys.argv = ["run.py", str(photos), V, str(out)]
     try:
         R.main()
     finally:
-        R.read_photos.read_photo_robust, R.process, R.finish, sys.argv, R.read_photos.READS = saved
+        R.read_photos.read_photo, R.process, R.finish, sys.argv, R.read_photos.READS = saved
     rows = (out / "agent2_results.md").read_text().splitlines()
     check("every photo has a row, in order", [r.split(" | ")[0] for r in rows], ["001.jpg", "002.jpg", "003.jpg", "004.jpg"])
     check("rows", rows[1:3], ["002.jpg | " + R.FAIL_READ, "003.jpg | " + R.FAIL_PHOTO])
@@ -429,7 +429,7 @@ def spend_checks():
             fails.append(what)
             print(f"FAIL {what}: got {got!r}, want {want!r}")
     tmp = Path(tempfile.mkdtemp(prefix="bear-spend-test-"))
-    saved = c.LEDGER, c.CACHE, read_photos.READS, read_photos.read_photo_robust, c.jev
+    saved = c.LEDGER, c.CACHE, read_photos.READS, read_photos.read_photo, c.jev
     c.LEDGER, c.CACHE, read_photos.READS = tmp / "spend.jsonl", tmp, tmp / "reads"
     try:
         # a. token counts next to the cost
@@ -497,7 +497,7 @@ def spend_checks():
             reads.append((Path(path).read_bytes(), vehicle, model))
             found = b"blank" not in Path(path).read_bytes()
             return {"candidates": [{"text": "1K0615601", "role": "primary"}] if found else [], "_cost": 0.002}
-        read_photos.read_photo_robust = fake_read
+        read_photos.read_photo = fake_read
         first = read_photos.read_photo_cached(photo, "VW GOLF")
         again = read_photos.read_photo_cached(photo, "VW GOLF")
         check("first read pays", (len(reads), first["_cost"]), (1, 0.002))
@@ -521,6 +521,17 @@ def spend_checks():
         read_photos.read_photo_cached(blank, "VW GOLF")
         check("no number found: read fresh every time", len(reads), 7)
 
+        # b2. a photo with no number is read once, as taken: never turned and read again
+        from PIL import Image
+        Image.new("RGB", (40, 20)).save(blank, "JPEG")
+        chats, chat = [], c.chat
+        c.chat = lambda *a, **k: (chats.append(1), ('{"candidates": []}', {"usage": {"cost": 0.001}}))[1]
+        try:
+            got = saved[3](blank, "VW GOLF")
+        finally:
+            c.chat = chat
+        check("no number: one read, not turned", (len(chats), got["candidates"], got["_cost"]), (1, [], 0.001))
+
         # c. one listing: no Jev listing call (the part-type check judges it instead), and it is picked
         calls = []
         c.jev = lambda *a, **k: calls.append(1)
@@ -543,7 +554,7 @@ def spend_checks():
         check("prune: one old file", c.prune_ebay_cache(), 1)
         check("prune: fresh kept, old gone", (new.exists(), old.exists(), any(read_photos.READS.iterdir())), (True, False, True))
     finally:
-        c.LEDGER, c.CACHE, read_photos.READS, read_photos.read_photo_robust, c.jev = saved
+        c.LEDGER, c.CACHE, read_photos.READS, read_photos.read_photo, c.jev = saved
     return len(fails)
 
 

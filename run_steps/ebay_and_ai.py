@@ -379,12 +379,10 @@ def log_failed(kind, model, tag, t0, err):
     log_spend(kind, model, 0, {"tag": tag, "secs": round(time.time() - t0, 2), "error": short(err, 200)})
 
 
-def img_data_uri(path, max_side=1600, rotate=0):
+def img_data_uri(path, max_side=1600):
     from PIL import Image, ImageOps
     import io
     im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-    if rotate:
-        im = im.rotate(rotate, expand=True)
     im.thumbnail((max_side, max_side))
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=88)
