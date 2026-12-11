@@ -16,7 +16,7 @@ usage (setup.sh runs the first two, the bot does the update log; nothing happens
   python3 discordbot/heartbeat.py update-log <file>      #update-log hears what changed; <file>
                                                          remembers the last commit posted
 """
-import json, os, re, subprocess, sys, urllib.request
+import json, logging, os, re, subprocess, sys, urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -35,6 +35,18 @@ def setting(name):
     """From the environment, then .env (the same reader as the bot); blank or PASTE_HERE is None."""
     v = (os.environ.get(name) or jev_client._parse_dotenv(jev_client.ENV_FILE).get(name) or "").strip()
     return v if v and v != "PASTE_HERE" else None
+
+
+def whole_number(name, default):
+    """A whole-number setting read now (no restart needed), shared by the bot and the website;
+    a typo logs a warning and uses default."""
+    v = setting(name)
+    if v is None:
+        return default
+    if not v.isdigit():
+        logging.getLogger("bear").warning("%s in .env must be a number only, not %r: using %s", name, v, default)
+        return default
+    return int(v)
 
 
 def ping_url(base, kind=""):

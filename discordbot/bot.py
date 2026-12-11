@@ -1189,19 +1189,8 @@ async def shadow_ping(path):
     await bot.to_errors(discord_posts.shadow_ping(folders, parts, path, user), mention=bool(user))
 
 
-def whole_number(name, default):
-    """A whole-number setting read now (no restart needed); a typo logs a warning and uses default."""
-    v = setting(name)
-    if v is None:
-        return default
-    if not v.isdigit():
-        log.warning("%s in .env must be a number only, not %r: using %s", name, v, default)
-        return default
-    return int(v)
-
-
 def health_rows():
-    return up.health(STORAGE, EBAY_CACHE, test_mode(), whole_number("BEAR_EBAY_DAILY_LIMIT", up.EBAY_DAILY_LIMIT))
+    return up.health(STORAGE, EBAY_CACHE, test_mode(), hb.whole_number("BEAR_EBAY_DAILY_LIMIT", up.EBAY_DAILY_LIMIT))
 
 
 @bot.tree.command(name="health", description=discord_posts.COMMANDS["health"]["description"])
@@ -1245,7 +1234,7 @@ async def chores_once(now=None):
     now = now or up.uk_now()
     state = up.load_state(STORAGE)
     today, utc_day = now.strftime("%Y-%m-%d"), time.strftime("%Y-%m-%d", time.gmtime())
-    limit = whole_number("BEAR_EBAY_DAILY_LIMIT", up.EBAY_DAILY_LIMIT)
+    limit = hb.whole_number("BEAR_EBAY_DAILY_LIMIT", up.EBAY_DAILY_LIMIT)
     calls = up.ebay_calls(EBAY_CACHE)
     if calls >= limit * up.EBAY_WARN_AT and state.get("ebay_warned") != utc_day:
         state["ebay_warned"] = utc_day
@@ -1254,7 +1243,7 @@ async def chores_once(now=None):
         state["daily"] = today
         up.save_state(STORAGE, state)   # first, so a job that fails isn't tried again every ten minutes
         busy = [a["run_dir"] for a in ACTIVE.values() if a.get("run_dir")]
-        cleared, freed = await asyncio.to_thread(up.clear_old_photos, STORAGE, whole_number("BEAR_KEEP_DAYS", up.KEEP_DAYS),
+        cleared, freed = await asyncio.to_thread(up.clear_old_photos, STORAGE, hb.whole_number("BEAR_KEEP_DAYS", up.KEEP_DAYS),
                                                  None, busy)
         if cleared:
             log.info("housekeeping: photos of %s old runs deleted, %.1f MB freed", cleared, freed / 2**20)

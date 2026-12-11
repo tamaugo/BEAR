@@ -66,7 +66,7 @@ class Website:
         self.snap, self.snap_at, self.key, self.key_at = None, 0.0, None, 0.0
         self.lock = asyncio.Lock()
         self.thumbs = OrderedDict()
-        self.slots = sb.Slots(self.storage / "run-slots", pf.whole_number("BEAR_MAX_RUNS", 2))
+        self.slots = sb.Slots(self.storage / "run-slots", hb.whole_number("BEAR_MAX_RUNS", 2))
         self.runs = pf.Runs(self.storage, self.slots, waits, ended=self.stale)
 
     def stale(self):
@@ -115,7 +115,7 @@ class Website:
         """Once an hour: website folders whose photos are due to go (website_folders.clear_old_photos)."""
         while True:
             try:
-                keep = pf.whole_number("BEAR_KEEP_DAYS", up.KEEP_DAYS)
+                keep = hb.whole_number("BEAR_KEEP_DAYS", up.KEEP_DAYS)
                 n = await asyncio.to_thread(wf.clear_old_photos, self.storage, keep, set(self.runs.going))
                 if n:
                     log.info("housekeeping: photos of %s website folders deleted", n)
