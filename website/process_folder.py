@@ -25,11 +25,6 @@ PLACE = "website"   # where website runs are kept, and their place in the usage 
 NAME_RETRY_WAITS = (60, 180)   # the same as the bot: a name-model failure is retried after these many seconds
 
 
-def whole_number(name, default):
-    v = hb.setting(name)
-    return int(v) if v and v.isdigit() else default
-
-
 def write_json(path, data):
     tmp = path.with_name(path.name + ".new")
     tmp.write_text(json.dumps(data, indent=1))
@@ -80,7 +75,7 @@ class Runs:
         g, car = self.going[fid], folder["car"]
         photos, results, logfile = run_dir / "photos", run_dir / "results", run_dir / "bear.log"
         info = json.loads((run_dir / "run.json").read_text())
-        timeout = whole_number("BEAR_RUN_TIMEOUT", 7200)
+        timeout = hb.whole_number("BEAR_RUN_TIMEOUT", 7200)
         try:
             if not self.slots.free():
                 g.update(state="queued")
