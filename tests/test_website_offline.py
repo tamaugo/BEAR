@@ -10,7 +10,7 @@ runs cut off by a restart, and photos deleted only after a folder has run. No ne
 
 usage: python3 tests/test_website_offline.py
 """
-import asyncio, io, json, os, subprocess, sys, tempfile, time, zipfile
+import asyncio, io, json, os, re, subprocess, sys, tempfile, time, zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -413,6 +413,18 @@ async def main():
 
 
 asyncio.run(main())
+
+# The website preview's made-up runs load, with every kind of line and a call log covering every /run step
+import preview_website  # noqa: E402
+preview = Path(tempfile.mkdtemp(prefix="bear-website-preview-test-"))
+snap = ss.snapshot(preview, preview_website.make_storage(preview))
+full = next(r for r in snap["runs"] if r["has_sheet"])
+check("preview: its runs load", [(r["folder"], r["outcome"]) for r in snap["runs"]], [("Q184", "sheet"), ("Shelf 3", "failed")])
+check("preview: a priced, FAILED, possible match and null part line", sorted(l["kind"] for l in full["lines"]),
+      ["failed", "match", "null", "priced"])
+run_step_names = {m for f in (ROOT / "run_steps").glob("*.py") for m in re.findall(r'log_as\([^)]*step="([^"]+)"', f.read_text())}
+check("preview: its call log covers every /run step",
+      run_step_names - {s["name"] for s in ss.call_log(ss.run_path(preview, full["id"]))["steps"]}, set())
 
 # The service, setup.sh and Tailscale agree on where the website is
 deploy = ROOT / "discordbot" / "deploy"
