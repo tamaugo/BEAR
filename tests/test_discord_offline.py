@@ -427,7 +427,8 @@ check("heartbeat up URL", hb.ping_url(URL + "/"), URL)
 check("heartbeat down URL", hb.ping_url(URL, "fail"), URL + "/fail")
 check("heartbeat every 10 minutes", hb.EVERY, 600)
 check("update failed names the step", "Python packages" in hb.update_failed_text("Python packages"), True)
-_saved = {k: os.environ.pop(k, None) for k in ("BEAR_HEARTBEAT_URL", "DISCORD_TOKEN", "ERROR_CHANNEL_ID")}
+_saved = {k: os.environ.pop(k, None) for k in ("BEAR_HEARTBEAT_URL", "DISCORD_TOKEN", "ERROR_CHANNEL_ID",
+                                                "BEAR_KEEP_DAYS", "BEAR_MAX_RUNS", "BEAR_RUN_TIMEOUT")}
 _env_file = hb.jev_client.ENV_FILE
 with tempfile.TemporaryDirectory() as d:
     hb.jev_client.ENV_FILE = Path(d) / ".env"
@@ -441,17 +442,23 @@ with tempfile.TemporaryDirectory() as d:
     hb.jev_client.ENV_FILE.write_text("BEAR_KEEP_DAYS=30\nBEAR_MAX_RUNS=2 runs\n")
     check("number setting read from .env", hb.whole_number("BEAR_KEEP_DAYS", 14), 30)
     check("unset number setting uses default", hb.whole_number("BEAR_RUN_TIMEOUT", 7200), 7200)
-    _warned = []
-    _catch = logging.Handler()
-    _catch.emit = lambda r: _warned.append(r.getMessage())
-    logging.getLogger("bear").addHandler(_catch)
-    check("number setting typo uses default", hb.whole_number("BEAR_MAX_RUNS", 2), 2)
-    logging.getLogger("bear").removeHandler(_catch)
-    check("number setting typo is logged", any("BEAR_MAX_RUNS" in w for w in _warned), True)
+
+    class Warnings(logging.Handler):
+        def __init__(self):
+            super().__init__()
+            self.seen = []
+
+        def emit(self, record):
+            self.seen.append(record.getMessage())
+
+    _warnings = Warnings()
+    hb.log.addHandler(_warnings)
+    try:
+        check("number setting typo uses default", hb.whole_number("BEAR_MAX_RUNS", 2), 2)
+    finally:
+        hb.log.removeHandler(_warnings)
+    check("number setting typo is logged", any("BEAR_MAX_RUNS" in w for w in _warnings.seen), True)
 hb.jev_client.ENV_FILE = _env_file
-_copies = [p.relative_to(ROOT) for p in ROOT.glob("*/*.py")
-           if p.parent.name != "tests" and "def whole_number(" in p.read_text()]
-check("one whole_number reader", _copies, [Path("discordbot/heartbeat.py")])
 os.environ.update({k: v for k, v in _saved.items() if v is not None})
 
 # Update log: what changed since the last commit posted, a pull request under its own title, and

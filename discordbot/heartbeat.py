@@ -29,22 +29,25 @@ MAX_CHANGES = 15   # newest first; older ones become "... and N older changes"
 API = "https://discord.com/api/v10"
 EVERY = 600     # seconds between check-ins; set the monitor's period to 10 minutes to match
 AGENT = "DiscordBot (https://github.com/tamaugo/BEAR, 1) BEAR-heartbeat"
+log = logging.getLogger(__name__)
 
 
-def setting(name):
-    """From the environment, then .env (the same reader as the bot); blank or PASTE_HERE is None."""
+def setting(name, default=None):
+    """A setting from the environment, then .env, shared by the bot and the website; default when it
+    is unset, blank or still the PASTE_HERE placeholder."""
     v = (os.environ.get(name) or jev_client._parse_dotenv(jev_client.ENV_FILE).get(name) or "").strip()
-    return v if v and v != "PASTE_HERE" else None
+    return v if v and v != "PASTE_HERE" else default
 
 
 def whole_number(name, default):
-    """A whole-number setting read now (no restart needed), shared by the bot and the website;
-    a typo logs a warning and uses default."""
+    """A whole-number setting read while BEAR is running, shared by the bot and the website. A typo
+    logs a warning and uses default: stopping here would stop a folder part way. (The bot's settings
+    read once at start-up stop it instead, so it never runs on a value it misread.)"""
     v = setting(name)
     if v is None:
         return default
     if not v.isdigit():
-        logging.getLogger("bear").warning("%s in .env must be a number only, not %r: using %s", name, v, default)
+        log.warning("%s in .env must be a number only, not %r: using %s", name, v, default)
         return default
     return int(v)
 

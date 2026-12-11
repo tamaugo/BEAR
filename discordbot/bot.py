@@ -54,7 +54,7 @@ and read again for each run, so changing them needs no restart. The token is nev
 
 usage: python3 discordbot/bot.py       (systemd runs this: discordbot/deploy/bear-bot.service)
 """
-import asyncio, json, logging, os, shutil, sys, time, traceback
+import asyncio, json, logging, shutil, sys, time, traceback
 from datetime import datetime, timezone
 from pathlib import Path, PurePath
 
@@ -62,11 +62,11 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 sys.path.insert(0, str(REPO / "run_steps"))
 sys.path.append(str(REPO / "partid"))   # #part-id lives in its own folder (partid_channel.py)
-import jev_client  # noqa: E402  (the .env reader BEAR itself uses)
 import discord  # noqa: E402
 from discord import app_commands  # noqa: E402
 import folders as fo  # noqa: E402
 import heartbeat as hb  # noqa: E402
+from heartbeat import setting  # noqa: E402
 import discord_posts  # noqa: E402
 import partid_channel  # noqa: E402
 import rename_photos as rn  # noqa: E402
@@ -84,16 +84,6 @@ UPDATE_STALE = 45 * 60    # an /update note older than this was never picked up 
 BRICK_WALL = Path(__file__).resolve().parent / "assets" / "brick-wall.jpg"
 BRICK_WALL_SECONDS = 4    # the brick wall picture deletes itself after this long
 LINK = __import__("re").compile(r"https://discord\.com/channels/\S+")
-
-
-def dotenv():
-    return jev_client._parse_dotenv(jev_client.ENV_FILE)
-
-
-def setting(name, default=None):
-    """A setting, or default when it is unset, blank or still the PASTE_HERE placeholder."""
-    v = (os.environ.get(name) or dotenv().get(name) or "").strip()
-    return v if v and v != "PASTE_HERE" else default
 
 
 def config_error(text):
@@ -156,13 +146,8 @@ def rename_offer_on():
 
 
 def rename_wait():
-    """BEAR_RENAME_WAIT, read again at each /run. A typo here logs a warning and uses 60 rather
-    than stopping the bot in the middle of a run."""
-    v = setting("BEAR_RENAME_WAIT", "60")
-    if not v.isdigit():
-        log.warning("BEAR_RENAME_WAIT in .env must be a number of seconds, not %r: using 60", v)
-        return 60
-    return max(5, int(v))
+    """BEAR_RENAME_WAIT in seconds, read again at each /run; at least 5."""
+    return max(5, hb.whole_number("BEAR_RENAME_WAIT", 60))
 
 
 def version():
@@ -1172,8 +1157,7 @@ async def shadow_folder(ch, folder, marker_id, photos):
 async def shadow_ping(path):
     """Tell the error channel to look at the data each time another BEAR_SHADOW_PING_PARTS part photos
     have been logged. The number of notes so far is kept in shadow/pinged."""
-    v = setting("BEAR_SHADOW_PING_PARTS", str(sh.PING_EVERY))
-    every = int(v) if v.isdigit() and int(v) > 0 else sh.PING_EVERY
+    every = hb.whole_number("BEAR_SHADOW_PING_PARTS", sh.PING_EVERY) or sh.PING_EVERY
     folders, parts = sh.counts(sh.read_log(path))
     marker = SHADOW_DIR / "pinged"
     try:
