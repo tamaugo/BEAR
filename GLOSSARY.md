@@ -84,6 +84,9 @@ Names should say what something does, in plain words, so nobody has to remember 
 - Old names still in the code because the server or saved runs need them (`BEAR_SIM`, `spend.jsonl`, `trace.json`,
   `agent3_results.txt`, "Agent 1/2" in FAILED rows, `tests/test_agent3_validator.py`) stay until they can be changed safely.
 
+`tests/test_repo_offline.py` fails on any word in this table, except box, trace, candidate and Agent 1/2/3: those
+are also right in other senses (a fuse box, `trace.json`, a read's candidates, the FAILED rows), so watch for them by eye.
+
 | Don't write | Write |
 |---|---|
 | stage 1 / stage 2 / stage 2b / stage 3 / stage 4 | the photo read / the eBay check / the hard-read retry / pick and price / no-number pricing |
