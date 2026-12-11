@@ -19,6 +19,9 @@ explain things in plain English.
   on top of an unmerged branch.
 - One pull request per piece of work, opened with `gh pr create --base discord-bear`. Give the owner
   the link. Merged branches are deleted: don't reuse them.
+- **Close an issue once it is fixed.** A pull request that fixes an issue says `Closes #<number>`
+  in its description, so GitHub closes the issue when it is merged. An issue fixed some other way
+  is closed by hand, with a comment saying which pull request or change fixed it.
 - **Pull request layout:** the description follows the `pr` skill's layout exactly (Summary,
   Evidence, Merge Danger), in plain English using `GLOSSARY.md`'s words. Don't change that layout.
 - **Pull request title:** one plain sentence saying what changes for BEAR, as the owner would say
