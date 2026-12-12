@@ -10,7 +10,7 @@ allowed wait too, counted on its own. The rest is time to cut.
 
 The report gives, for each step: how long it took, and in that time how long BEAR was waiting on a
 model, on eBay only, or on nothing outside itself. Then the calls that took longest, how long parts
-queued for one of the 6 places, and the fastest the folder could finish if every part ran at once.
+queued for a place (run.PRICE_WORKERS of them), and the fastest the folder could finish if every part ran at once.
 
 usage: python3 tests/time_the_run.py                  a 20-part car channel folder and a 20-part /sheet
        python3 tests/time_the_run.py --parts 40       a bigger folder
