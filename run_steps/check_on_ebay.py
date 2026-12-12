@@ -80,8 +80,6 @@ def expand_candidates(s1):
 
 def ebay_for(text, quick=False):
     qs = query_variants(text)[:1] if quick else query_variants(text)
-    if not qs:
-        return [], None
 
     def one(q):
         try:
@@ -89,7 +87,7 @@ def ebay_for(text, quick=False):
         except Exception as e:
             return None, f"{type(e).__name__}"
 
-    batches = c.all_at_once(one, qs, workers=len(qs)) if len(qs) > 1 else [one(qs[0])]
+    batches = c.all_at_once(one, qs, workers=max(1, len(qs)))
     seen, out = {}, []
     needle = c.norm(text)
     for items, err in batches:
@@ -108,7 +106,7 @@ def ebay_for(text, quick=False):
 def verify(s1, make="HYUNDAI"):
     """Returns list of dicts {text, cand, listings, make_hits} for every reading."""
     cands = expand_candidates(s1)
-    results = c.all_at_once(lambda tc: ebay_for(tc[0]), cands, workers=min(6, max(1, len(cands))))
+    results = c.all_at_once(lambda tc: ebay_for(tc[0]), cands, workers=6)
     res = []
     for (text, cand), (items, err) in zip(cands, results):
         if err:

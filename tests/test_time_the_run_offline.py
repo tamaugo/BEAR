@@ -5,7 +5,7 @@ shorter than the server's, so it takes seconds.
 
 usage: python3 tests/test_time_the_run_offline.py
 """
-import contextlib, gzip, http.client, io, json, sys, tempfile, time, urllib.error
+import contextlib, io, json, sys, tempfile, time, urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -98,57 +98,47 @@ with patch.object(retry_hard_reads, "rescue_candidates", return_value=cands):
           f"{[x['text'] for x in found]} vs {[cands[1][0], cands[5][0]]}")
     check("rescue keeps errors in order", errs == [f"{cands[2][0]}: HTTPError"], str(errs))
 
-# Persistent HTTPS connection reuse, gzip decompression, and reconnect on dropped keep-alive socket.
-created = []
+# Many searches run at once, so eBay can be found down while one search is mid-retry: it stops retrying then.
+calls = []
 
 
-class FakeResp:
-    def __init__(self, status, body, headers=None):
-        self.status, self.reason = status, "OK" if status < 400 else "Error"
-        self._body, self.headers = body, headers or {}
-
-    def read(self):
-        return self._body
-
-    def getheader(self, k):
-        return self.headers.get(k)
+def down_mid_search(req, timeout=None):
+    calls.append(req.full_url)
+    c._ebay_fails[0] = c.EBAY_DOWN_AFTER   # other searches found eBay down meanwhile
+    raise urllib.error.URLError("timed out")
 
 
-class FakeConn:
-    def __init__(self, host, timeout=45):
-        created.append(self)
-        self.n = 0
-
-    def request(self, method, path, headers=None):
-        self.n += 1
-        self.last_headers = headers or {}
-        if len(created) == 1 and self.n == 2:
-            raise http.client.RemoteDisconnected("idle close")
-
-    def getresponse(self):
-        if len(created) == 1 and self.n == 1:
-            return FakeResp(200, gzip.compress(b'{"ok":1}'), {"Content-Encoding": "gzip"})
-        if len(created) == 2 and self.n == 1:
-            return FakeResp(200, b'{"ok":2}')
-        return FakeResp(429, b"slow down", {"Retry-After": "3"})
-
-    def close(self):
-        pass
-
-
-c._ebay_tls.conn = None
-with patch.object(http.client, "HTTPSConnection", FakeConn):
-    b1 = c._ebay_get("/test1", {"Authorization": "Bearer x"})
-    b2 = c._ebay_get("/test2", {"Authorization": "Bearer x"})
-    check("eBay keep-alive decompresses gzip", b1 == b'{"ok":1}', repr(b1))
-    check("eBay keep-alive reconnects once on dropped idle socket", (b2, len(created)) == (b'{"ok":2}', 2),
-          repr((b2, len(created))))
+with tempfile.TemporaryDirectory() as d, patch.object(c, "CACHE", Path(d)), \
+        patch.object(c, "_tok", {"v": "tok", "exp": time.time() + 3600}), \
+        patch.object(c, "_ebay_fails", [0]), patch.object(c.time, "sleep", lambda s: None), \
+        patch.object(c.urllib.request, "urlopen", down_mid_search):
     try:
-        c._ebay_get("/test3", {"Authorization": "Bearer x"})
-        check("eBay keep-alive turns 429 into HTTPError", False)
-    except urllib.error.HTTPError as e:
-        check("eBay keep-alive turns 429 into HTTPError", e.code == 429 and e.headers.get("Retry-After") == "3")
-c._ebay_tls.conn = None
+        c._ebay_search_raw("0165-18", 200, 24, c.CAR_PARTS_CATEGORY)
+    except urllib.error.URLError:
+        pass
+    check("a search stops retrying once eBay is found down", len(calls) == 1, f"{len(calls)} tries")
+
+# Threads that waited on an eBay login that failed get that error instead of each logging in again.
+logins = []
+
+
+def login_fails(req, timeout=None):
+    logins.append(1)
+    time.sleep(0.1)
+    raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(b""))
+
+
+with tempfile.TemporaryDirectory() as d, patch.object(c, "_tok", {"v": None, "exp": 0}), \
+        patch.object(c, "_env", lambda k: "x"), patch.object(c, "CACHE", Path(d)), \
+        patch.object(c.urllib.request, "urlopen", login_fails):
+    def try_login(_):
+        try:
+            c.ebay_token()
+        except RuntimeError as e:
+            return str(e)
+    errors = c.all_at_once(try_login, range(5), workers=5)
+    check("one failed eBay login is shared by the threads waiting on it",
+          (len(logins), set(errors)) == (1, {"eBay OAuth failed HTTP 401"}), f"{len(logins)} logins, {set(errors)}")
 
 if failures:
     sys.exit(f"{len(failures)} failed: {', '.join(failures)}")
