@@ -79,13 +79,22 @@ def expand_candidates(s1):
 
 
 def ebay_for(text, quick=False):
-    seen, out = {}, []
-    needle = c.norm(text)
-    for q in (query_variants(text)[:1] if quick else query_variants(text)):
+    qs = query_variants(text)[:1] if quick else query_variants(text)
+    if not qs:
+        return [], None
+
+    def one(q):
         try:
-            items = c.ebay_search_raw(q)
+            return c.ebay_search_raw(q), None
         except Exception as e:
             return None, f"{type(e).__name__}"
+
+    batches = c.all_at_once(one, qs, workers=len(qs)) if len(qs) > 1 else [one(qs[0])]
+    seen, out = {}, []
+    needle = c.norm(text)
+    for items, err in batches:
+        if err:
+            return None, err
         for it in items:
             iid = it.get("legacyItemId") or it.get("itemId")
             if iid in seen:
@@ -98,9 +107,10 @@ def ebay_for(text, quick=False):
 
 def verify(s1, make="HYUNDAI"):
     """Returns list of dicts {text, cand, listings, make_hits} for every reading."""
+    cands = expand_candidates(s1)
+    results = c.all_at_once(lambda tc: ebay_for(tc[0]), cands, workers=min(6, max(1, len(cands))))
     res = []
-    for text, cand in expand_candidates(s1):
-        items, err = ebay_for(text)
+    for (text, cand), (items, err) in zip(cands, results):
         if err:
             res.append({"text": text, "cand": cand, "listings": [], "error": err, "make_hits": 0})
             continue

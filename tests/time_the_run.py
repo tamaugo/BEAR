@@ -338,7 +338,7 @@ def show(title, r, before=None):
     for x in r["slowest"]:
         print(f"  {x['photo']} ({kind_words[x['kind']]}) {x['waiting']:.1f}s: " + ", ".join(
             f"{v['calls']} {w} {v['seconds']:.1f}s" for w, v in sorted(x["calls"].items(), key=lambda kv: -kv[1]["seconds"])))
-    print(f"\n  Parts queued for one of the 6 places before pricing: {r['queued_avg']:.1f}s on average, "
+    print(f"\n  Parts queued for one of the {run.PRICE_WORKERS} places before pricing: {r['queued_avg']:.1f}s on average, "
           f"{r['queued_most']:.1f}s at most.")
 
 

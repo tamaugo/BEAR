@@ -125,9 +125,10 @@ def read_photo_robust(path, vehicle, model=MODEL):
     if d.get("candidates"):
         return d
     extra, cost = [], d.get("_cost") or 0
-    for rot in (90, 180, 270):
+    def turned(rot):
         with c.log_as(why=f"turned {rot}°: nothing read upright"):
-            r = read_photo(path, vehicle, model, rotate=rot)
+            return rot, read_photo(path, vehicle, model, rotate=rot)
+    for rot, r in c.all_at_once(turned, (90, 180, 270), workers=3):
         cost += r.get("_cost") or 0
         for cand in r.get("candidates") or []:
             cand["note"] = f"(read after rotating {rot}deg) " + (cand.get("note") or "")

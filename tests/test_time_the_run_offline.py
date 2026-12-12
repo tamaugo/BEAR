@@ -5,7 +5,7 @@ shorter than the server's, so it takes seconds.
 
 usage: python3 tests/test_time_the_run_offline.py
 """
-import contextlib, io, json, sys, tempfile
+import contextlib, gzip, http.client, io, json, sys, tempfile, time, urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -77,6 +77,78 @@ with tempfile.TemporaryDirectory() as d:
                                     "--compare", str(saved)]), contextlib.redirect_stdout(out):
         t.main()
     check("--compare shows the change since then", "s)" in out.getvalue() and "Pricing on eBay" in out.getvalue())
+
+# Parallel hard-read rescue and eBay verify keep exact candidate order while running at once.
+retry_hard_reads, check_on_ebay, c = t.run.retry_hard_reads, t.run.check_on_ebay, t.c
+s1_hard = {"candidates": [{"text": "0165-18", "role": "primary"}]}
+cands = retry_hard_reads.rescue_candidates(s1_hard)[:8]
+with patch.object(retry_hard_reads, "rescue_candidates", return_value=cands):
+    def fake_ebay_for(text, quick=False):
+        time.sleep(0.04)
+        if text == cands[2][0]:
+            return None, "HTTPError"
+        return ([{"title": f"VW {text}"}], None) if text in (cands[1][0], cands[5][0]) else ([], None)
+    errs = []
+    t0 = time.perf_counter()
+    with patch.object(check_on_ebay, "ebay_for", side_effect=fake_ebay_for):
+        found = retry_hard_reads.rescue(s1_hard, "VW", errs)
+    dt = time.perf_counter() - t0
+    check("rescue runs look-alikes in parallel", dt < 0.22, f"took {dt:.3f}s for 8x0.04s")
+    check("rescue keeps candidate order", [x["text"] for x in found] == [cands[1][0], cands[5][0]],
+          f"{[x['text'] for x in found]} vs {[cands[1][0], cands[5][0]]}")
+    check("rescue keeps errors in order", errs == [f"{cands[2][0]}: HTTPError"], str(errs))
+
+# Persistent HTTPS connection reuse, gzip decompression, and reconnect on dropped keep-alive socket.
+created = []
+
+
+class FakeResp:
+    def __init__(self, status, body, headers=None):
+        self.status, self.reason = status, "OK" if status < 400 else "Error"
+        self._body, self.headers = body, headers or {}
+
+    def read(self):
+        return self._body
+
+    def getheader(self, k):
+        return self.headers.get(k)
+
+
+class FakeConn:
+    def __init__(self, host, timeout=45):
+        created.append(self)
+        self.n = 0
+
+    def request(self, method, path, headers=None):
+        self.n += 1
+        self.last_headers = headers or {}
+        if len(created) == 1 and self.n == 2:
+            raise http.client.RemoteDisconnected("idle close")
+
+    def getresponse(self):
+        if len(created) == 1 and self.n == 1:
+            return FakeResp(200, gzip.compress(b'{"ok":1}'), {"Content-Encoding": "gzip"})
+        if len(created) == 2 and self.n == 1:
+            return FakeResp(200, b'{"ok":2}')
+        return FakeResp(429, b"slow down", {"Retry-After": "3"})
+
+    def close(self):
+        pass
+
+
+c._ebay_tls.conn = None
+with patch.object(http.client, "HTTPSConnection", FakeConn):
+    b1 = c._ebay_get("/test1", {"Authorization": "Bearer x"})
+    b2 = c._ebay_get("/test2", {"Authorization": "Bearer x"})
+    check("eBay keep-alive decompresses gzip", b1 == b'{"ok":1}', repr(b1))
+    check("eBay keep-alive reconnects once on dropped idle socket", (b2, len(created)) == (b'{"ok":2}', 2),
+          repr((b2, len(created))))
+    try:
+        c._ebay_get("/test3", {"Authorization": "Bearer x"})
+        check("eBay keep-alive turns 429 into HTTPError", False)
+    except urllib.error.HTTPError as e:
+        check("eBay keep-alive turns 429 into HTTPError", e.code == 429 and e.headers.get("Retry-After") == "3")
+c._ebay_tls.conn = None
 
 if failures:
     sys.exit(f"{len(failures)} failed: {', '.join(failures)}")

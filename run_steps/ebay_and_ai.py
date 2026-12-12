@@ -4,7 +4,7 @@ cache, OpenRouter chat + Jev decisions calls with a call log.
 Secrets: loaded from BEAR/.env into this process only. Nothing here ever prints,
 logs or returns a secret value.
 """
-import base64, contextlib, hashlib, json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, contextlib, gzip, hashlib, http.client, io, json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -155,7 +155,12 @@ def count_ebay_call():
 EBAY_ATTEMPTS = 4
 EBAY_DOWN_AFTER = 3   # this many searches in a row failing even with retries = eBay is down: later
 _ebay_fails = [0]     # searches try once, no backoff, until one works (a run can't stall for hours)
-NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, ConnectionError)
+EBAY_CONCURRENCY = 16  # max live eBay searches in flight at once across all parts (avoids 429 bursts)
+_ebay_slots = threading.Semaphore(EBAY_CONCURRENCY)
+_tok_lock = threading.Lock()
+_ebay_tls = threading.local()
+_STDLIB_URLOPEN = urllib.request.urlopen
+NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException)
 
 
 def _transient(e):
@@ -163,31 +168,74 @@ def _transient(e):
         isinstance(e, urllib.error.HTTPError) and (e.code == 429 or e.code >= 500)
 
 
+def _ebay_get(path, headers, timeout=45):
+    """GET https://api.ebay.com<path> over a reused per-thread HTTPS connection with gzip.
+    When a test patches urllib.request.urlopen, uses that instead so offline tests stay in control."""
+    url = "https://api.ebay.com" + path
+    if urllib.request.urlopen is not _STDLIB_URLOPEN:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    hdrs = {**headers, "Accept-Encoding": "gzip", "Connection": "keep-alive"}
+    for fresh in (False, True):
+        conn = getattr(_ebay_tls, "conn", None)
+        reused = conn is not None and not fresh
+        if not reused:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            conn = http.client.HTTPSConnection("api.ebay.com", timeout=timeout)
+            _ebay_tls.conn = conn
+        try:
+            conn.request("GET", path, headers=hdrs)
+            resp = conn.getresponse()
+            body = resp.read()
+        except (http.client.HTTPException, OSError):
+            try:
+                conn.close()
+            except Exception:
+                pass
+            _ebay_tls.conn = None
+            if reused:
+                continue   # server closed an idle keep-alive socket: reconnect once
+            raise
+        if (resp.getheader("Content-Encoding") or "").lower() == "gzip" and body:
+            body = gzip.decompress(body)
+        if resp.status >= 400:
+            raise urllib.error.HTTPError(url, resp.status, resp.reason, resp.headers, io.BytesIO(body))
+        return body
+
+
 def ebay_token():
     if _tok["v"] and time.time() < _tok["exp"] - 60:
         return _tok["v"]
-    basic = base64.b64encode(f"{_env('EBAY_APP_ID')}:{_env('EBAY_CERT_ID')}".encode()).decode()
-    body = urllib.parse.urlencode({"grant_type": "client_credentials",
-                                   "scope": "https://api.ebay.com/oauth/api_scope"}).encode()
-    attempts = 1 if _ebay_fails[0] >= EBAY_DOWN_AFTER else EBAY_ATTEMPTS   # eBay down: fail fast
-    for attempt in range(attempts):
-        req = urllib.request.Request("https://api.ebay.com/identity/v1/oauth2/token", data=body, method="POST")
-        req.add_header("Content-Type", "application/x-www-form-urlencoded")
-        req.add_header("Authorization", f"Basic {basic}")
-        count_ebay_call()
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                d = json.loads(r.read())
-            break
-        except Exception as e:
-            if not _transient(e) or attempt + 1 == attempts:
-                if _transient(e):
-                    _ebay_fails[0] += 1   # a login outage counts towards "eBay is down" too
-                why = f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else type(e).__name__
-                raise RuntimeError(f"eBay OAuth failed {why}") from None
-            time.sleep(_retry_wait(e, attempt))
-    _tok["v"], _tok["exp"] = d["access_token"], time.time() + int(d.get("expires_in", 7200))
-    return _tok["v"]
+    with _tok_lock:
+        if _tok["v"] and time.time() < _tok["exp"] - 60:
+            return _tok["v"]
+        basic = base64.b64encode(f"{_env('EBAY_APP_ID')}:{_env('EBAY_CERT_ID')}".encode()).decode()
+        body = urllib.parse.urlencode({"grant_type": "client_credentials",
+                                       "scope": "https://api.ebay.com/oauth/api_scope"}).encode()
+        attempts = 1 if _ebay_fails[0] >= EBAY_DOWN_AFTER else EBAY_ATTEMPTS   # eBay down: fail fast
+        for attempt in range(attempts):
+            req = urllib.request.Request("https://api.ebay.com/identity/v1/oauth2/token", data=body, method="POST")
+            req.add_header("Content-Type", "application/x-www-form-urlencoded")
+            req.add_header("Authorization", f"Basic {basic}")
+            count_ebay_call()
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    d = json.loads(r.read())
+                break
+            except Exception as e:
+                if not _transient(e) or attempt + 1 == attempts:
+                    if _transient(e):
+                        _ebay_fails[0] += 1   # a login outage counts towards "eBay is down" too
+                    why = f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else type(e).__name__
+                    raise RuntimeError(f"eBay OAuth failed {why}") from None
+                time.sleep(_retry_wait(e, attempt))
+        _tok["v"], _tok["exp"] = d["access_token"], time.time() + int(d.get("expires_in", 7200))
+        return _tok["v"]
 
 
 CAR_PARTS_CATEGORY = "131090"   # eBay UK Vehicle Parts & Accessories. Without it a misread
@@ -238,15 +286,13 @@ def _ebay_search_raw(q, limit, max_age_h, category):
         params["category_ids"] = category
     items = []
     attempts = 1 if _ebay_fails[0] >= EBAY_DOWN_AFTER else EBAY_ATTEMPTS
+    path = "/buy/browse/v1/item_summary/search?" + urllib.parse.urlencode(params)
     for attempt in range(attempts):
-        req = urllib.request.Request("https://api.ebay.com/buy/browse/v1/item_summary/search?"
-                                     + urllib.parse.urlencode(params))
-        req.add_header("Authorization", f"Bearer {ebay_token()}")
-        req.add_header("X-EBAY-C-MARKETPLACE-ID", "EBAY_GB")
+        headers = {"Authorization": f"Bearer {ebay_token()}", "X-EBAY-C-MARKETPLACE-ID": "EBAY_GB"}
         count_ebay_call()
         try:
-            with urllib.request.urlopen(req, timeout=45) as r:
-                items = json.loads(r.read()).get("itemSummaries", []) or []
+            with _ebay_slots:
+                items = json.loads(_ebay_get(path, headers, timeout=45)).get("itemSummaries", []) or []
         except Exception as e:
             if isinstance(e, urllib.error.HTTPError) and e.code == 401 and attempt + 1 < attempts:
                 _tok["v"] = None   # token expired early: get a new one and try again
