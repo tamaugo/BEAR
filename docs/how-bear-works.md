@@ -18,6 +18,10 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
    (FoMoCo, DENSO, BOSCH ...) is never a number. Hard reads get look-alike-letter rescues.
+   Photos are read, and parts priced, 20 at a time. A part's eBay searches (its readings and their look-alike
+   rescues, and turned re-reads) all go off at once, keeping the same order, so a hard read takes about as long as
+   one search rather than dozens. No more than 16 eBay searches run at once across the whole run, so eBay doesn't
+   start refusing searches for coming too fast.
 5. **Choose and price:** Jev (OpenRouter's Decisions API) picks the number. Before it is used, the number must pass
    three checks: the **part-type check** (Jev: do its listings sell one kind of part, or a mix like a factory
    code printed on many parts?), the **photo check** (Gemini 3.5 Flash looks at the photo and the listings:
