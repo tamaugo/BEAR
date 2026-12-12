@@ -113,7 +113,7 @@ with tempfile.TemporaryDirectory() as d, patch.object(c, "CACHE", Path(d)), \
         patch.object(c, "_ebay_fails", [0]), patch.object(c.time, "sleep", lambda s: None), \
         patch.object(c.urllib.request, "urlopen", down_mid_search):
     try:
-        c._ebay_search_raw("0165-18", 200, 24, c.CAR_PARTS_CATEGORY)
+        c._ebay_search_raw("0165-18", 200, 24, c.CAR_PARTS_CATEGORY, [0])
     except urllib.error.URLError:
         pass
     check("a search stops retrying once eBay is found down", len(calls) == 1, f"{len(calls)} tries")

@@ -213,6 +213,57 @@ def bear_retry_checks():
         c.ebay_search_raw("BACK1")
         check("eBay back: retries again", (c.ebay_search_raw("BACK2"), c._ebay_fails[0]), ([item], 0))
 
+        # A call the service answered with 429 says so in the call log, even when a retry worked; a normal call doesn't.
+        def last_line():
+            return _json.loads(c.LEDGER.read_text().splitlines()[-1])
+        c.urllib.request.urlopen = opener([http(429), http(429), {"itemSummaries": [item]}])
+        c.ebay_search_raw("BUSY1")
+        check("call log: eBay search pushed back twice, then fine", last_line()["pushed_back"], 2)
+        c.urllib.request.urlopen = opener([http(503), {"itemSummaries": [item]}])
+        c.ebay_search_raw("BUSY2")
+        check("call log: a 503 is not pushback", "pushed_back" in last_line(), False)
+        c.urllib.request.urlopen = opener([http(429)] * c.EBAY_ATTEMPTS)
+        try:
+            c.ebay_search_raw("BUSY3")
+        except urllib.error.HTTPError:
+            pass
+        check("call log: eBay search pushed back every try", (last_line()["pushed_back"], "error" in last_line()),
+                  (c.EBAY_ATTEMPTS, True))
+        c._ebay_fails[0] = 0
+        c.urllib.request.urlopen = opener([http(429), {"choices": [{"message": {"content": "hi"}}], "usage": {"cost": 0}}])
+        check("OpenRouter: one 429 then fine", c.chat("m", [])[0], "hi")
+        check("call log: chat pushed back once", (last_line()["pushed_back"], last_line()["tries"]), (1, 2))
+        c.urllib.request.urlopen = opener([{"choices": [{"message": {"content": "hi"}}], "usage": {"cost": 0}}])
+        c.chat("m", [])
+        check("call log: a normal chat call has no pushed_back", "pushed_back" in last_line(), False)
+        c.urllib.request.urlopen = opener([http(429)] * 2 + [{"choices": [{"message": {"content": "x"}}]}])
+        try:
+            c.chat("m", [], attempts=2)
+        except RuntimeError:
+            pass
+        check("call log: failed chat call carries pushed_back", (last_line()["pushed_back"], "error" in last_line()), (2, True))
+        jc.urllib.request.urlopen = opener([http(429), {"answers": {}, "usage": {"cost": 0}}])
+        c.decide("m", "s", {})
+        check("call log: Jev pushed back once", last_line()["pushed_back"], 1)
+        jc.urllib.request.urlopen = opener([http(429)] * c.CHAT_ATTEMPTS)
+        try:
+            c.decide("m", "s", {})
+        except c.JevFailed:
+            pass
+        check("call log: failed Jev call counts its last 429 too", last_line()["pushed_back"], c.CHAT_ATTEMPTS)
+        c._jev_fails[0] = 0
+        jc.urllib.request.urlopen = opener([{"answers": {}, "usage": {"cost": 0}}])
+        c.decide("m", "s", {})
+        check("call log: a normal Jev call has no pushed_back", "pushed_back" in last_line(), False)
+        import possible_matches
+        from PIL import Image
+        photo = c.CACHE / "part.jpg"
+        Image.new("RGB", (20, 20)).save(photo)
+        c.urllib.request.urlopen = opener([http(429), {"itemSummaries": [item]}])
+        check("eBay photo search: one 429 then fine", possible_matches.search_by_image(photo), [item])
+        check("call log: eBay photo search pushed back once", last_line()["pushed_back"], 1)
+        slept.clear()
+
         # Jev gets the same backoff as chat calls (about a minute), not 1+2 seconds.
         slept.clear()
         jc.urllib.request.urlopen = opener([http(429)] * 5 + [{"answers": {}, "usage": {"cost": 0}}])
@@ -229,7 +280,8 @@ def bear_retry_checks():
         try:
             c.decide("m", "s", {})
         except c.JevFailed:
-            check("Jev down: one try, no waiting", slept, [])
+            pass
+        check("Jev down: one try, no waiting", slept, [])
         c._jev_fails[0] = 0
         # eBay login down counts towards eBay being down
         c.ebay_token, c._ebay_fails[0], c._tok["v"] = real[4], 0, None

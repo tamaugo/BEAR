@@ -145,7 +145,10 @@ retry`, `pick and price`, `no-number pricing`, `null part ID`, `possible matches
 part photo, why the call was made (`first read`, `read again: the first answer was broken`, `turned 90°: nothing
 read upright`, `search by photo: ...`), which call (`tag`), what it found (the answer, cut to 300 characters, or
 how many listings), its cost, tokens and seconds, and the error when it failed after its retries. An eBay
-search answered from the 24-hour saved searches says `saved` and cost no eBay call. Calls made before the log
+search answered from the 24-hour saved searches says `saved` and cost no eBay call. A call that eBay or
+OpenRouter (Jev too) answered with "too many requests" (HTTP 429) on any try, even if a retry then worked, has
+`pushed_back`, the number of times; calls that weren't pushed back don't have it. (The eBay login has no line of
+its own, so its 429s aren't counted.) Calls made before the log
 said its step show under "not recorded".
 
 ## When something goes wrong
