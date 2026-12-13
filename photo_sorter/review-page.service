@@ -1,0 +1,10 @@
+[Unit]
+Description=BEAR photo sorter review page (Tailscale only)
+
+[Service]
+ExecStart=/bin/sh -c 'exec python3 -m http.server 8767 --bind "$(tailscale ip -4)" --directory "%h/work/bear-sort-handoff/review"'
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
