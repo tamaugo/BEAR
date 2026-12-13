@@ -72,7 +72,7 @@ check flags its line (BEAR-V01) so a person shortens it by hand. A title under 8
 
 **Every line is right, or it is not there** (owner, 28 Nov 2026): a wrong line is worse than a missing one.
 So a part whose own number can't be found (none read, none on eBay, or every number failed the checks) is a
-**null part**, priced by **null part ID** (below). With `BEAR_NULL_PART_ID=off` it is instead treated exactly like a part with **no part number** (a door handle, a towing eye, a badge) and priced by what
+**null part**, priced by **null part ID** (below). With `BEAR_NULL_PART_ID=off` or `test` it is instead treated exactly like a part with **no part number** (a door handle, a towing eye, a badge) and priced by what
 it is (`BEAR_NO_NUMBER=off` in `.env` switches this off): the photo read's description of the part, an eBay search for
 the channel's car + that part (listings for another model, generation, year range, fuel or engine size are
 dropped: a Focus Mk2 part for a Mk3, a 2.2 diesel throttle body for a 2.5 petrol), Jev (looking at the photo)
@@ -84,7 +84,7 @@ kept at all leaves the FAILED row. `run_steps/price_without_number.py`; about 0.
 `veto_all`, `to_stage4`, `no_number`).
 
 
-Also with null part ID off, a photo BEAR looked at but couldn't price gets up to 3 eBay search-by-image look-alikes in place of its FAILED
+Also with null part ID `off` or `test`, a photo BEAR looked at but couldn't price gets up to 3 eBay search-by-image look-alikes in place of its FAILED
 line: written like any other line (car - name, price on the x.99 rule), shaded orange, to check by eye; or one
 "none found" line. A photo that failed because a service was down keeps its FAILED line, so run the folder again.
 
@@ -113,8 +113,7 @@ work at once without mixing their parts. `/newfolder` there takes the folder's
 name and the car. Each part photo gets a card with Jev's top 3 part numbers (read with the car given) to pick
 from, ✏️ to type the right one, 🚫 for a part with no number, and the part's name (`partid/find_part_name.py`):
 for a numbered part from its eBay UK listings (null part ID when nobody lists the number), and for a null part
-from null part ID. **#part-id has its own
-null part ID switch**,
+from null part ID. **#part-id has its own null part ID switch**,
 `BEAR_PARTID_NULL_PART_ID` in `.env`, which is `on` unless set to `off` (then a null part shows the photo
 reader's description and eBay's photo search look-alikes, as before). When null part ID isn't sure, the card
 says so and shows the fallback look-alikes. The name lookups' model calls go in #part-id's spend. Changing the

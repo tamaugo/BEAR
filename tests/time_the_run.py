@@ -224,7 +224,7 @@ def time_folder(kind, n, quick):
 
         log = io.StringIO()
         with ExitStack() as stack:
-            stack.enter_context(patch.dict(os.environ, BEAR_TEST_SET="off", BEAR_NULL_PART_ID="off",
+            stack.enter_context(patch.dict(os.environ, BEAR_TEST_SET="off", BEAR_NULL_PART_ID="on",
                                            BEAR_NO_NUMBER="on", BEAR_NAME_MODEL="", BEAR_NO_NUMBER_NAMER="",
                                            BEAR_RUN_CAP_USD="100", BEAR_SIM=""))
             for module, attr, value in (

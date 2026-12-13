@@ -2,11 +2,11 @@
 number: none read, or every reading rejected) without checking it by hand.
 
 Controlled by one setting, BEAR_NULL_PART_ID:
-  off   today's system only
-  test  today's system fills the main tab; null part ID also runs and fills a second tab,
+  off   no-number pricing and possible matches instead
+  test  no-number pricing fills the main tab; null part ID also runs and fills a second tab,
         "Null part ID test", comparing both answers and their costs side by side
   on    (default) null part ID fills the main tab (light blue lines when sure, fallback look-alikes when
-        not sure), and today's no-number pricing and possible matches do not run
+        not sure), and no-number pricing and possible matches do not run
 
 To start with, this runs the same checked ladder as today's no-number pricing:
   1. what the part is (the photo read's description, or BEAR_NO_NUMBER_NAMER if set) and yard side
