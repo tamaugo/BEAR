@@ -41,8 +41,8 @@ for kind in ("run", "sheet"):
 
 check("a car channel folder reads its photos", "Reading photos" in {x["step"] for x in reports["run"]["steps"]}
       and reports["run"]["calls"]["photo read"]["calls"] >= 8)
-check("a no-number photo is read four ways (upright, then turned)",
-      reports["run"]["calls"]["photo read"]["calls"] == 8 + 3 * sum(1 for p in t.parts_for(8) if p[1] == "none"))
+check("every photo is read once, a no-number photo too (never turned and read again)",
+      reports["run"]["calls"]["photo read"]["calls"] == 8 and any(p[1] == "none" for p in t.parts_for(8)))
 check("a #part-id folder reads no photo", "photo read" not in reports["sheet"]["calls"]
       and "Reading photos" not in {x["step"] for x in reports["sheet"]["steps"]})
 check("the mix has every kind of part", {p[1] for p in t.parts_for(8)} == {"clear", "hard", "none"})
