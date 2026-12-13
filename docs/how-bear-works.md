@@ -16,7 +16,7 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 2. `/run` waits until uploads stop, downloads the photos and runs BEAR on them (up to 2 folders at once, the rest queue).
 3. **Read:** Gemini 3.1 Flash Lite reads every possible part number on each photo as it was taken (only a broken answer is asked for again). A photo is never turned and read
    again, so take part photos straight. A photo already read (byte-identical, same model, prompt and car) reuses
-   its saved read if it found a number; reads saved while photos were still turned are not reused.
+   its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
    (FoMoCo, DENSO, BOSCH ...) is never a number. Hard reads get look-alike-letter rescues.
    Photos are read, and parts priced, 20 at a time. A part's eBay searches (its readings and their look-alike
