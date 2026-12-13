@@ -38,8 +38,12 @@ def read_failure(path, e):
     return FAIL_READ
 
 
+READ_WORKERS = 20    # photos read at once in read_all
+PRICE_WORKERS = 20   # parts priced at once in main
+
+
 def read_all(photos, read, tick=None):
-    """{name: the photo read read} for every photo, read 6 at a time. One photo that can't be read (a
+    """{name: the photo read read} for every photo, read READ_WORKERS at a time. One photo that can't be read (a
     corrupt image, or a model call that fails after all its retries) becomes a FAILED row instead
     of ending the run: returns (reads, {name: (FAILED reason, error text)}). Errors that would hit
     every photo (stops_run), or every photo failing, still stop the run as before."""
@@ -57,7 +61,7 @@ def read_all(photos, read, tick=None):
         finally:
             if tick:
                 tick()
-    with cf.ThreadPoolExecutor(6) as ex:
+    with cf.ThreadPoolExecutor(READ_WORKERS) as ex:
         reads = dict(zip([p.name for p in photos], ex.map(one, photos)))
     # The reading model failed on some photos (a busy spell): give each one more try at the end.
     for p in [p for p in photos if errors.get(p.name, ("",))[0] == FAIL_READ]:
@@ -109,10 +113,10 @@ NO_NUMBER_LEFT = (FAIL1, FAIL_NF)   # rows no-number pricing may price; eBay dow
 def process(name, s1, vehicle, make, photo_path=None):
     """The eBay check and pick and price on one photo's read. When no number survives the checks (none read,
     none on eBay, or all rejected), the photo is a null part:
-      BEAR_NULL_PART_ID=off   today's no-number pricing runs (unless BEAR_NO_NUMBER=off)
-      BEAR_NULL_PART_ID=test  today's no-number pricing fills the main tab and null part ID also runs
+      BEAR_NULL_PART_ID=on    (default) null part ID fills the main tab and no-number pricing does not run
+      BEAR_NULL_PART_ID=off   no-number pricing runs (unless BEAR_NO_NUMBER=off)
+      BEAR_NULL_PART_ID=test  no-number pricing fills the main tab and null part ID also runs
                               for the 'Null part ID test' tab
-      BEAR_NULL_PART_ID=on    null part ID fills the main tab and today's no-number pricing does not run
     Rows that failed because a service was down are not null parts and keep their error."""
     with c.log_as(photo=name, step="pick and price"):   # the other steps inside set their own step
         line, tr = process_number(name, s1, vehicle, make, photo_path)
@@ -300,7 +304,7 @@ def main():
     for name, (why, err) in unread.items():
         lines[name], trace[name] = f"{name} | {why}", {"error": err}
     rest = [p for p in rest if p.name not in unread]
-    with cf.ThreadPoolExecutor(6) as ex:
+    with cf.ThreadPoolExecutor(PRICE_WORKERS) as ex:
         futs = {ex.submit(process, p.name, S1.get(p.name), vehicle, make, p): p.name for p in rest}
         tick = progress("Pricing on eBay", len(rest))
         for f in futs:

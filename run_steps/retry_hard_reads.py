@@ -63,12 +63,17 @@ def rescue_candidates(s1):
     return res[:120]   # hard cap on eBay calls per photo (free tier 5,000/day)
 
 
+RESCUE_WORKERS = 16   # look-alike eBay searches at once per hard-read part (candidate order kept)
+
+
 def rescue(s1, make, errors=None):
-    """Rescued readings that eBay lists. An eBay search that failed (after its retries) is added
-    to `errors` instead of being taken as "no listing", so the row can say eBay was unavailable."""
+    """Rescued readings that eBay lists, checked in parallel (keeping candidate order). An eBay
+    search that failed (after its retries) is added to `errors` instead of being taken as
+    "no listing", so the row can say eBay was unavailable."""
+    cands = rescue_candidates(s1)
+    results = c.all_at_once(lambda tc: check_on_ebay.ebay_for(tc[0], quick=True), cands, workers=RESCUE_WORKERS)
     found = []
-    for t, cand in rescue_candidates(s1):
-        items, err = check_on_ebay.ebay_for(t, quick=True)
+    for (t, cand), (items, err) in zip(cands, results):
         if err and errors is not None:
             errors.append(f"{t}: {err}")
         if items:
