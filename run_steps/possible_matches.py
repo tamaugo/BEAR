@@ -45,7 +45,7 @@ def search_by_image(path, limit=50):
     """eBay UK car-parts listings visually similar to the photo. Retries at a smaller size
     (measured: one photo got HTTP 500 at 800px on one attempt, fine on the next)."""
     params = {"limit": str(limit), "filter": "itemLocationCountry:GB", "category_ids": c.CAR_PARTS_CATEGORY}
-    t0, err = time.time(), None
+    t0, err, pushed = time.time(), None, 0
     for side in (800, 640, 512):
         req = urllib.request.Request(
             "https://api.ebay.com/buy/browse/v1/item_summary/search_by_image?" + urllib.parse.urlencode(params),
@@ -57,15 +57,16 @@ def search_by_image(path, limit=50):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 items = json.loads(r.read()).get("itemSummaries", []) or []
-            c.log_ebay("ebay photo search", t0, Path(path).name, items, size=side)
+            c.log_ebay("ebay photo search", t0, Path(path).name, items, size=side, **c.pushed_back_field(pushed))
             return items
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
-            err = e
+            err, pushed = e, pushed + c.answered_429(e)
             time.sleep(1)
         except Exception as e:
             c.log_ebay("ebay photo search", t0, Path(path).name, None, error=f"{type(e).__name__}: {e}")
             raise
-    c.log_ebay("ebay photo search", t0, Path(path).name, None, error=f"{type(err).__name__}: {err}")
+    c.log_ebay("ebay photo search", t0, Path(path).name, None, error=f"{type(err).__name__}: {err}",
+               **c.pushed_back_field(pushed))
     return []
 
 

@@ -96,7 +96,8 @@ def all_at_once(fn, jobs, workers=6):
 
 def log_spend(kind, model, cost, extra=None, usage=None):
     """One call log line: what was called, its cost and the token counts (prompt, completion, reasoning)
-    when known, the log_as fields (step, photo, why), and extra (tag, what it found, seconds, error)."""
+    when known, the log_as fields (step, photo, why), and extra (tag, what it found, seconds, error,
+    pushed_back)."""
     with LEDGER.open("a") as f:
         f.write(json.dumps({"t": time.time(), "kind": kind, "model": model, "cost": cost, **tokens(usage),
                             **getattr(_log_fields, "fields", {}), **(extra or {})}) + "\n")
@@ -155,7 +156,21 @@ def count_ebay_call():
 EBAY_ATTEMPTS = 4
 EBAY_DOWN_AFTER = 3   # this many searches in a row failing even with retries = eBay is down: later
 _ebay_fails = [0]     # searches try once, no backoff, until one works (a run can't stall for hours)
+EBAY_CONCURRENCY = 16  # max live eBay searches in flight at once across all parts (avoids 429 bursts)
+_ebay_slots = threading.Semaphore(EBAY_CONCURRENCY)   # per process: each run is its own process
+_tok_lock = threading.Lock()
+_fails_lock = threading.Lock()
 NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, ConnectionError)
+
+
+def _ebay_failed():
+    """One more search (or login) failed even with its retries."""
+    with _fails_lock:
+        _ebay_fails[0] += 1
+
+
+def _ebay_down():
+    return _ebay_fails[0] >= EBAY_DOWN_AFTER
 
 
 def _transient(e):
@@ -163,31 +178,48 @@ def _transient(e):
         isinstance(e, urllib.error.HTTPError) and (e.code == 429 or e.code >= 500)
 
 
+def answered_429(e):
+    """1 when e is the service answering HTTP 429 (too many requests), else 0."""
+    return int(isinstance(e, urllib.error.HTTPError) and e.code == 429)
+
+
+def pushed_back_field(n):
+    """The call log field for a call that got n 429 answers; nothing when it got none."""
+    return {"pushed_back": n} if n else {}
+
+
 def ebay_token():
     if _tok["v"] and time.time() < _tok["exp"] - 60:
         return _tok["v"]
-    basic = base64.b64encode(f"{_env('EBAY_APP_ID')}:{_env('EBAY_CERT_ID')}".encode()).decode()
-    body = urllib.parse.urlencode({"grant_type": "client_credentials",
-                                   "scope": "https://api.ebay.com/oauth/api_scope"}).encode()
-    attempts = 1 if _ebay_fails[0] >= EBAY_DOWN_AFTER else EBAY_ATTEMPTS   # eBay down: fail fast
-    for attempt in range(attempts):
-        req = urllib.request.Request("https://api.ebay.com/identity/v1/oauth2/token", data=body, method="POST")
-        req.add_header("Content-Type", "application/x-www-form-urlencoded")
-        req.add_header("Authorization", f"Basic {basic}")
-        count_ebay_call()
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                d = json.loads(r.read())
-            break
-        except Exception as e:
-            if not _transient(e) or attempt + 1 == attempts:
-                if _transient(e):
-                    _ebay_fails[0] += 1   # a login outage counts towards "eBay is down" too
-                why = f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else type(e).__name__
-                raise RuntimeError(f"eBay OAuth failed {why}") from None
-            time.sleep(_retry_wait(e, attempt))
-    _tok["v"], _tok["exp"] = d["access_token"], time.time() + int(d.get("expires_in", 7200))
-    return _tok["v"]
+    waited_from = time.time()
+    with _tok_lock:
+        if _tok["v"] and time.time() < _tok["exp"] - 60:
+            return _tok["v"]
+        if _tok.get("failed_at", 0) >= waited_from:   # the login this thread waited on failed
+            raise RuntimeError(_tok["error"])
+        basic = base64.b64encode(f"{_env('EBAY_APP_ID')}:{_env('EBAY_CERT_ID')}".encode()).decode()
+        body = urllib.parse.urlencode({"grant_type": "client_credentials",
+                                       "scope": "https://api.ebay.com/oauth/api_scope"}).encode()
+        attempts = 1 if _ebay_down() else EBAY_ATTEMPTS   # eBay down: fail fast
+        for attempt in range(attempts):
+            req = urllib.request.Request("https://api.ebay.com/identity/v1/oauth2/token", data=body, method="POST")
+            req.add_header("Content-Type", "application/x-www-form-urlencoded")
+            req.add_header("Authorization", f"Basic {basic}")
+            count_ebay_call()
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    d = json.loads(r.read())
+                break
+            except Exception as e:
+                if not _transient(e) or attempt + 1 == attempts or _ebay_down():
+                    if _transient(e):
+                        _ebay_failed()   # a login outage counts towards "eBay is down" too
+                    why = f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else type(e).__name__
+                    _tok["error"], _tok["failed_at"] = f"eBay OAuth failed {why}", time.time()
+                    raise RuntimeError(_tok["error"]) from None
+                time.sleep(_retry_wait(e, attempt))
+        _tok["v"], _tok["exp"] = d["access_token"], time.time() + int(d.get("expires_in", 7200))
+        return _tok["v"]
 
 
 CAR_PARTS_CATEGORY = "131090"   # eBay UK Vehicle Parts & Accessories. Without it a misread
@@ -217,18 +249,19 @@ def log_ebay(model, t0, what, found, error=None, **extra):
 
 def ebay_search_raw(q, limit=200, max_age_h=24, category=CAR_PARTS_CATEGORY):
     """eBay UK listings for the search q (saved for max_age_h hours), with a call log line for each search."""
-    t0 = time.time()
+    t0, pushed = time.time(), [0]
     try:
-        items, saved = _ebay_search_raw(q, limit, max_age_h, category)
+        items, saved = _ebay_search_raw(q, limit, max_age_h, category, pushed)
     except Exception as e:
-        log_ebay("ebay search", t0, q, None, error=f"{type(e).__name__}: {e}")
+        log_ebay("ebay search", t0, q, None, error=f"{type(e).__name__}: {e}", **pushed_back_field(pushed[0]))
         raise
-    log_ebay("ebay search", t0, q, items, **({"saved": True} if saved else {}))
+    log_ebay("ebay search", t0, q, items, **({"saved": True} if saved else {}), **pushed_back_field(pushed[0]))
     return items
 
 
-def _ebay_search_raw(q, limit, max_age_h, category):
-    """(listings, True when they came from a saved search and cost no eBay call)."""
+def _ebay_search_raw(q, limit, max_age_h, category, pushed):
+    """(listings, True when they came from a saved search and cost no eBay call). pushed[0] counts
+    the 429 answers this search got."""
     key = hashlib.sha1(f"{q}|{limit}|{category}".encode()).hexdigest()[:16]
     cf = CACHE / f"ebay_{key}.json"
     if cf.exists() and time.time() - cf.stat().st_mtime < max_age_h * 3600:
@@ -237,23 +270,26 @@ def _ebay_search_raw(q, limit, max_age_h, category):
     if category:
         params["category_ids"] = category
     items = []
-    attempts = 1 if _ebay_fails[0] >= EBAY_DOWN_AFTER else EBAY_ATTEMPTS
+    attempts = 1 if _ebay_down() else EBAY_ATTEMPTS
     for attempt in range(attempts):
         req = urllib.request.Request("https://api.ebay.com/buy/browse/v1/item_summary/search?"
                                      + urllib.parse.urlencode(params))
         req.add_header("Authorization", f"Bearer {ebay_token()}")
         req.add_header("X-EBAY-C-MARKETPLACE-ID", "EBAY_GB")
-        count_ebay_call()
         try:
-            with urllib.request.urlopen(req, timeout=45) as r:
-                items = json.loads(r.read()).get("itemSummaries", []) or []
+            with _ebay_slots:
+                count_ebay_call()
+                with urllib.request.urlopen(req, timeout=45) as r:
+                    items = json.loads(r.read()).get("itemSummaries", []) or []
         except Exception as e:
+            pushed[0] += answered_429(e)
             if isinstance(e, urllib.error.HTTPError) and e.code == 401 and attempt + 1 < attempts:
                 _tok["v"] = None   # token expired early: get a new one and try again
                 continue
-            if not _transient(e) or attempt + 1 == attempts:
+            # Many searches run at once, so eBay can be found down while this one is mid-retry: stop then.
+            if not _transient(e) or attempt + 1 == attempts or _ebay_down():
                 if _transient(e):
-                    _ebay_fails[0] += 1
+                    _ebay_failed()
                 raise
             time.sleep(_retry_wait(e, attempt))
             continue
@@ -344,7 +380,7 @@ def chat(model, messages, *, temperature=0, max_tokens=1500, response_format=Non
         body["response_format"] = response_format
     if extra:
         body.update(extra)
-    last, t0 = None, time.time()
+    last, t0, pushed = None, time.time(), 0
     for attempt in range(attempts):
         req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",
                                      data=json.dumps(body).encode(), method="POST")
@@ -356,13 +392,15 @@ def chat(model, messages, *, temperature=0, max_tokens=1500, response_format=Non
             cost = (d.get("usage") or {}).get("cost") or 0
             out = d["choices"][0]["message"].get("content") or ""
             log_spend("chat", model, cost, {"tag": tag, "secs": round(time.time() - t0, 2),
-                                            "tries": attempt + 1, "found": short(out)}, d.get("usage"))
+                                            "tries": attempt + 1, "found": short(out),
+                                            **pushed_back_field(pushed)}, d.get("usage"))
             return out, d
         except urllib.error.HTTPError as e:
             msg = e.read().decode(errors="replace")[:300]
             last = RuntimeError(f"OpenRouter HTTP {e.code}: {msg}")
+            pushed += answered_429(e)
             if e.code in (401, 402, 400):
-                log_failed("chat", model, tag, t0, last)
+                log_failed("chat", model, tag, t0, last, pushed)
                 raise last from None
             if attempt + 1 < attempts:
                 time.sleep(_retry_wait(e, attempt))
@@ -370,13 +408,14 @@ def chat(model, messages, *, temperature=0, max_tokens=1500, response_format=Non
             last = RuntimeError(f"OpenRouter call failed: {type(e).__name__}: {str(e)[:200]}")
             if attempt + 1 < attempts:
                 time.sleep(2 ** attempt)
-    log_failed("chat", model, tag, t0, last)
+    log_failed("chat", model, tag, t0, last, pushed)
     raise last
 
 
-def log_failed(kind, model, tag, t0, err):
+def log_failed(kind, model, tag, t0, err, pushed=0):
     """The call log line for a model or Jev call that failed after its retries (it cost nothing)."""
-    log_spend(kind, model, 0, {"tag": tag, "secs": round(time.time() - t0, 2), "error": short(err, 200)})
+    log_spend(kind, model, 0, {"tag": tag, "secs": round(time.time() - t0, 2), "error": short(err, 200),
+                               **pushed_back_field(pushed)})
 
 
 def img_data_uri(path, max_side=1600, rotate=0):
@@ -413,18 +452,24 @@ def decide(model, state, questions, tag="", assets=None):
     Retried like chat calls (CHAT_ATTEMPTS, about a minute), not jev_client's own ~3 seconds."""
     _check_cap()
     attempts = 1 if _jev_fails[0] >= JEV_DOWN_AFTER else CHAT_ATTEMPTS
-    t0 = time.time()
+    t0, pushed = time.time(), [0]
+
+    def wait(err, attempt):   # only called before a retry, so the final answer is counted below
+        pushed[0] += answered_429(err)
+        return _retry_wait(err, attempt)
     try:
-        r = jev_client.call_decisions(model, state, questions, max_attempts=attempts, wait=_retry_wait,
+        r = jev_client.call_decisions(model, state, questions, max_attempts=attempts, wait=wait,
                                       assets=assets)
     except jev_client.JevPaymentError as e:   # same words as chat's 402, so the bot reports BEAR-K01
-        log_failed("decisions", model, tag, t0, e)
+        log_failed("decisions", model, tag, t0, e, pushed[0])
         raise JevFailed(f"OpenRouter HTTP 402 (Jev): {str(e)[:200]}") from None
     except Exception as e:
         _jev_fails[0] += 1
-        log_failed("decisions", model, tag, t0, f"{type(e).__name__}: {e}")
+        pushed[0] += getattr(e, "status", None) == 429
+        log_failed("decisions", model, tag, t0, f"{type(e).__name__}: {e}", pushed[0])
         raise JevFailed(f"Jev failed: {type(e).__name__}: {str(e)[:200]}") from None
     _jev_fails[0] = 0
     log_spend("decisions", model, jev_client.get_cost(r), {"tag": tag, "secs": round(time.time() - t0, 2),
-              "found": short(json.dumps(r.get("answers"), separators=(",", ":")))}, r.get("usage"))
+              "found": short(json.dumps(r.get("answers"), separators=(",", ":"))),
+              **pushed_back_field(pushed[0])}, r.get("usage"))
     return r

@@ -38,8 +38,12 @@ def read_failure(path, e):
     return FAIL_READ
 
 
+READ_WORKERS = 20    # photos read at once in read_all
+PRICE_WORKERS = 20   # parts priced at once in main
+
+
 def read_all(photos, read, tick=None):
-    """{name: the photo read read} for every photo, read 6 at a time. One photo that can't be read (a
+    """{name: the photo read read} for every photo, read READ_WORKERS at a time. One photo that can't be read (a
     corrupt image, or a model call that fails after all its retries) becomes a FAILED row instead
     of ending the run: returns (reads, {name: (FAILED reason, error text)}). Errors that would hit
     every photo (stops_run), or every photo failing, still stop the run as before."""
@@ -57,7 +61,7 @@ def read_all(photos, read, tick=None):
         finally:
             if tick:
                 tick()
-    with cf.ThreadPoolExecutor(6) as ex:
+    with cf.ThreadPoolExecutor(READ_WORKERS) as ex:
         reads = dict(zip([p.name for p in photos], ex.map(one, photos)))
     # The reading model failed on some photos (a busy spell): give each one more try at the end.
     for p in [p for p in photos if errors.get(p.name, ("",))[0] == FAIL_READ]:
@@ -300,7 +304,7 @@ def main():
     for name, (why, err) in unread.items():
         lines[name], trace[name] = f"{name} | {why}", {"error": err}
     rest = [p for p in rest if p.name not in unread]
-    with cf.ThreadPoolExecutor(6) as ex:
+    with cf.ThreadPoolExecutor(PRICE_WORKERS) as ex:
         futs = {ex.submit(process, p.name, S1.get(p.name), vehicle, make, p): p.name for p in rest}
         tick = progress("Pricing on eBay", len(rest))
         for f in futs:

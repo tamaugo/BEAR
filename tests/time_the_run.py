@@ -10,7 +10,7 @@ allowed wait too, counted on its own. The rest is time to cut.
 
 The report gives, for each step: how long it took, and in that time how long BEAR was waiting on a
 model, on eBay only, or on nothing outside itself. Then the calls that took longest, how long parts
-queued for one of the 6 places, and the fastest the folder could finish if every part ran at once.
+queued for a place (run.PRICE_WORKERS of them), and the fastest the folder could finish if every part ran at once.
 
 usage: python3 tests/time_the_run.py                  a 20-part car channel folder and a 20-part /sheet
        python3 tests/time_the_run.py --parts 40       a bigger folder
@@ -338,7 +338,7 @@ def show(title, r, before=None):
     for x in r["slowest"]:
         print(f"  {x['photo']} ({kind_words[x['kind']]}) {x['waiting']:.1f}s: " + ", ".join(
             f"{v['calls']} {w} {v['seconds']:.1f}s" for w, v in sorted(x["calls"].items(), key=lambda kv: -kv[1]["seconds"])))
-    print(f"\n  Parts queued for one of the 6 places before pricing: {r['queued_avg']:.1f}s on average, "
+    print(f"\n  Parts queued for one of the {run.PRICE_WORKERS} places before pricing: {r['queued_avg']:.1f}s on average, "
           f"{r['queued_most']:.1f}s at most.")
 
 

@@ -18,6 +18,10 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
    (FoMoCo, DENSO, BOSCH ...) is never a number. Hard reads get look-alike-letter rescues.
+   Photos are read, and parts priced, 20 at a time. A part's eBay searches (its readings and their look-alike
+   rescues, and turned re-reads) all go off at once, keeping the same order, so a hard read takes about as long as
+   one search rather than dozens. No more than 16 eBay searches run at once across the whole run, so eBay doesn't
+   start refusing searches for coming too fast.
 5. **Choose and price:** Jev (OpenRouter's Decisions API) picks the number. Before it is used, the number must pass
    three checks: the **part-type check** (Jev: do its listings sell one kind of part, or a mix like a factory
    code printed on many parts?), the **photo check** (Gemini 3.5 Flash looks at the photo and the listings:
@@ -141,7 +145,10 @@ retry`, `pick and price`, `no-number pricing`, `null part ID`, `possible matches
 part photo, why the call was made (`first read`, `read again: the first answer was broken`, `turned 90°: nothing
 read upright`, `search by photo: ...`), which call (`tag`), what it found (the answer, cut to 300 characters, or
 how many listings), its cost, tokens and seconds, and the error when it failed after its retries. An eBay
-search answered from the 24-hour saved searches says `saved` and cost no eBay call. Calls made before the log
+search answered from the 24-hour saved searches says `saved` and cost no eBay call. A call that eBay or
+OpenRouter (Jev too) answered with "too many requests" (HTTP 429) on any try, even if a retry then worked, has
+`pushed_back`, the number of times; calls that weren't pushed back don't have it. (The eBay login has no line of
+its own, so its 429s aren't counted.) Calls made before the log
 said its step show under "not recorded".
 
 ## When something goes wrong
