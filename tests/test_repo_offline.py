@@ -49,7 +49,7 @@ def old_words():
             break
         old, new = (cell.strip() for cell in row.split("|")[1:3])
         for word in re.split(r"\s*[/,]\s*", old):
-            if word.lower() not in OFTEN_RIGHT:
+            if word and word.lower() not in OFTEN_RIGHT:
                 words[word] = new
     return words
 
@@ -123,7 +123,8 @@ def main():
         check(f".gitignore: comments go on their own line, or the rule stops working: {line!r}",
               line.startswith("#") or " #" not in line)
 
-    retired = {re.compile(rf'(?<![\w"/]){re.escape(w)}s?(?![\w"/])', re.I): new for w, new in old_words().items()}
+    retired = {re.compile(r"(?<![\w/])" + r"\s+".join(map(re.escape, w.split())) + r"s?(?![\w/])", re.I): new
+               for w, new in old_words().items()}
     gone = ("bear2/", "pipeline/", "tools/", "harness/", "legacy/", "SETUP.md", "FRONTEND.md", "CURRENT.md",
             "agent3_validator.py", "look.py", "common.py", "image_hints.py", "partid_bot.py")
     for f in files:
@@ -139,6 +140,8 @@ def main():
             continue
         for pattern, new in retired.items():
             for hit in pattern.finditer(text):
+                if text[hit.start() - 1:hit.start()] == text[hit.end():hit.end() + 1] == '"':   # a rule quoting it
+                    continue
                 check(f"{rel}:{text.count(chr(10), 0, hit.start()) + 1} says {hit.group()!r}: GLOSSARY.md says to write "
                       f"{new!r} (a retired word quoted in double quotes is allowed)", False)
 
