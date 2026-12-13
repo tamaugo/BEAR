@@ -430,6 +430,7 @@ def spend_checks():
             print(f"FAIL {what}: got {got!r}, want {want!r}")
     tmp = Path(tempfile.mkdtemp(prefix="bear-spend-test-"))
     saved = c.LEDGER, c.CACHE, read_photos.READS, read_photos.read_photo, c.jev
+    real_read = read_photos.read_photo
     c.LEDGER, c.CACHE, read_photos.READS = tmp / "spend.jsonl", tmp, tmp / "reads"
     try:
         # a. token counts next to the cost
@@ -527,10 +528,22 @@ def spend_checks():
         chats, chat = [], c.chat
         c.chat = lambda *a, **k: (chats.append(1), ('{"candidates": []}', {"usage": {"cost": 0.001}}))[1]
         try:
-            got = saved[3](blank, "VW GOLF")
+            got = real_read(blank, "VW GOLF")
         finally:
             c.chat = chat
         check("no number: one read, not turned", (len(chats), got["candidates"], got["_cost"]), (1, [], 0.001))
+
+        # b3. a read saved while photos were still turned and read again is not reused: the photo is read afresh
+        turned = tmp / "003.jpg"
+        turned.write_bytes(b"photo bytes C")
+        version, read_photos.READ_VERSION = read_photos.READ_VERSION, "1"
+        old_key = read_photos.read_key(turned, "VW GOLF", read_photos.MODEL)
+        read_photos.READ_VERSION = version
+        (read_photos.READS / f"{old_key}.json").write_text(json.dumps(
+            {"candidates": [{"text": "7.5A", "note": "(read after rotating 90deg) "}], "_rotation_retry": True}))
+        before = len(reads)
+        read_photos.read_photo_cached(turned, "VW GOLF")
+        check("an old turned read is read afresh", len(reads), before + 1)
 
         # c. one listing: no Jev listing call (the part-type check judges it instead), and it is picked
         calls = []

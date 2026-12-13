@@ -117,7 +117,7 @@ def salvage(text):
 
 
 READS = c.CACHE / "reads"   # saved reads, reused for a byte-identical photo (read_photo_cached)
-READ_VERSION = "1"          # change when read_photo's own logic changes, so old reads aren't reused
+READ_VERSION = "2"          # change when read_photo's own logic changes, so old reads aren't reused
 
 
 def read_key(path, vehicle, model):
