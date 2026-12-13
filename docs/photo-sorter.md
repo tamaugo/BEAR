@@ -18,8 +18,8 @@ one `OK` or `FAIL` line each, then `ALL DONE`. Run the same command again to ret
 The work folder gets `sorted/` (one folder per car) and `logs/`. A car folder moved to `dropped/`
 in the work folder is left alone. The original photos are never changed.
 
-Don't start it while anything else on the box is running `agy` (`pgrep -fc "[a]gy --model"` shows
-how many are): with more than two runs, the box runs out of memory and runs time out.
+Don't start it while anything else on the box is running `agy` (`pgrep -af "[a]gy --model"` lists
+what is running): with more than two runs, the box runs out of memory and runs time out.
 
 What Hydrogen is told is in `photo_sorter/sort_instructions.md` and
 `photo_sorter/car_card_instructions.md`.
