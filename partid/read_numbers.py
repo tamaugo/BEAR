@@ -5,8 +5,7 @@ A separate copy of the photo reader (run_steps/read_photos.py: same model and pr
 apart on purpose. Change this file freely:
 /run never uses it, and changes to run_steps/read_photos.py never reach it. Only the shared code
 (OpenRouter call, photo resize, call log) is shared, from run_steps/ebay_and_ai.py, unchanged.
-Left out: the photo reader's second try on broken JSON, and its rotated re-reads (photos are always
-head-on shots).
+Left out: the photo reader's second try on broken JSON.
 
 The photo reader only reads: readings() lists every number and every other reading it gave, unranked.
 Jev scores them (partid/score_readings.py); partid/find_part_number.py runs the two and picks the top 3.

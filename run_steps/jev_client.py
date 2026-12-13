@@ -34,7 +34,12 @@ ENV_FILE = REPO_ROOT / ".env"
 
 
 class JevAPIError(RuntimeError):
-    """The Decisions API returned an error we can't recover from by retrying."""
+    """The Decisions API returned an error we can't recover from by retrying. `status` is its HTTP
+    code (None for a network error)."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 class JevAuthError(JevAPIError):
@@ -134,7 +139,7 @@ def call_decisions(model: str, state, questions: dict, *, api_key: str = None,
                 raise JevPaymentError(
                     f"OpenRouter account is out of credits (402): {message}") from None
             if e.code == 429 or e.code >= 500:
-                last_error = JevAPIError(f"Decisions API returned {e.code}: {message}")
+                last_error = JevAPIError(f"Decisions API returned {e.code}: {message}", e.code)
                 if attempt < max_attempts:
                     pause(e, attempt)
                     continue

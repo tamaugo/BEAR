@@ -5,7 +5,7 @@ shorter than the server's, so it takes seconds.
 
 usage: python3 tests/test_time_the_run_offline.py
 """
-import contextlib, io, json, sys, tempfile
+import contextlib, io, json, sys, tempfile, time, urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -41,8 +41,8 @@ for kind in ("run", "sheet"):
 
 check("a car channel folder reads its photos", "Reading photos" in {x["step"] for x in reports["run"]["steps"]}
       and reports["run"]["calls"]["photo read"]["calls"] >= 8)
-check("a no-number photo is read four ways (upright, then turned)",
-      reports["run"]["calls"]["photo read"]["calls"] == 8 + 3 * sum(1 for p in t.parts_for(8) if p[1] == "none"))
+check("every photo is read once, a no-number photo too (never turned and read again)",
+      reports["run"]["calls"]["photo read"]["calls"] == 8 and any(p[1] == "none" for p in t.parts_for(8)))
 check("a #part-id folder reads no photo", "photo read" not in reports["sheet"]["calls"]
       and "Reading photos" not in {x["step"] for x in reports["sheet"]["steps"]})
 check("the mix has every kind of part", {p[1] for p in t.parts_for(8)} == {"clear", "hard", "none"})
@@ -77,6 +77,68 @@ with tempfile.TemporaryDirectory() as d:
                                     "--compare", str(saved)]), contextlib.redirect_stdout(out):
         t.main()
     check("--compare shows the change since then", "s)" in out.getvalue() and "Pricing on eBay" in out.getvalue())
+
+# Parallel hard-read rescue and eBay verify keep exact candidate order while running at once.
+retry_hard_reads, check_on_ebay, c = t.run.retry_hard_reads, t.run.check_on_ebay, t.c
+s1_hard = {"candidates": [{"text": "0165-18", "role": "primary"}]}
+cands = retry_hard_reads.rescue_candidates(s1_hard)[:8]
+with patch.object(retry_hard_reads, "rescue_candidates", return_value=cands):
+    def fake_ebay_for(text, quick=False):
+        time.sleep(0.04)
+        if text == cands[2][0]:
+            return None, "HTTPError"
+        return ([{"title": f"VW {text}"}], None) if text in (cands[1][0], cands[5][0]) else ([], None)
+    errs = []
+    t0 = time.perf_counter()
+    with patch.object(check_on_ebay, "ebay_for", side_effect=fake_ebay_for):
+        found = retry_hard_reads.rescue(s1_hard, "VW", errs)
+    dt = time.perf_counter() - t0
+    check("rescue runs look-alikes in parallel", dt < 0.22, f"took {dt:.3f}s for 8x0.04s")
+    check("rescue keeps candidate order", [x["text"] for x in found] == [cands[1][0], cands[5][0]],
+          f"{[x['text'] for x in found]} vs {[cands[1][0], cands[5][0]]}")
+    check("rescue keeps errors in order", errs == [f"{cands[2][0]}: HTTPError"], str(errs))
+
+# Many searches run at once, so eBay can be found down while one search is mid-retry: it stops retrying then.
+calls = []
+
+
+def down_mid_search(req, timeout=None):
+    calls.append(req.full_url)
+    c._ebay_fails[0] = c.EBAY_DOWN_AFTER   # other searches found eBay down meanwhile
+    raise urllib.error.URLError("timed out")
+
+
+with tempfile.TemporaryDirectory() as d, patch.object(c, "CACHE", Path(d)), \
+        patch.object(c, "_tok", {"v": "tok", "exp": time.time() + 3600}), \
+        patch.object(c, "_ebay_fails", [0]), patch.object(c.time, "sleep", lambda s: None), \
+        patch.object(c.urllib.request, "urlopen", down_mid_search):
+    try:
+        c._ebay_search_raw("0165-18", 200, 24, c.CAR_PARTS_CATEGORY, [0])
+    except urllib.error.URLError:
+        pass
+    check("a search stops retrying once eBay is found down", len(calls) == 1, f"{len(calls)} tries")
+
+# Threads that waited on an eBay login that failed get that error instead of each logging in again.
+logins = []
+
+
+def login_fails(req, timeout=None):
+    logins.append(1)
+    time.sleep(0.1)
+    raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(b""))
+
+
+with tempfile.TemporaryDirectory() as d, patch.object(c, "_tok", {"v": None, "exp": 0}), \
+        patch.object(c, "_env", lambda k: "x"), patch.object(c, "CACHE", Path(d)), \
+        patch.object(c.urllib.request, "urlopen", login_fails):
+    def try_login(_):
+        try:
+            c.ebay_token()
+        except RuntimeError as e:
+            return str(e)
+    errors = c.all_at_once(try_login, range(5), workers=5)
+    check("one failed eBay login is shared by the threads waiting on it",
+          (len(logins), set(errors)) == (1, {"eBay OAuth failed HTTP 401"}), f"{len(logins)} logins, {set(errors)}")
 
 if failures:
     sys.exit(f"{len(failures)} failed: {', '.join(failures)}")
