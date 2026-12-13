@@ -2,10 +2,10 @@
 number: none read, or every reading rejected) without checking it by hand.
 
 Controlled by one setting, BEAR_NULL_PART_ID:
-  off   today's system only (default until proven)
+  off   today's system only
   test  today's system fills the main tab; null part ID also runs and fills a second tab,
         "Null part ID test", comparing both answers and their costs side by side
-  on    null part ID fills the main tab (light blue lines when sure, fallback look-alikes when
+  on    (default) null part ID fills the main tab (light blue lines when sure, fallback look-alikes when
         not sure), and today's no-number pricing and possible matches do not run
 
 To start with, this runs the same checked ladder as today's no-number pricing:
@@ -45,12 +45,12 @@ NONE_FOUND = "\u21b3 POSSIBLE MATCH - none found by image search"
 
 
 def mode():
-    """BEAR_NULL_PART_ID: 'off' (default), 'test' or 'on'. An unknown value warns and falls back to 'off'."""
-    raw = (os.environ.get("BEAR_NULL_PART_ID") or "off").strip().lower()
+    """BEAR_NULL_PART_ID: 'off', 'test' or 'on' (default). An unknown value warns and falls back to 'on'."""
+    raw = (os.environ.get("BEAR_NULL_PART_ID") or "on").strip().lower()
     if raw in MODES:
         return raw
-    print(f"BEAR_NULL_PART_ID {raw!r} is not one of {', '.join(MODES)}: using 'off'", file=sys.stderr, flush=True)
-    return "off"
+    print(f"BEAR_NULL_PART_ID {raw!r} is not one of {', '.join(MODES)}: using 'on'", file=sys.stderr, flush=True)
+    return "on"
 
 
 def name_part(photo_path, s1, vehicle):

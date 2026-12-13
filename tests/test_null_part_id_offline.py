@@ -89,8 +89,8 @@ def mode_checks():
     saved = os.environ.get("BEAR_NULL_PART_ID")
     try:
         os.environ.pop("BEAR_NULL_PART_ID", None)
-        check("default mode is off", NP.mode(), "off")
-        for val, want in (("off", "off"), ("TEST", "test"), (" on ", "on"), ("unknown", "off")):
+        check("default mode is on", NP.mode(), "on")
+        for val, want in (("off", "off"), ("TEST", "test"), (" on ", "on"), ("unknown", "on")):
             os.environ["BEAR_NULL_PART_ID"] = val
             check(f"mode {val!r}", NP.mode(), want)
     finally:
