@@ -113,10 +113,10 @@ NO_NUMBER_LEFT = (FAIL1, FAIL_NF)   # rows no-number pricing may price; eBay dow
 def process(name, s1, vehicle, make, photo_path=None):
     """The eBay check and pick and price on one photo's read. When no number survives the checks (none read,
     none on eBay, or all rejected), the photo is a null part:
-      BEAR_NULL_PART_ID=off   today's no-number pricing runs (unless BEAR_NO_NUMBER=off)
-      BEAR_NULL_PART_ID=test  today's no-number pricing fills the main tab and null part ID also runs
+      BEAR_NULL_PART_ID=on    (default) null part ID fills the main tab and no-number pricing does not run
+      BEAR_NULL_PART_ID=off   no-number pricing runs (unless BEAR_NO_NUMBER=off)
+      BEAR_NULL_PART_ID=test  no-number pricing fills the main tab and null part ID also runs
                               for the 'Null part ID test' tab
-      BEAR_NULL_PART_ID=on    null part ID fills the main tab and today's no-number pricing does not run
     Rows that failed because a service was down are not null parts and keep their error."""
     with c.log_as(photo=name, step="pick and price"):   # the other steps inside set their own step
         line, tr = process_number(name, s1, vehicle, make, photo_path)
