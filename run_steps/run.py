@@ -224,6 +224,9 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     # the part-type check (Jev, text), the photo check (gemini-3.5-flash with the photo) and Jev's
     # listing check, whose "no" is final. The first of the top 3 numbers to pass all three is used.
     ranked = sorted(live, key=lambda v: -(info.get("probs") or {}).get(f"R{live.index(v)+1}", 1 if v is chosen else 0))
+    ranked, behind = pick_and_price.five_digit_last(ranked)
+    if behind:
+        tr["five_digit_last"] = behind
     tr["gate"], tr["type_check"], tr["veto_all"] = {"tried": []}, [], []
     for v in ranked[:3]:
         got = check_number(s1, v, vehicle, photo_path, tr)

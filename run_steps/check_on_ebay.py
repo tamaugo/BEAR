@@ -1,9 +1,10 @@
 """The eBay check: turn the possible numbers the photo read found into eBay-verified part numbers.
 
 For every possible reading (text + alt readings + joined split codes) search eBay
-UK with several punctuation variants and keep the exact-match listings. A reading
-that no UK seller lists is not a sellable part number. Jev only arbitrates when
-more than one reading survives.
+UK with several punctuation variants and keep the listings that contain it (a
+digits-only reading: only where it stands as a number of its own). A reading that
+no UK seller lists is not a sellable part number. Which reading is tried, and in
+what order, is pick_and_price's job.
 """
 import re, sys
 from pathlib import Path
@@ -90,8 +91,14 @@ def ebay_for(text, quick=False):
     batches = c.all_at_once(one, qs, workers=max(1, len(qs)))
     seen, out = {}, []
     needle = c.norm(text)
-    # A digits-only reading must stand as a number of its own: "78100" is not in "78100TF0E012" or "8978100".
-    whole = needle.isdigit() and re.compile(rf"(?<![A-Z0-9]){'[ ./-]?'.join(needle)}(?![A-Z0-9])", re.I)
+    if needle.isdigit():
+        # A number of its own: no letter or digit touching it, apart from "P/N" or "PN" in front. "78100" is
+        # not in "78100TF0E012" or "8978100"; its digits may be split by spaces, dots, slashes or dashes.
+        number = re.compile(rf"(?<![A-Z0-9])(?:P/?N)?{'[ ./–-]*'.join(needle)}(?![A-Z0-9])", re.I)
+        contains = number.search
+    else:
+        def contains(listed):
+            return needle in c.norm(listed)
     for items, err in batches:
         if err:
             return None, err
@@ -100,13 +107,14 @@ def ebay_for(text, quick=False):
             if iid in seen:
                 continue
             seen[iid] = 1
-            if whole.search(c.match_text(it)) if whole else needle in c.norm(c.match_text(it)):
+            if contains(c.match_text(it)):
                 out.append(it)
     return out, None
 
 
 def verify(s1, make="HYUNDAI"):
-    """Returns list of dicts {text, cand, listings, make_hits} for every reading."""
+    """Returns a list of dicts {text, cand, listings, make_hits} for every reading, listed on eBay or not
+    (a reading whose search failed also has "error")."""
     cands = expand_candidates(s1)
     results = c.all_at_once(lambda tc: ebay_for(tc[0]), cands, workers=6)
     res = []
@@ -116,9 +124,4 @@ def verify(s1, make="HYUNDAI"):
             continue
         mh = sum(1 for it in items if make.upper() in (it.get("title") or "").upper())
         res.append({"text": text, "cand": cand, "listings": items, "make_hits": mh})
-    # 5 digits are usually the first half of a longer number ("78100" in every Honda instrument cluster's), so
-    # such a reading is used only when no other reading off the photo is on eBay.
-    five = [v for v in res if re.fullmatch(r"\d{5}", c.norm(v["text"]))]
-    if any(v["listings"] for v in res if v not in five):
-        return [v for v in res if v not in five]
     return res

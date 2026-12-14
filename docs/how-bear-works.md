@@ -18,9 +18,8 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
    (FoMoCo, DENSO, BOSCH ...) is never a number. Hard reads get look-alike-letter rescues.
-   A digits-only reading counts a listing only where it stands as a number of its own (a space or dash either side
-   is fine, a letter or digit touching it is not). A 5-digit reading is usually the first half of a longer number
-   (`78100` is in every Honda instrument cluster's), so it is used only when no other reading off the photo is on eBay.
+   A digits-only reading counts a listing only where it stands as a number of its own: no letter or digit touching
+   it, apart from `P/N` or `PN` in front. Its digits may be split by spaces, dots, slashes or dashes.
    Photos are read, and parts priced, 20 at a time. A part's eBay searches (its readings and their look-alike
    rescues, and turned re-reads) all go off at once, keeping the same order, so a hard read takes about as long as
    one search rather than dozens. No more than 16 eBay searches run at once across the whole run, so eBay doesn't
@@ -30,7 +29,9 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    code printed on many parts?), the **photo check** (Gemini 3.5 Flash looks at the photo and the listings:
    is it that kind of part?) and Jev's
    **listing check** (it vetoes wrong listings, and if it vetoes them all the number is rejected). A number that
-   fails, the next one is tried (up to 3). The price is the most common price rounded up to x.99, never below 19.99.
+   fails, the next one is tried (up to 3). A 5-digit reading is usually the first half of a longer number (`78100`
+   is in every Honda instrument cluster's), so it is tried only after the others; the run notes say when
+   (`five_digit_last`). The price is the most common price rounded up to x.99, never below 19.99.
 6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call, all sent at the same time),
    then, in a separate call for the whole folder, says which **kind of part** each one is (engine, suspension, interior or
    exterior), which picks the layout of the part's title (below). If either fails, the bot retries only the names twice

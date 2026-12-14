@@ -114,21 +114,32 @@ def same_part_line(line):
 
 
 def digit_readings():
-    """A digits-only reading counts a listing only where it stands as a number of its own, and 5 digits give way
-    to any other reading off the photo that is on eBay."""
-    titles = ["RELAY 12345 OEM", "CLUSTER 12345-ABC", "CLUSTER 12345TF0", "BALLAST 8912345", "GASKET HR12345"]
-    other = "CLUSTER HR0359478"
+    """A digits-only reading counts a listing only where it stands as a number of its own, and a 5-digit one is
+    still reported by the eBay check but tried after the others, so it is the fallback when they fail."""
+    good = ["RELAY 12345 OEM", "CLUSTER 12345-ABC", "PUMP 123.45", "PUMP 12 - 345", "PUMP 12\u2013345",
+            "ECU P/N12345", "ECU pn12345"]
+    bad = ["CLUSTER 12345TF0", "BALLAST 8912345", "GASKET HR12345", "ECU XPN12345", "ECU 12345KF"]
     saved = c.ebay_search_raw
-    c.ebay_search_raw = lambda q, **k: [{"itemId": t, "title": t} for t in titles + [other] if q in t]
+    c.ebay_search_raw = lambda q, **k: [{"itemId": t, "title": t} for t in good + bad]
     try:
-        found = [it["title"] for it in R.check_on_ebay.ebay_for("12345")[0]]
-        alone = R.check_on_ebay.verify({"candidates": [{"text": "12345"}]}, "HONDA")
-        beside = R.check_on_ebay.verify({"candidates": [{"text": "12345"}, {"text": "HR0359478"}]}, "HONDA")
+        check("whole numbers only", [it["title"] for it in R.check_on_ebay.ebay_for("12345")[0]], good)
     finally:
         c.ebay_search_raw = saved
-    check("whole numbers only", found, ["RELAY 12345 OEM", "CLUSTER 12345-ABC"])
-    check("a real 5-digit number on its own is used", [(v["text"], len(v["listings"])) for v in alone], [("12345", 2)])
-    check("5 digits give way to another reading", "12345" in [v["text"] for v in beside], False)
+
+    tried = []
+    s1 = {"candidates": [{"text": "78100", "role": "primary"}, {"text": "HR0359478", "role": "secondary"}]}
+    saved = c.ebay_search_raw, R.pick_and_price.choose_number, R.check_number
+    c.ebay_search_raw = lambda q, **k: [{"itemId": q, "title": f"HONDA CLUSTER {q}"}] if q in ("78100", "HR0359478") else []
+    R.pick_and_price.choose_number = lambda s1, live, vehicle: (live[0], {"method": "jev", "confidence": 0.9,
+                                                                          "probs": {"R1": 0.8, "R2": 0.2}})
+    R.check_number = lambda s1, v, *a: tried.append(v["text"])   # every number fails its checks
+    try:
+        _, tr = R.process_number("001.jpg", s1, "HONDA CR-V", "HONDA")
+    finally:
+        c.ebay_search_raw, R.pick_and_price.choose_number, R.check_number = saved
+    check("5 digits tried last, not dropped", tried, ["HR0359478", "78100"])
+    check("run notes: what was put last", tr.get("five_digit_last"), ["78100"])
+    check("run notes: its listing count stays", [v["n"] for v in tr["verified"] if v["text"] == "78100"], [1])
 
 
 def main():

@@ -8,7 +8,7 @@ Jev's jobs (calibrated decisions over text it can fully see):
 Fixed rules, no AI: used-first, most common price among matched listings, listing whose
 price is closest to most common (price and URL always from the same listing).
 """
-import statistics, sys
+import re, statistics, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
@@ -31,6 +31,15 @@ def drop_substring_readings(verified):
             continue
         keep.append(v)
     return keep
+
+
+def five_digit_last(ranked):
+    """5 digits are usually the first half of a longer number ("78100" is in every Honda instrument cluster's), so
+    such a reading is tried only after every other one. (the order to try, the readings put behind)."""
+    five = [v["text"] for v in ranked if re.fullmatch(r"\d{5}", c.norm(v["text"]))]
+    if len(five) == len(ranked):
+        return ranked, []
+    return sorted(ranked, key=lambda v: v["text"] in five), five
 
 
 def choose_number(s1, live, vehicle):
