@@ -10,6 +10,7 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 | **Car** | The car a folder's parts come off, written make first (e.g. "HONDA CR-V MK3 2008 2.2 DIESEL"). It starts every **title** and goes into every eBay search. In Discord it is the **car channel**'s topic; on the **BEAR website** you type it when you start a folder. |
 | **Car channel** | One Discord channel per car. The car goes in the channel topic. |
 | **Folder** | A batch of part photos for one car. In Discord it is started in a car channel with `/newfolder name:Q184`; on the **BEAR website** with New Folder, a name and the car. Never "box". |
+| **Drive watcher** | The script that says which **folders** of **part photos** in Google Drive are new or changed, so they can be sorted into parts (`drive_watch/watch_drive.py`, `docs/drive-watch.md`). It only reads Drive. |
 | **Part photo** | One photo of one used car part, usually showing its part number. They aren't secret: it's the kind of photo anyone sees on eBay. They stay out of git only because they're big. |
 | **Run** | What `/run` (or Process Folder on the **BEAR website**) does to a folder: read every photo, price every part, make the spreadsheet. Up to 2 run at once, Discord's and the website's together; the rest queue. |
 | **Card** | The single bot message for a run. It's edited as the run goes and ends green (done) or red (problem). |
