@@ -99,19 +99,12 @@ are the same kind of part, and even 1 or 2 checked listings are priced. The name
 (the listing may be for another side of the same part); the line has no number and links the listing the price came from. Nothing
 kept at all leaves the FAILED row. `run_steps/price_without_number.py`; about 0.03p for each part that gets there.
 
-**A clearly read number is never thrown away.** When a null part is priced, its title ends with the number read
-clearly off it, if there is one: the main number on the part, read clearly, at least 7 letters or digits, not a
-maker's name (`check_on_ebay.kept_number`). Its name and price still come from null part ID or no-number pricing,
-the row is still shaded as a null part, and nothing else goes in the row (`row_notes.json` says which check said
-no). This is for numbers eBay doesn't list (Kia loom 91850-1P021) or lists only as a bigger part: the photo check
-rightly said no to Kia door lock switch 93700-1P950, whose only listings were climate panels carrying the same
-number, but the number is still the switch's. A mark BEAR read as secondary (Honda WP10 00, a mould stamp on a
-brake light), a code the part-type check said no to (printed on many kinds of part), a #part-id card's answer
-nobody picked, or a number on a photo that has two lines is not kept. FAILED rows don't get one and keep their
-wording. `row_notes.json` says which number went in the title ("kept 91850-1P021 in the title"), and
-`build_lines.py` tells the final check that number (`--kept`) so it isn't flagged as invented.
-`BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY=on` in `.env` keeps a number only when eBay had no listing for any number
-read off the part (nothing reached the checks), so a number a check said no to is left off (off by default).
+**Kept numbers.** If no reading reached the checks, a priced null part can keep its clearly read main
+number at the end of the title, as on Kia loom 91850-1P021. It must have at least seven letters or digits.
+BEAR leaves out maker names, secondary marks, unpicked #part-id answers and numbers on photos with more than
+one line. Once any reading reaches the checks, all the readings stay out of the null part title, even if
+another number had no listings. The name, price and shading stay the same. FAILED rows are unchanged.
+The row notes say which number went into the title. The final check receives it through `--kept`.
 
 `trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
 `veto_all`, `to_stage4`, `no_number`).

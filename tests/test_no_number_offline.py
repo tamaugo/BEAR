@@ -316,12 +316,7 @@ def card_location_checks():
 
 
 def kept_number_checks():
-    """A part priced with no part number keeps the number read clearly off it at the end of its title (Kia loom
-    91850-1P021 had no eBay listing; Kia door lock switch 93700-1P950's only listings were climate panels, so the
-    photo check said no). Not kept: a mould stamp read as a secondary mark (Honda WP10 00), an unclear or short
-    reading, a maker's name, a code the part-type check said no to, a #part-id card's answer nobody picked, or a
-    number on a photo with two lines. With BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY=on only a number no check saw is kept.
-    The row stays a null part; the final check is told the kept number and row_notes.json says it."""
+    """Only a priced null part with no reading tried can keep a number in the title."""
     import contextlib, io
     import check_on_ebay as E
     import write_spreadsheet
@@ -333,23 +328,20 @@ def kept_number_checks():
             "choose": {"text": "93700-1P950", "method": "single"},
             "type_check": [{"text": "93700-1P950", "ok": True}], "gate": {"tried": [["93700-1P950", False]]}}
     check("no eBay listing: kept", E.kept_number(loom), "91850-1P021")
-    check("photo check said no: kept", E.kept_number(lock), "93700-1P950")
+    check("photo check said no: left off", E.kept_number(lock), None)
     check("secondary mark: not kept", E.kept_number({"s1": {"candidates": [cand("WP10 00", "secondary")]}}), None)
     check("unclear: not kept", E.kept_number({"s1": {"candidates": [cand("93700-1P950", legibility="partial")]}}), None)
     check("short: not kept", E.kept_number({"s1": {"candidates": [cand("K4238")]}}), None)
     check("maker's name: not kept", E.kept_number({"s1": {"candidates": [cand("MAGNETI MARELLI")]}}), None)
-    check("part-type check said no: next clear number", E.kept_number(
+    check("part-type check said no: even a different number stays off", E.kept_number(
         {"s1": {"candidates": [cand("K4238-0001"), cand("GJ6A-59-410")]},
-         "type_check": [{"text": "K42380001", "ok": False}]}), "GJ6A-59-410")
+         "type_check": [{"text": "K42380001", "ok": False}]}), None)
     check("#part-id card nobody picked: not kept", E.kept_number({"s1": {"candidates": [cand("39R293-1200", card="default")]}}), None)
     check("#part-id card picked: kept", E.kept_number({"s1": {"candidates": [cand("39R293-1200", card="picked")]}}), "39R293-1200")
     check("no run notes", E.kept_number(None), None)
-    os.environ["BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY"] = "on"
-    try:
-        check("only not on eBay: no number reached the checks, kept", E.kept_number(loom), "91850-1P021")
-        check("only not on eBay: a check said no, not kept", E.kept_number(lock), None)
-    finally:
-        del os.environ["BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY"]
+    for evidence in ({"choose": {"text": "another number"}}, {"gate": {"tried": [["91850", False]]}},
+                     {"veto_all": ["91850"]}):
+        check("no kept number when any reading reached the checks", E.kept_number({**loom, **evidence}), None)
     check("FAILED wording unchanged: a clear reading that is only a maker's name",
           R.no_match_fail({"candidates": [cand("MAGNETI MARELLI")]}), R.FAIL_NF)
     check("FAILED wording unchanged: nothing clear", R.no_match_fail({"candidates": [cand("K4238")]}), R.FAIL1)
