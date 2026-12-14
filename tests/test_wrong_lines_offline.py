@@ -113,15 +113,26 @@ def same_part_line(line):
     return [f[0], f[1], f[2].replace("|", " "), f[-2], f[-1]] if len(f) >= 5 and f[1] != "FAILED" else f
 
 
-def short_digit_readings():
-    """5 digits are the first half of a number (every Honda instrument cluster has "78100"), never one of their own."""
-    reads = {"candidates": [{"text": t} for t in ("78100", "18 1.30", "160112", "HR035", "156700-2560")]}
-    asked = [t for t, cand in R.check_on_ebay.expand_candidates(reads) if cand.get("role") != "joined"]
-    check("5-digit readings are not searched", asked, ["160112", "HR035", "156700-2560"])
+def digit_readings():
+    """A digits-only reading counts a listing only where it stands as a number of its own, and 5 digits give way
+    to any other reading off the photo that is on eBay."""
+    titles = ["RELAY 12345 OEM", "CLUSTER 12345-ABC", "CLUSTER 12345TF0", "BALLAST 8912345", "GASKET HR12345"]
+    other = "CLUSTER HR0359478"
+    saved = c.ebay_search_raw
+    c.ebay_search_raw = lambda q, **k: [{"itemId": t, "title": t} for t in titles + [other] if q in t]
+    try:
+        found = [it["title"] for it in R.check_on_ebay.ebay_for("12345")[0]]
+        alone = R.check_on_ebay.verify({"candidates": [{"text": "12345"}]}, "HONDA")
+        beside = R.check_on_ebay.verify({"candidates": [{"text": "12345"}, {"text": "HR0359478"}]}, "HONDA")
+    finally:
+        c.ebay_search_raw = saved
+    check("whole numbers only", found, ["RELAY 12345 OEM", "CLUSTER 12345-ABC"])
+    check("a real 5-digit number on its own is used", [(v["text"], len(v["listings"])) for v in alone], [("12345", 2)])
+    check("5 digits give way to another reading", "12345" in [v["text"] for v in beside], False)
 
 
 def main():
-    short_digit_readings()
+    digit_readings()
     from PIL import Image
     for case in DATA:
         Image.new("RGB", (32, 32)).save(TMP / case["photo"])

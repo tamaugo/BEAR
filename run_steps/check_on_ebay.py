@@ -10,9 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
 
-# Up to 4 characters of one sort, or 5 digits: "78100" (every Honda instrument cluster) and "84775" (Kia dash
-# trim) are the first half of a number, and eBay lists hundreds of different parts that contain them.
-JUNK = re.compile(r"^(\d{1,5}|[A-Z]{1,4})$")
+JUNK = re.compile(r"^(\d{1,4}|[A-Z]{1,4})$")
 
 # Makers' and suppliers' names moulded or printed on parts. They are never part numbers: "FoMoCo" (Ford's
 # own name) matched 174 listings of anything Ford and priced an exhaust manifold as a relay and a washer
@@ -92,6 +90,8 @@ def ebay_for(text, quick=False):
     batches = c.all_at_once(one, qs, workers=max(1, len(qs)))
     seen, out = {}, []
     needle = c.norm(text)
+    # A digits-only reading must stand as a number of its own: "78100" is not in "78100TF0E012" or "8978100".
+    whole = needle.isdigit() and re.compile(rf"(?<![A-Z0-9]){'[ ./-]?'.join(needle)}(?![A-Z0-9])", re.I)
     for items, err in batches:
         if err:
             return None, err
@@ -100,7 +100,7 @@ def ebay_for(text, quick=False):
             if iid in seen:
                 continue
             seen[iid] = 1
-            if needle in c.norm(c.match_text(it)):
+            if whole.search(c.match_text(it)) if whole else needle in c.norm(c.match_text(it)):
                 out.append(it)
     return out, None
 
@@ -116,4 +116,9 @@ def verify(s1, make="HYUNDAI"):
             continue
         mh = sum(1 for it in items if make.upper() in (it.get("title") or "").upper())
         res.append({"text": text, "cand": cand, "listings": items, "make_hits": mh})
+    # 5 digits are usually the first half of a longer number ("78100" in every Honda instrument cluster's), so
+    # such a reading is used only when no other reading off the photo is on eBay.
+    five = [v for v in res if re.fullmatch(r"\d{5}", c.norm(v["text"]))]
+    if any(v["listings"] for v in res if v not in five):
+        return [v for v in res if v not in five]
     return res

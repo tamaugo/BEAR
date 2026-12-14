@@ -17,8 +17,10 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 3. **Read:** Gemini 3.1 Flash Lite reads every possible part number on each photo, re-reading rotated if it finds none.
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
-   (FoMoCo, DENSO, BOSCH ...) is never a number, nor are 5 digits on their own: they are the first half of a
-   longer number (`78100` is in every Honda instrument cluster's). Hard reads get look-alike-letter rescues.
+   (FoMoCo, DENSO, BOSCH ...) is never a number. Hard reads get look-alike-letter rescues.
+   A digits-only reading counts a listing only where it stands as a number of its own (a space or dash either side
+   is fine, a letter or digit touching it is not). A 5-digit reading is usually the first half of a longer number
+   (`78100` is in every Honda instrument cluster's), so it is used only when no other reading off the photo is on eBay.
    Photos are read, and parts priced, 20 at a time. A part's eBay searches (its readings and their look-alike
    rescues, and turned re-reads) all go off at once, keeping the same order, so a hard read takes about as long as
    one search rather than dozens. No more than 16 eBay searches run at once across the whole run, so eBay doesn't
