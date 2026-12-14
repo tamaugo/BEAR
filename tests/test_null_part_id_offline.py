@@ -600,11 +600,11 @@ def spreadsheet_on_mode_checks():
     # score_null_parts scores a BEAR_NULL_PART_ID=on run properly
     key = TMP / "key.md"
     key.write_text(
-        "| Photo | Car | Part | Right listings | Right words | Wrong words | Confirmed |\n"
-        "|---|---|---|---|---|---|---|\n"
-        "| IMG_2.JPG | MAZDA 6 MK2 2008 | door handle | | door handle | MK3 | yes |\n"
-        "| IMG_3.JPG | MAZDA 6 MK2 2008 | door lock | 501 | door lock | | yes |\n"
-        "| IMG_5.JPG | MAZDA 6 MK2 2008 | mirror | | mirror | | yes |\n"
+        "| Photo | Car | Part | Right number | Right listings | Right words | Wrong words | Null part | Confirmed |\n"
+        "|---|---|---|---|---|---|---|---|---|\n"
+        "| IMG_2.JPG | MAZDA 6 MK2 2008 | door handle | | | door handle | MK3 | yes | yes |\n"
+        "| IMG_3.JPG | MAZDA 6 MK2 2008 | door lock | | 501 | door lock | | yes | yes |\n"
+        "| IMG_5.JPG | MAZDA 6 MK2 2008 | mirror | | | mirror | | yes | yes |\n"
     )
     scored = {r["photo"]: r for r in S.score(S.load_answer_key(key), [run])}
     check("score on-mode right", (scored["IMG_2.JPG"]["result"], scored["IMG_2.JPG"]["priced_by"]), ("right", "null part ID"))
