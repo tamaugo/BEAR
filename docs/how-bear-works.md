@@ -91,8 +91,8 @@ it is (`BEAR_NO_NUMBER=off` in `.env` switches this off): the photo read's descr
 the channel's car + that part (listings for another model, generation, year range, fuel or engine size are
 dropped: a Focus Mk2 part for a Mk3, a 2.2 diesel throttle body for a 2.5 petrol), Jev (looking at the photo)
 keeps only listings of that kind of part, and BEAR's usual price rule. Fewer than 3 kept: eBay's search by photo adds listings that name this car and that Jev says
-are the same kind of part, and even 1 or 2 checked listings are priced. The side the yard wrote on the part
-(NF, OR ...) goes first in the name; the line has no number and links the listing the price came from. Nothing
+are the same kind of part, and even 1 or 2 checked listings are priced. The name has no side or position words
+(the listing may be for another side of the same part); the line has no number and links the listing the price came from. Nothing
 kept at all leaves the FAILED row. `run_steps/price_without_number.py`; about 0.03p for each part that gets there.
 `trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
 `veto_all`, `to_stage4`, `no_number`).

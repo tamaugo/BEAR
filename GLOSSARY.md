@@ -52,7 +52,7 @@ A `/run` goes through these steps, in this order. Call them by these names (see 
 | **Listing check** (veto) | Jev throws out wrong listings (pairs, sets, bigger assemblies). If it throws out all of them, the number is rejected. |
 | **Price rule** | The most common price across the listings, rounded up to the next x.99, never below 19.99. |
 | **Name model** | The cheap model that turns a listing title into a short part name, and says the **kind of part** in a separate call (`BEAR_NAME_MODEL`). |
-| **Location** | Where the part goes on the car: the side the yard wrote on the part (NF, OF, NR, OR, NS, OS), or the button picked on a `#part-id` card (one per card: a side, or **Front** / **Rear** on their own). It goes at the start of the part's name ("Near Side Front Door Handle", "Front Bumper", "Rear Wiper Motor"). |
+| **Location** | Where the part goes on the car, picked with a button on a `#part-id` card (one per card: a side, or **Front** / **Rear** on their own). It goes at the start of the part's name ("Near Side Front Door Handle", "Front Bumper", "Rear Wiper Motor"). Only a card gives a part a location: BEAR takes none from the part photo or its file name. |
 
 ## Money and safety
 

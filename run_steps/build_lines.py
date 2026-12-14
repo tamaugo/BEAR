@@ -19,7 +19,7 @@ saved run redoes only the names (the photo reads and eBay results are not paid f
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, price_without_number, null_part_id, final_check, listing_title, row_notes
+import ebay_and_ai as c, null_part_id, final_check, listing_title, row_notes
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -35,9 +35,8 @@ For each item, return ONLY the words that say what the component is. Remove:
 - vehicle words: make, model, trim, generation (MK1, FACELIFT, FL, PRE FL), years/year ranges, engine size, fuel, power, body style (ESTATE, SALOON, CRDI, STYLE, BLUE DRIVE)
 - every part number, SKU, seller code, stray symbols
 - seller noise: GENUINE, OEM, FREE POSTAGE, condition words
-- SIDE words: Left, Right, Driver Side, Passenger Side, Near Side, Off Side, N/S, O/S, NS, OS, LH, RH (the operator adds side from his own filename code).
+- SIDE words: Left, Right, Driver Side, Passenger Side, Near Side, Off Side, N/S, O/S, NS, OS, LH, RH.
 - Keep Front / Rear / Centre / Upper / Lower / Inner / Outer: they name which component it is (Front Roof Light, Rear Parking Sensors, Dashboard Centre Vent).
-  Exception: if the item says "locationcode": true, also remove Front/Rear, because the operator's code already says it.
 - quantity words when the photo shows one item (keep "Pair" only if the item is a pair).
 Keep the seller's own component wording otherwise; do not invent or reword.
 Capitalise The First Letter Of Every Word, lowercase the rest (acronyms like SRS, ECU, LDC become Srs, Ecu, Ldc). Replace & with & (keep it).
@@ -238,9 +237,7 @@ def parse_row(line):
 
 
 def title_item(f, others=None):
-    # "locationcode" is always false on the server (no location words in 001.jpg names), but it
-    # stays so the name model gets exactly the same input its instructions above describe.
-    item = {"title": f[2], "locationcode": False}
+    item = {"title": f[2]}
     own = " ".join(f[2].split()).lower()
     rest = []
     for t in others or []:
@@ -273,27 +270,14 @@ POSITION_WORDS = FRONT_REAR_WORDS | {"left", "right", "near", "off", "side", "ne
                                      "ns", "os", "nsf", "osf", "nsr", "osr", "lh", "rh", "driver", "passenger"}
 
 
-def no_number_sides(run, trace=None):
-    """{photo name: side code or None} for the parts priced with no part number (trace.json)."""
-    tr = _read_trace(run) if trace is None else trace
-    out = {}
-    for img, t in tr.items():
-        if not isinstance(t, dict):
-            continue
-        if isinstance(t.get("no_number"), dict):
-            out[img] = t["no_number"].get("side")
-        elif isinstance(t.get("null_part_id"), dict):
-            out[img] = t["null_part_id"].get("side")
-    return out
-
-
 CARD_LOCATIONS = "locations.json"
+SIDES = {"NSF": "Near Side Front", "OSF": "Off Side Front", "NSR": "Near Side Rear", "OSR": "Off Side Rear"}
 FRONT_REAR = {"FRONT": "Front", "REAR": "Rear"}
 
 
 def location_name(code):
     """The words put at the start of a part name for a location code (side or Front/Rear), or ''."""
-    return price_without_number.SIDES.get(code or "") or FRONT_REAR.get(code or "", "")
+    return SIDES.get(code or "") or FRONT_REAR.get(code or "", "")
 
 
 def card_locations(run):
@@ -340,16 +324,16 @@ def failed_info(f, trace):
     return f"FAILED - Null part ID failed (fallback below) - {clean_reason}"
 
 
-def no_number_name(name, side):
-    """The name of a part priced with no part number (no-number pricing), or of any part whose location on
-    the car was picked on its #part-id card. Its listing can be for another side or position of the same
-    part (owner: a door handle is a door handle), so for a side (NSF, OSR ...) every position word is
-    dropped and the part's own location goes first ("Near Side Front Door Handle"). For Front or Rear on
-    its own, only front and rear words are dropped so Left, Right and other side words stay ("Front Left
-    Door Handle", "Front Headlight Right")."""
-    drop = FRONT_REAR_WORDS if side in FRONT_REAR else POSITION_WORDS
+def no_number_name(name, location=None):
+    """The name of a part priced with no part number, or of any part whose location on the car was picked on
+    its #part-id card (location: the card's code, else None). Its listing can be for another side or position
+    of the same part (a door handle is a door handle), so every position word is dropped and the card's
+    location, if any, goes first ("Near Side Front Door Handle"). For Front or Rear on its own, only front and
+    rear words are dropped so Left, Right and other side words stay ("Front Left Door Handle", "Front
+    Headlight Right")."""
+    drop = FRONT_REAR_WORDS if location in FRONT_REAR else POSITION_WORDS
     words = [w for w in name.split() if w.lower() not in drop] or name.split()
-    lead = location_name(side)
+    lead = location_name(location)
     return " ".join(([lead] if lead else []) + words)
 
 
@@ -400,7 +384,7 @@ def main(run_dir, vehicle):
         kinds = part_kinds(priced, names, model)
     except NamesFailed as e:
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
-    sides, placed = no_number_sides(run, trace), card_locations(run)
+    placed = card_locations(run)
     car = listing_title.car_details(vehicle)
     out, part_names = [], {}
     for k, f in enumerate(rows):
@@ -409,10 +393,8 @@ def main(run_dir, vehicle):
             out.append((image_no(img), f"{failed_info(f, trace)} | | | | {img}"))
             continue
         name = names[f"i{k}"]
-        if img in placed:   # picked on the #part-id card: beats a side the yard wrote
-            name = no_number_name(name, placed[img])
-        elif not f[1] and img in sides:
-            name = no_number_name(name, sides[img])
+        if img in placed or not f[1]:
+            name = no_number_name(name, placed.get(img))
         part_names[img] = name
         out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"])))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order

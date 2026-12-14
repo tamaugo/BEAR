@@ -359,8 +359,8 @@ def english_checks():
 
     # the chosen title is not repeated, duplicates go, and at most OTHER_TITLES are sent
     check("other titles sent", a.title_item(row, seen["021.jpeg"]),
-          {"title": german, "locationcode": False, "other_titles": [english]})
-    check("no others: same item as before", a.title_item(row, []), {"title": german, "locationcode": False})
+          {"title": german, "other_titles": [english]})
+    check("no others: same item as before", a.title_item(row, []), {"title": german})
     many = [f"Wiper Stalk Switch {n}" for n in range(15)] + [english, english]
     check("capped", len(a.title_item(row, many)["other_titles"]), a.OTHER_TITLES)
 
@@ -394,7 +394,7 @@ def english_checks():
         a.c.chat = real
     check("english name for the German title", got, {"i0": "Fog Light", "i1": "Wiper Stalk Switch"})
     check("calls", [x[0] for x in sent], ["lang", "english", "foreign", "foreign"])
-    check("English title asked exactly as before", sent[1][1], {"i0": {"title": fog[2], "locationcode": False}})
+    check("English title asked exactly as before", sent[1][1], {"i0": {"title": fog[2]}})
     check("German title sent with the others, first ask and retry", [x[1]["i1"].get("other_titles") for x in sent[2:]],
           [[english], [english]])
 
