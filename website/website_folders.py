@@ -1,6 +1,7 @@
 """Folders made on the BEAR website. Each is <storage>/website/folders/<id>/:
 
-  folder.json   its name and car exactly as typed, its part photos in order, its runs
+  folder.json   its name and car exactly as typed, its part photos in order (each with the time it was
+                taken), its runs
   photos/       the part photos as uploaded. This is the only copy: a Discord folder's photos stay in
                 Discord, a website folder's don't. They are deleted BEAR_KEEP_DAYS days after the
                 folder last ran or received photos, whichever is later (clear_old_photos), never
@@ -23,7 +24,7 @@ READS = fo.PHOTO_EXT
 PHOTO_MAX_BYTES = fo.ZIP_MAX_PHOTO_BYTES
 ZIP_MAX_BYTES = 2 * 1024**3        # one uploaded zip (what it unpacks to is limited by fo.zip_photos)
 DISK_SPARE = 2 * 1024**3           # an upload is refused if it would leave less than this free
-LOCK = threading.Lock()            # one change to a folder.json at a time
+LOCK = threading.RLock()           # one change to a folder.json at a time
 
 
 class Problem(Exception):
@@ -47,8 +48,25 @@ def folder_dir(storage, fid):
     return d
 
 
+def taken(path):
+    return list(fo.taken_order(lambda: path))   # a list, as it comes back from folder.json
+
+
 def load(storage, fid):
-    return json.loads((folder_dir(storage, fid) / "folder.json").read_text())
+    """The folder. One saved without its photos' times taken gets them now, and its photos put in that
+    order."""
+    d = folder_dir(storage, fid)
+    folder = json.loads((d / "folder.json").read_text())
+    if all("taken" in p for p in folder["photos"]):
+        return folder
+    with LOCK:
+        folder = json.loads((d / "folder.json").read_text())   # as it is now that nothing else can change it
+        for p in folder["photos"]:
+            if "taken" not in p:
+                p["taken"] = taken(d / "photos" / p["file"])
+        folder["photos"].sort(key=lambda p: p["taken"])   # stable
+        save(storage, folder)
+    return folder
 
 
 def save(storage, folder):
@@ -193,10 +211,10 @@ def add_photos(storage, fid, uploads):
                         refused.append((name, "couldn't be taken out of its zip"))
                         continue
                 folder["next"] += 1
-                folder["photos"].append({"file": file, "from": name})
+                folder["photos"].append({"file": file, "from": name, "taken": taken(dest)})
                 added = True
             if added:
-                folder["photos"].sort(key=lambda p: fo.taken_order(lambda: d / "photos" / p["file"]))   # stable
+                folder["photos"].sort(key=lambda p: p["taken"])   # stable
                 folder["photo_retention_start"] = time.time()
             folder["photos_cleared"] = None if folder["photos"] else folder["photos_cleared"]
             save(storage, folder)

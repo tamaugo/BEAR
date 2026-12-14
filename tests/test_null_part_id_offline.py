@@ -445,7 +445,7 @@ def spreadsheet_test_mode_checks():
     check("test tab row 2: today priced",
           (test_rows[2][0]["B"], test_rows[2][0]["C"], test_rows[2][0]["D"], test_rows[2][0]["E"]),
           ("Exterior Door Handle", "24.99", "https://www.ebay.co.uk/itm/1", "0.0004"))
-    check("test tab row 2: null part ID priced with cleaned name + side",
+    check("test tab row 2: null part ID priced with cleaned name, no side",
           (test_rows[2][0]["F"], test_rows[2][0]["G"], test_rows[2][0]["H"], test_rows[2][0]["I"]),
           ("Exterior Door Handle", "24.99", "https://www.ebay.co.uk/itm/2", "0.0006"))
     check("test tab: both links are clickable hyperlinks",
@@ -566,7 +566,7 @@ def spreadsheet_on_mode_checks():
     # agent3_results.txt has the shading ticket's fallback wording and passes final_check
     a3_lines = (res_dir / "agent3_results.txt").read_text().splitlines()
     by_img = {l.split("|")[-1].strip(): l for l in a3_lines if l.strip()}
-    check("on mode: null part priced line has side first",
+    check("on mode: null part priced line has no side",
           by_img["002.jpg"],
           "MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Exterior Door Handle | 24.99 | 33716 | "
           "https://www.ebay.co.uk/itm/1 | 002.jpg")
