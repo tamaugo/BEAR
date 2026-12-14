@@ -35,6 +35,13 @@ explain things in plain English.
   accurate to make it cheaper.
 - **Proof before merging a change to how BEAR picks or prices.** Open the pull request but leave it for
   the owner to merge once it is proved by scored runs (for null parts, `run_steps/score_null_parts.py`).
+- **A results row holds listing data only.** The rows go into a master sheet that is uploaded to eBay with
+  its bulk upload, so no note, flag, warning or "not confirmed" goes in any cell of a row: not the title,
+  number, price or any other column. Anything BEAR needs to say about a row goes in a separate file next to
+  `results.xlsx` (JSON, for example). The one exception: FAILED rows and the shaded lines (look-alikes and
+  the like), which the owner sorts by hand before anything reaches the master sheet.
+  - Bad: `... - Door Lock Switch 93700-1P950 (number not confirmed) | 24.99 | ...`
+  - Good: the row stays `... - Door Lock Switch 93700-1P950 | 24.99 | ...` and the note goes in the separate file.
 - **Diagnose and propose before fixing** anything the owner didn't ask for: explain the cause,
   give options with a recommendation, and wait for the owner to choose.
 - **No notes to yourself in the repo.** Code comments, test comments and docs say what the code does
