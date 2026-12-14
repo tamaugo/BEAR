@@ -65,6 +65,14 @@ any other part, ending at the name. Possible matches (the orange look-alike line
 as typed, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
 the same steps, so its titles follow the same layouts.
 
+**Notes about a row** (`run_steps/row_notes.py`): a row holds listing data only, so what BEAR has to say about
+one is in `row_notes.json`, next to `results.xlsx` in the run folder. Every `/run` writes it, at no cost; it isn't
+posted or offered for download. It has one entry per part photo: the photo, the number the photo read found and what
+happened (an empty list when there is nothing to say):
+`{"photo": "006.jpeg", "number": "93700-1P950", "happened": ["photo check said no to 93700-1P950"]}`. It says when
+the read number had no eBay listing, when the part-type check or photo check said no or the listing check rejected
+every listing (and for which number), and when the row uses a different number from the one read.
+
 **eBay titles** can be at most 80 characters. What matters most in a title is the make, model, year, part number and
 part name: those are never dropped. Everything else is extra, kept when it fits. A title over 80 is shortened by
 `run_steps/listing_title.py`, checking the length after each step: first MERCEDES-BENZ becomes MERCEDES (the model, such as

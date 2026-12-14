@@ -68,6 +68,7 @@ def main():
     bad += pipeline_checks()
     bad += batch_checks()
     bad += spend_checks()
+    bad += row_notes_checks()
     bad += audit_checks()
     bad += english_checks()
     # The Terminal / web page question code is gone: the server never asks, it stops (tidy, 2026-11-13).
@@ -557,6 +558,61 @@ def spend_checks():
         check("prune: fresh kept, old gone", (new.exists(), old.exists(), any(read_photos.READS.iterdir())), (True, False, True))
     finally:
         c.LEDGER, c.CACHE, read_photos.READS, read_photos.read_photo_robust, c.jev = saved
+    return len(fails)
+
+
+def row_notes_checks():
+    """row_notes.json: one entry per photo, and writing it changes no cell of results.xlsx."""
+    import zipfile
+    fails = []
+
+    def check(what, got, want):
+        if got != want:
+            fails.append(what)
+            print(f"FAIL {what}: got {got!r}, want {want!r}")
+
+    def read(*cands):
+        return {"candidates": [{"text": t, "role": role} for t, role in cands]}
+
+    url = "https://www.ebay.co.uk/itm/1"
+    agent2 = [f"001.jpg | 97250-1P150EQ | KIA VENGA HEATER CONTROL | 33544 | 24.99 | {url}",
+              "002.jpg |  | KIA VENGA DOOR LOCK SWITCH | 33709 | 19.99 | " + url,
+              "003.jpg | FAILED | Agent 1 | Could Not Produce Clear Part Number",
+              f"004.jpg | 96700-1P000 | KIA VENGA SWITCH | 33709 | 19.99 | {url}"]
+    reads = {"001.jpg": read(("FOMOCO", "primary"), ("97250-1P160EQ", "primary")),
+             "002.jpg": read(("93700-1P950", "primary")),
+             "004.jpg": read(("91850-1P021", "primary"), ("96700 1P000", "primary"))}
+    trace = {"001.jpg": {"verified": [{"text": "97250-1P160EQ", "n": 0, "err": None}]},
+             "002.jpg": {"type_check": [{"text": "93700-1P950", "ok": True}, {"text": "93700", "ok": False}],
+                         "gate": {"tried": [["93700-1P950", False]]}, "veto_all": ["93700-1P95"]}}
+    real = a.clean_names, a.part_kinds, a.row_notes.write
+    a.clean_names = lambda rows, *x, **k: {key: "Part" for key in rows}
+    a.part_kinds = lambda rows, *x, **k: {key: "interior" for key in rows}
+
+    def build(name):
+        run = TMP / name
+        run.mkdir()
+        (run / "agent2_results.md").write_text("\n".join(agent2) + "\n")
+        (run / "stage1.json").write_text(json.dumps(reads))
+        (run / "trace.json").write_text(json.dumps(trace))
+        a.main(run, V)
+        with zipfile.ZipFile(run / "results.xlsx") as z:
+            return run, {n: z.read(n) for n in z.namelist()}
+    try:
+        run, with_notes = build("row-notes")
+        a.row_notes.write = lambda *x: None
+        _, without_notes = build("no-row-notes")
+    finally:
+        a.clean_names, a.part_kinds, a.row_notes.write = real
+    check("writing row notes changes nothing in results.xlsx", with_notes, without_notes)
+    check("row notes", json.loads((run / "row_notes.json").read_text()), [
+        {"photo": "001.jpg", "number": "97250-1P160EQ",
+         "happened": ["no eBay listing for 97250-1P160EQ", "97250-1P150EQ used in place of 97250-1P160EQ"]},
+        {"photo": "002.jpg", "number": "93700-1P950",
+         "happened": ["part-type check said no to 93700", "photo check said no to 93700-1P950",
+                      "listing check rejected every listing for 93700-1P95"]},
+        {"photo": "003.jpg", "number": None, "happened": []},
+        {"photo": "004.jpg", "number": "96700 1P000", "happened": []}])
     return len(fails)
 
 
