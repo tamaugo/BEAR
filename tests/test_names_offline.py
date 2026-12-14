@@ -39,6 +39,11 @@ CASES = [  # (model's name, part number, expected tidy name or None = BEAR stops
     ("Headlamp Cap 1061 KFA04", "LP 1061 KFA04", "Headlamp Cap"),
     ("Srs & Ecu Module", "959103Z300", "Srs & Ecu Module"),
     ("Relay | Omron", "MB627895", "Relay Omron"),
+    ("Charcoal Canister", "", "Charcoal Canister"),
+    ("Blue Relay", "", "Relay"),
+    ("AdBlue Pump", "", "Adblue Pump"),
+    ("Light Brown Relay", "", "Relay"),
+    ("Blue/Green Door Handle", "", "Door Handle"),
     ("", "MB627895", None),
     ("MB627895", "MB627895", None),                              # nothing left but the number
     ("Relay 25252701", "MB686443", None),                        # a different long number
@@ -610,6 +615,16 @@ def row_notes_checks():
             return run, {n: z.read(n) for n in z.namelist()}
     try:
         run, with_notes = build("row-notes")
+        trace["004.jpg"] = {"pick": {"photo_name": "Wheel Switch"}}
+        trace["005.jpg"]["null_part_id"]["pick"] = {"photo_name": "Cable Lead"}
+        original_clean = a.clean_names
+        a.clean_names = lambda rows, *x, **k: {key: f[2] if key in ("i3", "i4") else "Part" for key, f in rows.items()}
+        photo_run, _ = build("names-from-photo")
+        lines = (photo_run / "agent3_results.txt").read_text()
+        check("photo name keeps the number and original price", "Wheel Switch 967001P000 | 19.99" in lines, True)
+        check("null part uses photo name and original price", "Cable Lead | 19.99" in lines, True)
+        del trace["004.jpg"], trace["005.jpg"]["null_part_id"]["pick"]
+        a.clean_names = original_clean
         a.row_notes.write = lambda *x: None
         _, without_notes = build("no-row-notes")
 

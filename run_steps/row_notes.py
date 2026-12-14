@@ -37,6 +37,14 @@ def note(photo, used, read, trace):
             f"priced as a null part by {how}" if not used else f"a null part, but {how} didn't price it"))
     if number and used not in ("", "FAILED") and c.norm(used) != c.norm(number):
         happened.append(f"{used} used in place of {number}")
+    source = trace if used else trace.get("no_number") or null
+    pick = source.get("pick") or {}
+    if pick.get("photo_name"):
+        happened.append("No listing matched the photo. Used the name from the photo and the original price.")
+    elif pick.get("rejected_title"):
+        happened.append("The first listing did not match the photo. Used another listing and its price.")
+    elif pick.get("name_check") == "unsure":
+        happened.append("The photo could not confirm the name. Kept the listing name.")
     return {"photo": photo, "number": number, "happened": happened}
 
 

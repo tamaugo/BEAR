@@ -145,7 +145,7 @@ def identify(name, s1, vehicle, photo_path=None, fail_cause=None, stops_run=None
                 if not kept:
                     return _finish_fallback(
                         tr, "no listing for this car is this kind of part", photo_path, raw_photo_found, vehicle, spent)
-            item, pinfo = pick_and_price.pick_listing(kept, "", vehicle, title_tag="null_part_id_title")
+            item, pinfo = pick_and_price.checked_listing(kept, "", vehicle, photo_path, title_tag="null_part_id_title")
             tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
             tr["pick"] = pinfo
             if not item:
@@ -280,7 +280,8 @@ def build_test_tab(run_dir, a2_rows, a3_lines, part_names, trace):
         np = trace[img]["null_part_id"]
         if np.get("outcome") == "priced" and isinstance(np.get("listing"), dict):
             key = f"np{k}"
-            to_name[key] = [img, "", np["listing"].get("title") or ""]
+            title = (np.get("pick") or {}).get("photo_name") or np["listing"].get("title")
+            to_name[key] = [img, "", title or ""]
             others[key] = np.get("market_titles") or []
     cleaned = {}
     if to_name:

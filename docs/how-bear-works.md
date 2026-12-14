@@ -28,7 +28,12 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    is it that kind of part?) and Jev's
    **listing check** (it vetoes wrong listings, and if it vetoes them all the number is rejected). A number that
    fails, the next one is tried (up to 3). The price is the most common price rounded up to x.99, never below 19.99.
-6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call, all sent at the same time),
+6. **Name:** Before naming a priced part, Gemini 3.5 Flash checks the eligible listing titles against the
+   part photo together. If the chosen title clearly describes a different component, BEAR picks again from
+   all matching listings and uses the new listing's price and link. If none fit, it uses the name from
+   the photo and keeps the original price and link. An inconclusive view leaves the listing alone.
+   Changes and uncertain names go in row_notes.json. Part names leave out colours.
+   Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call, all sent at the same time),
    then, in a separate call for the whole folder, says which **kind of part** each one is (engine, suspension, interior or
    exterior), which picks the layout of the part's title (below). If either fails, the bot retries only the names twice
    before reporting (BEAR-N01 to N03).

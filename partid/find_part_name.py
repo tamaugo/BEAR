@@ -156,7 +156,8 @@ def find_for_null(photo_path, vehicle, read_dict=None):
     outcome = res.get("outcome")
     if outcome == "priced" and isinstance(res.get("listing"), dict):
         lst = res["listing"]
-        name = _clean_title(lst.get("title") or "", "", res.get("market_titles") or None)
+        title = (res.get("pick") or {}).get("photo_name") or lst.get("title")
+        name = _clean_title(title or "", "", res.get("market_titles") or None)
         return {
             "source": "null_part_id",
             "name": name or res.get("described_as") or desc,

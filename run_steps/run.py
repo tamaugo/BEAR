@@ -259,7 +259,7 @@ def check_number(s1, v, vehicle, photo_path, tr):
     scored = pick_and_price.listing_match(s1, v["listings"], vehicle)
     tr["scored"] = [((it.get("legacyItemId") or it.get("itemId")), round(p, 2), it.get("title"),
                      it["price"]["value"], it.get("condition")) for it, p in scored]
-    item, pinfo = pick_and_price.pick_listing(scored, v["text"], vehicle)
+    item, pinfo = pick_and_price.checked_listing(scored, v["text"], vehicle, photo_path)
     tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
     tr["pick"] = pinfo
     if not item:
