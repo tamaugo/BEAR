@@ -5,7 +5,7 @@ UK with several punctuation variants and keep the exact-match listings. A readin
 that no UK seller lists is not a sellable part number. Jev only arbitrates when
 more than one reading survives.
 """
-import re, sys
+import os, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
@@ -37,22 +37,29 @@ def brand_readings(s1):
             if t and is_brand(t)]
 
 
-def clear_numbers(s1):
-    """The numbers the photo read found clearly as the part's own: the main number, read clearly, at least
-    7 letters or digits, not a maker's name."""
-    return [x["text"] for x in (s1 or {}).get("candidates") or [] if x.get("role") == "primary"
-            and x.get("legibility") == "clear" and len(c.norm(x.get("text") or "")) >= 7 and not is_brand(x["text"])]
+def keep_only_numbers_not_on_ebay():
+    """BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY=on: a null part keeps its number only when eBay had no listing for any
+    number read off it (nothing reached the checks). Off (default): it also keeps a number the checks said no to."""
+    return (os.environ.get("BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY") or "off").strip().lower() == "on"
 
 
 def kept_number(entry):
     """The number at the end of the title of a part priced with no part number (null part ID or no-number
-    pricing), from its run notes: the first number read clearly off the part, else None. A clearly read number
-    is kept even when eBay has no listing for it or the photo check said no to its listings (they can sell a
-    bigger part that carries the same number). One the part-type check said no to is a code printed on many
-    kinds of part, so it is left off."""
+    pricing), from its run notes: the first number read clearly off the part (the main number, read clearly,
+    at least 7 letters or digits, not a maker's name), else None. It is kept even when eBay has no listing for
+    it or the photo check said no to its listings (they can sell a bigger part that carries the same number),
+    unless BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY is on. Never kept: a code the part-type check said no to (printed
+    on many kinds of part), or a #part-id card's answer nobody picked (how "default")."""
     entry = entry if isinstance(entry, dict) else {}
+    if keep_only_numbers_not_on_ebay() and "choose" in entry:
+        return None
     codes = {c.norm(t.get("text") or "") for t in entry.get("type_check") or [] if not t.get("ok")}
-    return next((n for n in clear_numbers(entry.get("s1")) if c.norm(n) not in codes), None)
+    for x in (entry.get("s1") or {}).get("candidates") or []:
+        text = x.get("text") or ""
+        if (x.get("role") == "primary" and x.get("legibility") == "clear" and x.get("card") != "default"
+                and len(c.norm(text)) >= 7 and not is_brand(text) and c.norm(text) not in codes):
+            return text
+    return None
 
 
 def query_variants(text):

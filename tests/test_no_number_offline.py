@@ -318,14 +318,19 @@ def card_location_checks():
 def kept_number_checks():
     """A part priced with no part number keeps the number read clearly off it at the end of its title (Kia loom
     91850-1P021 had no eBay listing; Kia door lock switch 93700-1P950's only listings were climate panels, so the
-    photo check said no). A mould stamp read as a secondary mark (Honda WP10 00), an unclear or short reading, a
-    maker's name, or a code the part-type check said no to is not kept. The row stays a null part."""
+    photo check said no). Not kept: a mould stamp read as a secondary mark (Honda WP10 00), an unclear or short
+    reading, a maker's name, a code the part-type check said no to, a #part-id card's answer nobody picked, or a
+    number on a photo with two lines. With BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY=on only a number no check saw is kept.
+    The row stays a null part; the final check is told the kept number and row_notes.json says it."""
+    import contextlib, io
     import check_on_ebay as E
+    import write_spreadsheet
 
-    def cand(text, role="primary", legibility="clear"):
-        return {"text": text, "role": role, "legibility": legibility}
-    loom = {"s1": {"candidates": [cand("91850-1P021")]}, "verified": [{"text": "91850-1P021", "n": 0}]}
+    def cand(text, role="primary", legibility="clear", **more):
+        return {"text": text, "role": role, "legibility": legibility, **more}
+    loom = {"s1": {"candidates": [cand("91850-1P021")]}, "verified": [{"text": "91850-1P021", "n": 0, "err": None}]}
     lock = {"s1": {"candidates": [cand("93700-1P950"), cand("CS95 B0160", "secondary")]},
+            "choose": {"text": "93700-1P950", "method": "single"},
             "type_check": [{"text": "93700-1P950", "ok": True}], "gate": {"tried": [["93700-1P950", False]]}}
     check("no eBay listing: kept", E.kept_number(loom), "91850-1P021")
     check("photo check said no: kept", E.kept_number(lock), "93700-1P950")
@@ -336,34 +341,60 @@ def kept_number_checks():
     check("part-type check said no: next clear number", E.kept_number(
         {"s1": {"candidates": [cand("K4238-0001"), cand("GJ6A-59-410")]},
          "type_check": [{"text": "K42380001", "ok": False}]}), "GJ6A-59-410")
+    check("#part-id card nobody picked: not kept", E.kept_number({"s1": {"candidates": [cand("39R293-1200", card="default")]}}), None)
+    check("#part-id card picked: kept", E.kept_number({"s1": {"candidates": [cand("39R293-1200", card="picked")]}}), "39R293-1200")
     check("no run notes", E.kept_number(None), None)
-    check("no-listing fail still needs a clear number", R.no_match_fail(lock["s1"]), R.FAIL_NF)
+    os.environ["BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY"] = "on"
+    try:
+        check("only not on eBay: no number reached the checks, kept", E.kept_number(loom), "91850-1P021")
+        check("only not on eBay: a check said no, not kept", E.kept_number(lock), None)
+    finally:
+        del os.environ["BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY"]
+    check("FAILED wording unchanged: a clear reading that is only a maker's name",
+          R.no_match_fail({"candidates": [cand("MAGNETI MARELLI")]}), R.FAIL_NF)
+    check("FAILED wording unchanged: nothing clear", R.no_match_fail({"candidates": [cand("K4238")]}), R.FAIL1)
 
     run = TMP / "kept-number"
     run.mkdir()
     a2 = ["001.jpg |  | KIA VENGA POSITIVE BATTERY WIRING LOOM 91850 | 179847 | 29.99 | https://www.ebay.co.uk/itm/1",
-          "002.jpg |  | HONDA CR-V TAILGATE RELEASE HANDLE | 50459 | 19.99 | https://www.ebay.co.uk/itm/2"]
+          "002.jpg |  | HONDA CR-V TAILGATE RELEASE HANDLE | 50459 | 19.99 | https://www.ebay.co.uk/itm/2",
+          "003.jpg |  | KIA VENGA FRONT LEFT DOOR HANDLE | 33716 | 24.99 | https://www.ebay.co.uk/itm/3",
+          "003.jpg |  | KIA VENGA DOOR HANDLE TRIM | 33716 | 19.99 | https://www.ebay.co.uk/itm/4"]
     (run / "agent2_results.md").write_text("\n".join(a2) + "\n")
     (run / "trace.json").write_text(json.dumps(
-        {"001.jpg": loom, "002.jpg": {"s1": {"candidates": [cand("WP10 00", "secondary")]}}}))
-    names = {"i0": "Positive Battery Wiring Loom", "i1": "Tailgate Release Handle"}
+        {"001.jpg": loom, "002.jpg": {"s1": {"candidates": [cand("WP10 00", "secondary")]}},
+         "003.jpg": {"s1": {"candidates": [cand("82651-1P000")]}}}))
+    (run / "stage1.json").write_text(json.dumps({"001.jpg": loom["s1"]}))
+    names = {"i0": "Positive Battery Wiring Loom", "i1": "Tailgate Release Handle", "i2": "Door Handle",
+             "i3": "Door Handle Trim"}
     was = a.clean_names, a.start_model, a.part_kinds
     a.clean_names, a.start_model = (lambda rows, model=None, others=None: {k: names[k] for k in rows}), (lambda: "m")
     a.part_kinds = lambda rows, names, model=None: {k: "interior" for k in rows}
+    printed = io.StringIO()
     try:
-        lines = a.main(run, V).splitlines()
+        with contextlib.redirect_stdout(printed):
+            lines = a.main(run, V).splitlines()
     finally:
         a.clean_names, a.start_model, a.part_kinds = was
     check("kept number ends the title", lines[0].split(" | ")[0], f"{CAR} - Positive Battery Wiring Loom 918501P021")
     check("no clear number: title ends at the name", lines[1].split(" | ")[0], f"{CAR} - Tailgate Release Handle")
-    report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
-    check("final check passes the kept number", marked, False)
-    import write_spreadsheet
+    check("two lines from one photo: neither keeps the number", [l.split(" | ")[0] for l in lines[2:]],
+          [f"{CAR} - Door Handle", f"{CAR} - Door Handle Trim"])
+    check("the run's final check passes the kept number", "validator exit 0" in printed.getvalue(), True)
+    check("the run's read-only final check too", json.loads((run / "final_check.json").read_text()),
+          {"file_issues": False, "flagged": []})
+    check("row_notes.json says which number went in the title",
+          json.loads((run / "row_notes.json").read_text())[0]["happened"], ["no eBay listing for 91850-1P021",
+                                                                            "kept 91850-1P021 in the title"])
     check("rows are still null parts (shaded)", write_spreadsheet.read_null_part_images(str(run / "agent3_results.txt")),
-          {"001.jpg", "002.jpg"})
-    (run / "agent3_results.txt").write_text(
-        (run / "agent3_results.txt").read_text().replace("918501P021", "918501P022"))
-    report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
+          {"001.jpg", "002.jpg", "003.jpg"})
+    a3, a2_path = str(run / "agent3_results.txt"), str(run / "agent2_results.md")
+    report, marked = run_validator(a3, a2_path, kept={"001.jpg": "91850-1P021"})
+    check("final check told the kept number: passes", marked, False)
+    report, marked = run_validator(a3, a2_path)
+    check("final check not told: flags the number", marked, True)
+    (run / "agent3_results.txt").write_text(Path(a3).read_text().replace("918501P021", "918501P022"))
+    report, marked = run_validator(a3, a2_path, kept={"001.jpg": "91850-1P021"})
     check("final check catches a number that is not the kept one", marked, True)
 
 

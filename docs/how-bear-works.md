@@ -104,8 +104,12 @@ the row is still shaded as a null part, and nothing else goes in the row (`row_n
 no). This is for numbers eBay doesn't list (Kia loom 91850-1P021) or lists only as a bigger part: the photo check
 rightly said no to Kia door lock switch 93700-1P950, whose only listings were climate panels carrying the same
 number, but the number is still the switch's. A mark BEAR read as secondary (Honda WP10 00, a mould stamp on a
-brake light) or a code the part-type check said no to (printed on many kinds of part) is not kept. FAILED rows
-don't get one.
+brake light), a code the part-type check said no to (printed on many kinds of part), a #part-id card's answer
+nobody picked, or a number on a photo that has two lines is not kept. FAILED rows don't get one and keep their
+wording. `row_notes.json` says which number went in the title ("kept 91850-1P021 in the title"), and
+`build_lines.py` tells the final check that number (`--kept`) so it isn't flagged as invented.
+`BEAR_KEEP_ONLY_NUMBERS_NOT_ON_EBAY=on` in `.env` keeps a number only when eBay had no listing for any number
+read off the part (nothing reached the checks), so a number a check said no to is left off (off by default).
 
 `trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
 `veto_all`, `to_stage4`, `no_number`).

@@ -387,7 +387,10 @@ def main(run_dir, vehicle):
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
     placed = card_locations(run)
     car = listing_title.car_details(vehicle)
-    out, part_names = [], {}
+    out, part_names, kept = [], {}, {}
+    lines_per_photo = {}
+    for f in rows:
+        lines_per_photo[f[0]] = lines_per_photo.get(f[0], 0) + 1
     for k, f in enumerate(rows):
         img = f[0]
         if f[1] == "FAILED":
@@ -397,8 +400,12 @@ def main(run_dir, vehicle):
         if img in placed or not f[1]:
             name = no_number_name(name, placed.get(img))
         part_names[img] = name
-        kept = None if f[1] else check_on_ebay.kept_number(trace.get(img))
-        out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"], kept)))
+        number = None
+        if not f[1] and lines_per_photo[img] == 1:   # two lines from one photo can't both be that one number
+            number = check_on_ebay.kept_number(trace.get(img))
+        if number:
+            kept[img] = number
+        out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"], number)))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order
     text = "\n".join(l for _, l in out) + "\n"
     (run / "agent3_results.txt").write_text(text)
@@ -407,16 +414,16 @@ def main(run_dir, vehicle):
         null_part_id.build_test_tab(run, rows, [l for _, l in out], part_names, trace)
     elif test_tab.exists():
         test_tab.unlink()
-    row_notes.write(run, rows)
+    row_notes.write(run, rows, kept)
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)
     # Record any lines the final check repairs or flags before final_check.py overwrites agent3_results.txt in place.
-    pre_flagged = final_check.flagged_photos(run / "agent3_results.txt", run / "agent2_results.md")
+    pre_flagged = final_check.flagged_photos(run / "agent3_results.txt", run / "agent2_results.md", kept)
     (run / "final_check.json").write_text(json.dumps({
         "file_issues": pre_flagged is None,
         "flagged": sorted(pre_flagged or []),
     }))
     v = subprocess.run([sys.executable, str(c.ROOT / "run_steps/final_check.py"), str(run / "agent3_results.txt"),
-                        str(run / "agent2_results.md")], capture_output=True, text=True)
+                        str(run / "agent2_results.md"), "--kept", json.dumps(kept)], capture_output=True, text=True)
     x = subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"), str(run / "agent3_results.txt"),
                         str(run / "results.xlsx")], capture_output=True, text=True)
     print(f"validator exit {v.returncode} | {(x.stdout or x.stderr).strip()[-120:]}")

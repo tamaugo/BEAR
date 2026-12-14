@@ -11,7 +11,10 @@ whether the part or the price is right.
 still say agent3 and agent2: they are kept because the server's saved runs use them.)
 
 Usage:
-    python3 run_steps/final_check.py <agent3_output_file> <agent2_input_lines_file> [backup_path]
+    python3 run_steps/final_check.py <agent3_output_file> <agent2_input_lines_file> [backup_path] [--kept JSON]
+
+    --kept: {photo: number} for parts priced with no part number whose title ends with the number read
+    clearly off them (build_lines.py passes it); that number is not invented.
 
 Exit codes:
     0 -- no unrepairable issues found (repairs may still have been applied and saved).
@@ -24,7 +27,6 @@ import re
 import sys
 import tempfile
 
-from check_on_ebay import kept_number
 from listing_title import EBAY_TITLE_LIMIT
 
 # The failure strings BEAR writes: the four the v4 prompt defines verbatim (agent3_instructions
@@ -136,22 +138,16 @@ def normalize_partnum(text):
     return "".join(ch for ch in text.upper() if ch.isalnum())
 
 
-def parse_input_file(path):
+def parse_input_file(path, kept=None):
     """Read the Agent-2-lines file Agent 3 processed (argv[2]). Returns:
         index: dict filename -> list of {"part_number_norm": str|None, "is_failed": bool, "kept_norm": str|None}
         line_count: number of non-empty lines (for the count-parity check)
     One filename can legitimately appear more than once (two parts, one photo), hence
     the list rather than a single record per filename. kept_norm: for a part priced with no part number,
-    the number read clearly off it (check_on_ebay.kept_number, from the run notes trace.json beside the
-    file), which its title may end with."""
+    the number its title ends with, from kept ({filename: number}, see --kept), else None."""
     index = {}
     line_count = 0
-    try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(path)), "trace.json"), encoding="utf-8") as f:
-            trace = json.load(f)
-    except (OSError, ValueError):
-        trace = {}
-    trace = trace if isinstance(trace, dict) else {}
+    kept = kept or {}
     with open(path, encoding="utf-8") as f:
         for raw_line in f:
             line = raw_line.rstrip("\n")
@@ -170,10 +166,10 @@ def parse_input_file(path):
                 continue
             is_failed = fields[1].strip() == "FAILED"
             part_number_norm = None if is_failed else normalize_partnum(fields[1].strip())
-            kept = kept_number(trace.get(filename)) if part_number_norm == "" else None
+            number = kept.get(filename) if part_number_norm == "" else None
             index.setdefault(filename, []).append(
                 {"part_number_norm": part_number_norm, "is_failed": is_failed,
-                 "kept_norm": normalize_partnum(kept) if kept else None}
+                 "kept_norm": normalize_partnum(number) if number else None}
             )
     return index, line_count
 
@@ -419,12 +415,12 @@ def build_report(rows, file_level_marks):
     return "\n".join(lines)
 
 
-def _validate(output_path, input_path):
+def _validate(output_path, input_path, kept=None):
     """Parse and validate output_path against input_path without modifying any file on disk."""
     with open(output_path, encoding="utf-8") as f:
         output_lines = [line.rstrip("\n") for line in f if line.strip()]
 
-    input_index, input_line_count = parse_input_file(input_path)
+    input_index, input_line_count = parse_input_file(input_path, kept)
     input_filenames = set(input_index.keys())
 
     rows = [parse_output_line(line, i) for i, line in enumerate(output_lines)]
@@ -442,23 +438,23 @@ def _validate(output_path, input_path):
     return rows, file_level_marks, reordered
 
 
-def flagged_photos(output_path, input_path):
+def flagged_photos(output_path, input_path, kept=None):
     """Read-only check: photo names the final check marked or had to repair, or None on file-level issues.
     A line flagged only for a title over eBay's limit is not in it: its number and price are not in doubt,
     so it can still join the part number test set (run_steps/collect_test_parts.py)."""
-    rows, file_level_marks, _ = _validate(output_path, input_path)
+    rows, file_level_marks, _ = _validate(output_path, input_path, kept)
     if file_level_marks:
         return None
     return {row.fields[IMAGE] for row in rows
             if row.fields and (row.repairs or row.marks)}
 
 
-def run_validator(output_path, input_path, backup_path=None):
+def run_validator(output_path, input_path, backup_path=None, kept=None):
     """Core entry point, callable directly from tests without going through argv/exit."""
     if backup_path:
         write_backup(output_path, backup_path)
 
-    rows, file_level_marks, reordered = _validate(output_path, input_path)
+    rows, file_level_marks, reordered = _validate(output_path, input_path, kept)
 
     any_repairs = reordered or any(r.repairs for r in rows)
     any_marks = bool(file_level_marks) or any(r.flags for r in rows)
@@ -471,14 +467,20 @@ def run_validator(output_path, input_path, backup_path=None):
 
 
 def main():
-    if len(sys.argv) < 3:
+    args = sys.argv[1:]
+    kept = None
+    if "--kept" in args:
+        i = args.index("--kept")
+        kept = json.loads(args[i + 1])
+        del args[i:i + 2]
+    if len(args) < 2:
         print(__doc__)
         return 1
-    output_path = sys.argv[1]
-    input_path = sys.argv[2]
-    backup_path = sys.argv[3] if len(sys.argv) > 3 else None
+    output_path = args[0]
+    input_path = args[1]
+    backup_path = args[2] if len(args) > 2 else None
 
-    report, any_marks = run_validator(output_path, input_path, backup_path)
+    report, any_marks = run_validator(output_path, input_path, backup_path, kept)
     print(report)
     return 2 if any_marks else 0
 

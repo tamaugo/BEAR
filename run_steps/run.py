@@ -102,7 +102,9 @@ def fail_cause(e):
 def no_match_fail(s1):
     """A clearly-read primary number that no UK seller lists (or only lists as a different
     component) is an eBay miss, not a reading failure - tell the operator which it was."""
-    return FAIL_NF if check_on_ebay.clear_numbers(s1) else FAIL1
+    clear = [x for x in s1.get("candidates") or [] if x.get("role") == "primary"
+             and x.get("legibility") == "clear" and len(c.norm(x.get("text") or "")) >= 7]
+    return FAIL_NF if clear else FAIL1
 
 
 NO_NUMBER_LEFT = (FAIL1, FAIL_NF)   # rows no-number pricing may price; eBay down / a model down stay as they are
