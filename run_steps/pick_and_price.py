@@ -221,8 +221,7 @@ function, symbols, shape and quantity. A cover is not the unit it covers. Do not
 function from a connector. If the photo cannot settle a difference, mark it unsure.
 Return JSON only. "first" is "yes", "no" or "unsure" for title 1. "matches" lists the integer
 numbers of ALL titles clearly selling the photographed component, or [] if none.
-"name" is a short UK part name from the photo alone, without colour, car, part number or side.
-Use a generic name when the exact function is hidden. Titles:\n"""
+Titles:\n"""
     out, _ = c.chat("google/gemini-3.5-flash", [{"role": "user", "content": [
         {"type": "text", "text": prompt + json.dumps(dict(enumerate(titles, 1)))},
         {"type": "image_url", "image_url": {"url": c.img_data_uri(photo, 1600)}}]}],
@@ -234,6 +233,20 @@ Use a generic name when the exact function is hidden. Titles:\n"""
             or not all(type(i) is int and 1 <= i <= len(titles) for i in answer["matches"])):
         raise ValueError("Invalid listing name check")
     return answer
+
+
+def name_from_photo(photo, vehicle, tag):
+    """A fresh look without any of the rejected listings or the earlier description."""
+    prompt = (f"Identify this one used car part from a {vehicle}. Look closely at the whole component, "
+              "including its shape, markings, mounting points, moulded numbers and connectors. "
+              "Use any visible part number to help identify its purpose. Identify what is for sale, "
+              "even if the photo only shows the back. Return only a short UK part name, no explanation, "
+              "colour, car, side or number. Keep it general if the precise function is unclear.")
+    name, _ = c.chat("google/gemini-3.5-flash", [{"role": "user", "content": [
+        {"type": "text", "text": prompt},
+        {"type": "image_url", "image_url": {"url": c.img_data_uri(photo, 1600)}}]}],
+        max_tokens=1500, extra={"reasoning": {"effort": "low", "exclude": True}}, tag=tag)
+    return name.strip()
 
 
 def checked_listing(scored, number, vehicle, photo, title_tag="best_title"):
@@ -255,7 +268,7 @@ def checked_listing(scored, number, vehicle, photo, title_tag="best_title"):
         if other:
             pick.update(name_check="another listing", rejected_title=titles[0])
             return other, pick
-    name = answer.get("name")
+    name = name_from_photo(photo, vehicle, tag + "_fallback")
     if not isinstance(name, str) or not name.strip() or len(name) > 90 or "|" in name or len(name.splitlines()) != 1:
         raise ValueError("Missing or invalid part name from the photo")
     info.update(photo_name=name.strip(), market_titles=[])

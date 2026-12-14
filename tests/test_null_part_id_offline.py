@@ -679,16 +679,19 @@ def listing_name_checks():
     scored = [(first, 1), (item(3, "Pair of vents", 10), 0.1), (last, 0.8)]
     for status, matches, expected in [("yes", [1], first), ("unsure", [], first),
                                        ("no", [2], last), ("no", [], first)]:
-        reply = {"first": status, "matches": matches, "name": "Air Vent"}
+        reply = {"first": status, "matches": matches}
         with patch.object(c, "img_data_uri", return_value="image"), \
-             patch.object(c, "chat", return_value=(json.dumps(reply), {})) as chat:
+             patch.object(c, "chat", side_effect=[(json.dumps(reply), {}), ("Air Vent", {})]) as chat:
             chosen, pick = R.pick_and_price.checked_listing(scored, "12345", "Kia", "photo.jpg")
-        prompt = chat.call_args.args[1][0]["content"][0]["text"]
+        prompt = chat.call_args_list[0].args[1][0]["content"][0]["text"]
         check("last title included and vetoed title excluded", ("Dashboard vent" in prompt, "Pair of vents" in prompt),
               (True, False))
         check("matched listing", chosen, expected)
         check("price belongs to the chosen listing", pick["sell_price"], 34.99 if chosen is last else 22.99)
         fallback = status == "no" and not matches
+        check("ask separately only when there is no match", chat.call_count, 2 if fallback else 1)
+        if fallback:
+            check("rejected titles stay out of photo naming", "Headlight" in str(chat.call_args), False)
         check("use photo only after exhausting matches", pick.get("photo_name"), "Air Vent" if fallback else None)
         notes = row_notes.note("photo.jpg", "12345", {}, {"pick": pick})
         check("record the name decision separately", bool(notes["happened"]), status != "yes")
