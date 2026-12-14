@@ -71,8 +71,8 @@ def expand_candidates(s1):
             joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}
             out.append((a + " " + b, joined))
             m = HY_SUFFIX.match(ja)
-            if m and re.fullmatch(r"\d{5}", c.norm(a)):   # Hyundai/Kia "84775" over "1P0001S": without the suffix
-                out.append((m.group(1), joined))
+            if m and re.fullmatch(r"\d{5}", c.norm(a)):   # Hyundai/Kia "84775" over "1P0001S": 84775-1P000
+                out.append((m.group(1)[:5] + "-" + m.group(1)[5:], joined))
     seen, res = set(), []
     for t, cand in out:
         k = c.norm(t)

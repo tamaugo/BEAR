@@ -116,7 +116,7 @@ def same_part_line(line):
 
 def two_line_number():
     """"1P0001S" ends in the vent's colour letters, which no seller lists, so the joined number is
-    also searched without them. The first line alone is a fragment of it and drops out."""
+    also searched without them, dash between the two lines. The first line alone is a fragment of it and drops out."""
     s1 = {"candidates": [{"text": "84775", "role": "secondary"}, {"text": "1P0001S", "role": "primary"},
                          {"text": "160112", "role": "secondary"}, {"text": "A000014", "role": "secondary"}]}
     listing = {"itemId": "1", "title": "KIA VENGA AIR VENT DASH HEATER 84775-1P000 SILVER"}
@@ -125,7 +125,7 @@ def two_line_number():
         live = R.pick_and_price.drop_substring_readings(R.check_on_ebay.verify(s1, "KIA"))
     finally:
         c.ebay_search_raw = saved
-    check("two-line number: searched as one", [v["text"] for v in live], ["847751P000"])
+    check("two-line number: searched as one", [v["text"] for v in live], ["84775-1P000"])
     check("other joined codes keep their ends", "160112A000" in
           [t for t, _ in R.check_on_ebay.expand_candidates(s1)], False)
 
