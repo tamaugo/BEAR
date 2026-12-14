@@ -140,6 +140,96 @@ with tempfile.TemporaryDirectory() as d, patch.object(c, "_tok", {"v": None, "ex
     check("one failed eBay login is shared by the threads waiting on it",
           (len(logins), set(errors)) == (1, {"eBay OAuth failed HTTP 401"}), f"{len(logins)} logins, {set(errors)}")
 
+# read_all calls on_read as soon as each photo finishes so pricing starts before all reads end.
+with tempfile.TemporaryDirectory() as d:
+    p1, p2 = Path(d) / "001.jpg", Path(d) / "002.jpg"
+    p1.write_bytes(b"a")
+    p2.write_bytes(b"b")
+    events = []
+
+    def staged_read(p):
+        if p.name == "002.jpg":
+            time.sleep(0.08)
+        return {"candidates": [{"text": p.stem}]}
+
+    def on_read(p, data):
+        events.append((p.name, time.perf_counter()))
+
+    t0 = time.perf_counter()
+    t.run.read_all([p1, p2], staged_read, on_read=on_read)
+    end = time.perf_counter()
+    check("on_read fires for the fast photo before the slow read finishes",
+          len(events) == 2 and events[0][0] == "001.jpg" and events[0][1] < end - 0.03,
+          f"events={[e[0] for e in events]}, gap={end - events[0][1] if events else 0:.3f}s")
+
+# check_number runs part-type check, photo check and listing match in parallel while keeping exact order.
+pick_and_price = t.run.pick_and_price
+with tempfile.TemporaryDirectory() as d:
+    photo = Path(d) / "001.jpg"
+    photo.write_bytes(b"x")
+    item = {"legacyItemId": "1", "title": "FORD FOCUS FUEL PUMP BM5001AB", "price": {"value": "34.99"},
+            "condition": "Used", "itemWebUrl": "https://www.ebay.co.uk/itm/1"}
+    v = {"text": "BM5001AB", "cand": {"role": "primary"}, "listings": [item, {**item, "legacyItemId": "2"}]}
+
+    def slow_type(*a, **k):
+        time.sleep(0.06)
+        return True, {"one_part": 0.95, "ok": True}
+
+    def slow_gate(*a, **k):
+        time.sleep(0.06)
+        return True
+
+    def slow_match(*a, **k):
+        time.sleep(0.06)
+        return [(item, 0.95)]
+
+    tr = {"gate": {"tried": []}, "type_check": [], "veto_all": []}
+    t0 = time.perf_counter()
+    with patch.object(pick_and_price, "type_check", side_effect=slow_type), \
+            patch.object(retry_hard_reads, "visual_gate", side_effect=slow_gate), \
+            patch.object(pick_and_price, "listing_match", side_effect=slow_match):
+        got = t.run.check_number({"part_description": "Fuel Pump"}, v, "FORD FOCUS", photo, tr)
+    dt = time.perf_counter() - t0
+    check("check_number runs all three checks in parallel", got is not None and dt < 0.14, f"took {dt:.3f}s")
+    check("check_number records type_check, gate and scored",
+          len(tr["type_check"]) == 1 and tr["gate"]["tried"] == [("BM5001AB", True)] and len(tr["scored"]) == 1)
+
+# img_b64 reuses its cached resized image and invalidates when the file changes.
+from PIL import Image
+with tempfile.TemporaryDirectory() as d:
+    photo = Path(d) / "001.jpg"
+    Image.new("RGB", (64, 48), "red").save(photo, "JPEG")
+    opens = [0]
+    real_open = Image.open
+
+    def count_open(*a, **k):
+        opens[0] += 1
+        return real_open(*a, **k)
+
+    with patch.object(Image, "open", side_effect=count_open):
+        u1 = c.img_data_uri(photo, 1600, 0)
+        u2 = c.img_data_uri(photo, 1600, 0)
+        u3 = c.img_data_uri(photo, 1600, 90)
+        u4 = c.img_b64(photo, 1024, 85, 0)
+    check("img_b64 decodes the photo once across repeated/rotated/smaller calls",
+          opens[0] == 1 and u1 == u2 and u1 != u3 and bool(u4), f"opens={opens[0]}")
+
+# total_spend stays accurate in-memory across log_spend calls and ledger swaps.
+with tempfile.TemporaryDirectory() as d:
+    l1, l2 = Path(d) / "spend_a.jsonl", Path(d) / "spend_b.jsonl"
+    saved_ledger = c.LEDGER
+    try:
+        c.LEDGER = l1
+        c.log_spend("chat", "m", 0.002)
+        c.log_spend("chat", "m", 0.003)
+        t1 = round(c.total_spend(), 6)
+        c.LEDGER = l2
+        c.log_spend("chat", "m", 0.010)
+        t2 = round(c.total_spend(), 6)
+    finally:
+        c.LEDGER = saved_ledger
+    check("total_spend tracks spend in memory and resets on ledger change", (t1, t2) == (0.005, 0.01), f"{t1}, {t2}")
+
 if failures:
     sys.exit(f"{len(failures)} failed: {', '.join(failures)}")
 print("time_the_run offline tests passed")

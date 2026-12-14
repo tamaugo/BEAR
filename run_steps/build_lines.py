@@ -19,7 +19,7 @@ saved run redoes only the names (the photo reads and eBay results are not paid f
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, price_without_number, null_part_id, final_check, listing_title
+import ebay_and_ai as c, price_without_number, null_part_id, final_check, listing_title, write_spreadsheet
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -430,15 +430,12 @@ def main(run_dir, vehicle):
         "file_issues": pre_flagged is None,
         "flagged": sorted(pre_flagged or []),
     }))
-    v = subprocess.run([sys.executable, str(c.ROOT / "run_steps/final_check.py"), str(run / "agent3_results.txt"),
-                        str(run / "agent2_results.md")], capture_output=True, text=True)
-    x = subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"), str(run / "agent3_results.txt"),
-                        str(run / "results.xlsx")], capture_output=True, text=True)
-    print(f"validator exit {v.returncode} | {(x.stdout or x.stderr).strip()[-120:]}")
-    if v.returncode == 2:   # rows flagged: the whole report, so the bot's BEAR-V01 can list every one
-        print(v.stdout)
-    elif v.returncode:      # the check itself broke
-        print((v.stderr or v.stdout)[-1200:])
+    report, any_marks = final_check.run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
+    v_rc = 2 if any_marks else 0
+    x_msg = write_spreadsheet.write_file(str(run / "agent3_results.txt"), str(run / "results.xlsx"))
+    print(f"validator exit {v_rc} | {x_msg.strip()[-120:]}")
+    if v_rc == 2:   # rows flagged: the whole report, so the bot's BEAR-V01 can list every one
+        print(report)
     return text
 
 

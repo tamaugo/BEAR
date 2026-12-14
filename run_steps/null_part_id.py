@@ -234,9 +234,8 @@ def apply_fallbacks(run_dir, vehicle):
                 out.append(look_alike_line(vehicle, names[hid], s, img))
                 n_hints += 1
     (run / "results_sheet.txt").write_text("\n".join(out) + "\n")
-    subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"),
-                    str(run / "results_sheet.txt"), str(run / "results.xlsx")],
-                   capture_output=True, text=True, check=True)
+    import write_spreadsheet
+    write_spreadsheet.write_file(str(run / "results_sheet.txt"), str(run / "results.xlsx"))
     return n_hints
 
 

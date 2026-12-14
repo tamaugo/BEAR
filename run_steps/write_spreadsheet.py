@@ -724,18 +724,8 @@ def build_xlsx_bytes(rows: list, null_part_images: set | None = None, test_rows:
 # CLI
 # --------------------------------------------------------------------------
 
-def main() -> None:
-    if len(sys.argv) != 3:
-        raise SystemExit(
-            "Usage:\n"
-            "  python3 write_spreadsheet.py <input.txt> <output.xlsx>\n\n"
-            "  <input.txt>   pipe-delimited text from Agent 3, one row per line:\n"
-            "                  part info | price | ebay category ID | url | image\n"
-            "  <output.xlsx> spreadsheet to write (overwritten if it exists)"
-        )
-
-    input_path, output_path = sys.argv[1], sys.argv[2]
-
+def write_file(input_path: str, output_path: str) -> str:
+    """Convert input_path into output_path in-process and return the summary line."""
     if not os.path.exists(input_path):
         raise SystemExit(f"Input file not found: {input_path}")
     if not os.path.isfile(input_path):
@@ -764,10 +754,22 @@ def main() -> None:
     except OSError as e:
         raise SystemExit(f"Could not write '{output_path}': {e}")
 
-    print(
+    return (
         f"Wrote {output_path} — {len(rows)} row(s)"
         + (f", {len(malformed)} malformed" if malformed else "")
     )
+
+
+def main() -> None:
+    if len(sys.argv) != 3:
+        raise SystemExit(
+            "Usage:\n"
+            "  python3 write_spreadsheet.py <input.txt> <output.xlsx>\n\n"
+            "  <input.txt>   pipe-delimited text from Agent 3, one row per line:\n"
+            "                  part info | price | ebay category ID | url | image\n"
+            "  <output.xlsx> spreadsheet to write (overwritten if it exists)"
+        )
+    print(write_file(sys.argv[1], sys.argv[2]))
 
 
 if __name__ == "__main__":
