@@ -121,14 +121,26 @@ def part_photos(messages):
     return picks
 
 
-def natural_order(name):
-    """Sort key for file names as Finder and Explorer show them: IMG_2 before IMG_10."""
-    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
+def taken_order(open_photo):
+    """Sort key for when a photo was taken (EXIF DateTimeOriginal, with its fraction of a second);
+    open_photo() gives its path or open file. A photo that doesn't say, or can't be opened, sorts
+    after every photo that does."""
+    from PIL import Image
+    try:
+        with Image.open(open_photo()) as im:
+            exif = im.getexif().get_ifd(0x8769)
+        when = str(exif.get(0x9003) or "")
+        if when.startswith(("1", "2")):   # a camera with no clock writes blanks or zeros
+            return 0, when, str(exif.get(0x9291) or "")
+    except Exception:
+        pass                              # whatever is wrong with it shows when it is unpacked or read
+    return 1, "", ""
 
 
 def zip_photos(path, label):
-    """The photos inside the zip at path, in name order (001.jpg, 002.jpg ... 010.jpg, as Finder and
-    Explorer show them), skipping folders and Mac/Windows clutter (__MACOSX, ._x, .DS_Store).
+    """The photos inside the zip at path, in the order they were taken (taken_order; those with no time
+    taken come last, as they are stored in the zip), skipping folders and Mac/Windows clutter
+    (__MACOSX, ._x, .DS_Store).
     label is how the zip is named in errors. Raises FolderError D08 if it can't be opened or is
     too big, D05 if it holds an image BEAR can't read (HEIC). A zip with no photos gives []."""
     try:
@@ -152,7 +164,9 @@ def zip_photos(path, label):
             or sum(i.file_size for i in photos) > ZIP_MAX_BYTES):
         raise FolderError("BEAR-D08", f"{label}: {len(photos)} photos, "
                                       f"{sum(i.file_size for i in photos) // 2**20} MB unpacked")
-    return [i.filename for i in sorted(photos, key=lambda i: natural_order(i.filename))]
+    with zipfile.ZipFile(path) as z:
+        photos.sort(key=lambda i: taken_order(lambda: z.open(i)))   # stable
+    return [i.filename for i in photos]
 
 
 def unzip_photo(path, member, dest, label):

@@ -43,9 +43,14 @@ def check(what, got, want):
         fails.append(f"{what}: got {got!r}, want {want!r}")
 
 
-def jpeg(colour="red"):
+def jpeg(colour="red", taken=None, fraction=None):
     out = io.BytesIO()
-    Image.new("RGB", (800, 600), colour).save(out, "JPEG")
+    exif = Image.Exif()
+    if taken:
+        exif.get_ifd(0x8769)[0x9003] = taken
+        if fraction:
+            exif.get_ifd(0x8769)[0x9291] = fraction
+    Image.new("RGB", (800, 600), colour).save(out, "JPEG", exif=exif)
     return out.getvalue()
 
 
@@ -66,11 +71,11 @@ def make_run(storage, where, dir_name, rows, photos=("001.jpg",), spend=(), log=
     return d
 
 
-def zipped(members):
+def zipped(members, bodies=None):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
-        for name in members:
-            z.writestr(name, jpeg("blue"))
+        for name, body in zip(members, bodies or [jpeg("blue")] * len(members)):
+            z.writestr(name, body)
     return out.getvalue()
 
 
@@ -86,6 +91,19 @@ async def finished(site, fid, seconds=60):
     while fid in site.runs.going and time.time() < end:
         await asyncio.sleep(0.05)
     return fid not in site.runs.going
+
+
+async def taken_order_checks(client, storage):
+    """The rows follow the order the photos were taken, whatever the files are called."""
+    fid = wf.create(storage, "Q180", "KIA VENGA")["id"]
+    at = lambda second, fraction=None: jpeg(taken=f"2026:12:07 15:00:{second:02d}", fraction=fraction)
+    await upload(client, fid, [("NULL_IMG_4672.jpg", at(40)), ("NULL_IMG_4395.jpg", at(20, "900")), ("no_time.jpg", jpeg()),
+                               ("PN_IMG_4392.jpg", at(10)), ("PN_IMG_4394.jpg", at(20, "100"))])
+    r = await upload(client, fid, [("later.zip", zipped(["a.jpg", "b.jpg"], [at(30), jpeg(taken="0000:00:00 00:00:00")]))])
+    check("taken order: across uploads and zips, photos with no time last in upload order",
+          [p["from"] for p in (await r.json())["folder"]["photos"]],
+          ["PN_IMG_4392.jpg", "PN_IMG_4394.jpg", "NULL_IMG_4395.jpg", "later.zip/a.jpg", "NULL_IMG_4672.jpg",
+           "no_time.jpg", "later.zip/b.jpg"])
 
 
 async def folder_checks(client, storage):
@@ -109,8 +127,9 @@ async def folder_checks(client, storage):
         ("IMG_10.jpg", jpeg()), ("IMG_2.jpg", jpeg()), ("batch.zip", zipped(["b/002.jpg", "b/001.jpg", "__MACOSX/b/._001.jpg"])),
         ("x.HEIC", b"heic"), ("notes.txt", b"hi"), ("fake.jpg", b"not a photo")])
     out = await r.json()
-    check("upload: in file-name order, a zip's photos at its place", [p["from"] for p in out["folder"]["photos"]],
-          ["batch.zip/b/001.jpg", "batch.zip/b/002.jpg", "IMG_2.jpg", "IMG_10.jpg"])
+    check("upload: no time taken in any, so upload order (a zip's photos at its place)",
+          [p["from"] for p in out["folder"]["photos"]],
+          ["IMG_10.jpg", "IMG_2.jpg", "batch.zip/b/002.jpg", "batch.zip/b/001.jpg"])
     check("upload: the rest turned away by name", sorted(x["name"] for x in out["refused"]), ["fake.jpg", "notes.txt", "x.HEIC"])
     r = await upload(client, fid, [("IMG_1.jpg", jpeg())])
     photos = (await r.json())["folder"]["photos"]
@@ -141,7 +160,7 @@ async def folder_checks(client, storage):
 
     r = await client.delete(f"/api/folders/{fid}/photos/{photos[-1]['file']}", headers=H)
     check("remove: the photo is gone", [p["from"] for p in (await r.json())["folder"]["photos"]],
-          ["batch.zip/b/001.jpg", "batch.zip/b/002.jpg", "IMG_2.jpg", "IMG_10.jpg"])
+          ["IMG_10.jpg", "IMG_2.jpg", "batch.zip/b/002.jpg", "batch.zip/b/001.jpg"])
     check("remove: from the disk too", (storage / "website" / "folders" / fid / "photos" / photos[-1]["file"]).exists(), False)
 
     r = await client.patch(f"/api/folders/{fid}", json={"name": "Q1/2", "car": "FORD FIESTA MK7 2012 1.4 DIESEL"}, headers=H)
@@ -402,6 +421,7 @@ async def main():
             check(f"photo: nothing for {name!r}", r.status, 404)
 
         await folder_checks(client, storage)
+        await taken_order_checks(client, storage)
     await limit_checks(storage)
     restart_and_housekeeping_checks(storage)
     # The key check: a failure shows as a failure, never stops the page
