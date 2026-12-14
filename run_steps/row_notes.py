@@ -1,0 +1,41 @@
+"""What BEAR has to say about each row goes in row_notes.json next to results.xlsx, never in the row: the
+rows are uploaded to eBay as they are. One entry per part photo:
+
+  {"photo": "006.jpeg", "number": "93700-1P950", "happened": ["photo check said no to 93700-1P950"]}
+
+`number` is the part number the photo read found (null when it found none) and `happened` is a list of
+plain sentences, empty when there is nothing to say. Fixed rules on the run's own files, no AI."""
+import json
+import ebay_and_ai as c, check_on_ebay
+
+
+def read_json(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):   # test mode saves no photo reads or run notes
+        return {}
+
+
+def note(photo, used, read, trace):
+    """One photo's entry. used: the row's part number ('' or 'FAILED' when it has none); read: its photo
+    read; trace: its run notes."""
+    cands = [x for role in ("primary", "unclear") for x in read.get("candidates") or []
+             if x.get("role") == role and x.get("text") and not check_on_ebay.is_brand(x["text"])]
+    number = next((x["text"] for x in cands if c.norm(x["text"]) == c.norm(used)),
+                  cands[0]["text"] if cands else None)
+    happened = [f"no eBay listing for {v['text']}" for v in trace.get("verified") or []
+                if number and c.norm(v["text"]) == c.norm(number) and not v["n"] and not v["err"]]
+    happened += [f"part-type check said no to {t['text']}" for t in trace.get("type_check") or [] if not t["ok"]]
+    happened += [f"photo check said no to {text}" for text, ok in (trace.get("gate") or {}).get("tried") or []
+                 if not ok]
+    happened += [f"listing check rejected every listing for {text}" for text in trace.get("veto_all") or []]
+    if number and used not in ("", "FAILED") and c.norm(used) != c.norm(number):
+        happened.append(f"{used} used in place of {number}")
+    return {"photo": photo, "number": number, "happened": happened}
+
+
+def write(run, rows):
+    """run: the run folder; rows: build_lines.parse_row's fields, one per photo."""
+    reads, trace = read_json(run / "stage1.json"), read_json(run / "trace.json")
+    notes = [note(f[0], f[1], reads.get(f[0]) or {}, trace.get(f[0]) or {}) for f in rows]
+    (run / "row_notes.json").write_text(json.dumps(notes, indent=1))
