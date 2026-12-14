@@ -19,7 +19,7 @@ saved run redoes only the names (the photo reads and eBay results are not paid f
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, null_part_id, final_check, listing_title, row_notes
+import ebay_and_ai as c, null_part_id, final_check, listing_title, row_notes, check_on_ebay
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -337,13 +337,14 @@ def no_number_name(name, location=None):
     return " ".join(([lead] if lead else []) + words)
 
 
-def part_line(car, f, name, kind):
+def part_line(car, f, name, kind, kept=None):
     """The finished results line for a priced row, exactly as it is written to the results. Its part info is
     the eBay listing title in the layout for this kind of part (listing_title.py); car is the folder's car
     details (listing_title.car_details).
     A run saved before the category field (5 fields, no category) gets a blank category.
-    A part priced with no part number (no-number pricing) has a blank number: the title ends at the name."""
-    img, pn, price, url = f[0], f[1], f[-2], f[-1]
+    A part priced with no part number (no-number pricing, null part ID) has a blank number: its title ends with
+    the number read clearly off it (kept, check_on_ebay.kept_number), or at the name when there is none."""
+    img, pn, price, url = f[0], f[1] or kept or "", f[-2], f[-1]
     category = f[3] if len(f) >= 6 else ""
     info = listing_title.listing_title(car, kind, name, c.norm(pn))
     return f"{info} | {price} | {category} | {url} | {img}"
@@ -396,7 +397,8 @@ def main(run_dir, vehicle):
         if img in placed or not f[1]:
             name = no_number_name(name, placed.get(img))
         part_names[img] = name
-        out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"])))
+        kept = None if f[1] else check_on_ebay.kept_number(trace.get(img))
+        out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"], kept)))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order
     text = "\n".join(l for _, l in out) + "\n"
     (run / "agent3_results.txt").write_text(text)

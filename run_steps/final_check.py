@@ -18,11 +18,13 @@ Exit codes:
     2 -- at least one issue could not be safely repaired; see the report for detail.
 """
 
+import json
 import os
 import re
 import sys
 import tempfile
 
+from check_on_ebay import kept_number
 from listing_title import EBAY_TITLE_LIMIT
 
 # The failure strings BEAR writes: the four the v4 prompt defines verbatim (agent3_instructions
@@ -136,12 +138,20 @@ def normalize_partnum(text):
 
 def parse_input_file(path):
     """Read the Agent-2-lines file Agent 3 processed (argv[2]). Returns:
-        index: dict filename -> list of {"part_number_norm": str|None, "is_failed": bool}
+        index: dict filename -> list of {"part_number_norm": str|None, "is_failed": bool, "kept_norm": str|None}
         line_count: number of non-empty lines (for the count-parity check)
     One filename can legitimately appear more than once (two parts, one photo), hence
-    the list rather than a single record per filename."""
+    the list rather than a single record per filename. kept_norm: for a part priced with no part number,
+    the number read clearly off it (check_on_ebay.kept_number, from the run notes trace.json beside the
+    file), which its title may end with."""
     index = {}
     line_count = 0
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(path)), "trace.json"), encoding="utf-8") as f:
+            trace = json.load(f)
+    except (OSError, ValueError):
+        trace = {}
+    trace = trace if isinstance(trace, dict) else {}
     with open(path, encoding="utf-8") as f:
         for raw_line in f:
             line = raw_line.rstrip("\n")
@@ -160,8 +170,10 @@ def parse_input_file(path):
                 continue
             is_failed = fields[1].strip() == "FAILED"
             part_number_norm = None if is_failed else normalize_partnum(fields[1].strip())
+            kept = kept_number(trace.get(filename)) if part_number_norm == "" else None
             index.setdefault(filename, []).append(
-                {"part_number_norm": part_number_norm, "is_failed": is_failed}
+                {"part_number_norm": part_number_norm, "is_failed": is_failed,
+                 "kept_norm": normalize_partnum(kept) if kept else None}
             )
     return index, line_count
 
@@ -339,7 +351,8 @@ def validate_rows(rows, input_index, input_filenames):
                 "unambiguously remapped"
             )
             continue
-        input_partnums = {rec["part_number_norm"] for rec in records if not rec["is_failed"]}
+        input_partnums = {n for rec in records if not rec["is_failed"]
+                          for n in (rec["part_number_norm"], rec.get("kept_norm")) if n is not None}
         if part_number is None and "" in input_partnums:
             # A part priced with no part number (run_steps/price_without_number.py): its input line has a
             # blank number and the part info ends at the name, so there is nothing to cross-check.

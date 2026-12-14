@@ -37,6 +37,24 @@ def brand_readings(s1):
             if t and is_brand(t)]
 
 
+def clear_numbers(s1):
+    """The numbers the photo read found clearly as the part's own: the main number, read clearly, at least
+    7 letters or digits, not a maker's name."""
+    return [x["text"] for x in (s1 or {}).get("candidates") or [] if x.get("role") == "primary"
+            and x.get("legibility") == "clear" and len(c.norm(x.get("text") or "")) >= 7 and not is_brand(x["text"])]
+
+
+def kept_number(entry):
+    """The number at the end of the title of a part priced with no part number (null part ID or no-number
+    pricing), from its run notes: the first number read clearly off the part, else None. A clearly read number
+    is kept even when eBay has no listing for it or the photo check said no to its listings (they can sell a
+    bigger part that carries the same number). One the part-type check said no to is a code printed on many
+    kinds of part, so it is left off."""
+    entry = entry if isinstance(entry, dict) else {}
+    codes = {c.norm(t.get("text") or "") for t in entry.get("type_check") or [] if not t.get("ok")}
+    return next((n for n in clear_numbers(entry.get("s1")) if c.norm(n) not in codes), None)
+
+
 def query_variants(text):
     n = c.norm(text)
     v = [text.strip(), n]

@@ -315,6 +315,58 @@ def card_location_checks():
     check("no-number part, no place picked: no side or position", lines[6].split(" | ")[0], f"{CAR} - Door Handle")
 
 
+def kept_number_checks():
+    """A part priced with no part number keeps the number read clearly off it at the end of its title (Kia loom
+    91850-1P021 had no eBay listing; Kia door lock switch 93700-1P950's only listings were climate panels, so the
+    photo check said no). A mould stamp read as a secondary mark (Honda WP10 00), an unclear or short reading, a
+    maker's name, or a code the part-type check said no to is not kept. The row stays a null part."""
+    import check_on_ebay as E
+
+    def cand(text, role="primary", legibility="clear"):
+        return {"text": text, "role": role, "legibility": legibility}
+    loom = {"s1": {"candidates": [cand("91850-1P021")]}, "verified": [{"text": "91850-1P021", "n": 0}]}
+    lock = {"s1": {"candidates": [cand("93700-1P950"), cand("CS95 B0160", "secondary")]},
+            "type_check": [{"text": "93700-1P950", "ok": True}], "gate": {"tried": [["93700-1P950", False]]}}
+    check("no eBay listing: kept", E.kept_number(loom), "91850-1P021")
+    check("photo check said no: kept", E.kept_number(lock), "93700-1P950")
+    check("secondary mark: not kept", E.kept_number({"s1": {"candidates": [cand("WP10 00", "secondary")]}}), None)
+    check("unclear: not kept", E.kept_number({"s1": {"candidates": [cand("93700-1P950", legibility="partial")]}}), None)
+    check("short: not kept", E.kept_number({"s1": {"candidates": [cand("K4238")]}}), None)
+    check("maker's name: not kept", E.kept_number({"s1": {"candidates": [cand("MAGNETI MARELLI")]}}), None)
+    check("part-type check said no: next clear number", E.kept_number(
+        {"s1": {"candidates": [cand("K4238-0001"), cand("GJ6A-59-410")]},
+         "type_check": [{"text": "K42380001", "ok": False}]}), "GJ6A-59-410")
+    check("no run notes", E.kept_number(None), None)
+    check("no-listing fail still needs a clear number", R.no_match_fail(lock["s1"]), R.FAIL_NF)
+
+    run = TMP / "kept-number"
+    run.mkdir()
+    a2 = ["001.jpg |  | KIA VENGA POSITIVE BATTERY WIRING LOOM 91850 | 179847 | 29.99 | https://www.ebay.co.uk/itm/1",
+          "002.jpg |  | HONDA CR-V TAILGATE RELEASE HANDLE | 50459 | 19.99 | https://www.ebay.co.uk/itm/2"]
+    (run / "agent2_results.md").write_text("\n".join(a2) + "\n")
+    (run / "trace.json").write_text(json.dumps(
+        {"001.jpg": loom, "002.jpg": {"s1": {"candidates": [cand("WP10 00", "secondary")]}}}))
+    names = {"i0": "Positive Battery Wiring Loom", "i1": "Tailgate Release Handle"}
+    was = a.clean_names, a.start_model, a.part_kinds
+    a.clean_names, a.start_model = (lambda rows, model=None, others=None: {k: names[k] for k in rows}), (lambda: "m")
+    a.part_kinds = lambda rows, names, model=None: {k: "interior" for k in rows}
+    try:
+        lines = a.main(run, V).splitlines()
+    finally:
+        a.clean_names, a.start_model, a.part_kinds = was
+    check("kept number ends the title", lines[0].split(" | ")[0], f"{CAR} - Positive Battery Wiring Loom 918501P021")
+    check("no clear number: title ends at the name", lines[1].split(" | ")[0], f"{CAR} - Tailgate Release Handle")
+    report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
+    check("final check passes the kept number", marked, False)
+    import write_spreadsheet
+    check("rows are still null parts (shaded)", write_spreadsheet.read_null_part_images(str(run / "agent3_results.txt")),
+          {"001.jpg", "002.jpg"})
+    (run / "agent3_results.txt").write_text(
+        (run / "agent3_results.txt").read_text().replace("918501P021", "918501P022"))
+    report, marked = run_validator(str(run / "agent3_results.txt"), str(run / "agent2_results.md"))
+    check("final check catches a number that is not the kept one", marked, True)
+
+
 def fallback_checks():
     """Unpriced null parts say failed + fallback + reason; outages and Discord counts still work."""
     import re
@@ -497,6 +549,7 @@ if __name__ == "__main__":
     pipeline_checks()
     sheet_checks()
     card_location_checks()
+    kept_number_checks()
     fallback_checks()
     jev_assets_check()
     if FAILS:
