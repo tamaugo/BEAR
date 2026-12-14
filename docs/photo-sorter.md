@@ -1,7 +1,7 @@
 # The photo sorter
 
-Turns each car folder of part photos into one folder per part with one key photo marked, marks the
-null parts, sets aside photos with no part, and reads the car card. It makes test data for the
+Turns each car folder of part photos into one folder per part, names one key photo for each, marks
+the null parts, sets aside photos with no part, and reads the car card. It makes test data for the
 answer key. It is run by hand on the dev box and is not part of the bot or the website.
 
 Only the grouping and the null parts matter. The part folder names are Hydrogen's reading of the
@@ -15,8 +15,9 @@ python3 photo_sorter/sort_photos.py <photos folder> <work folder>
 
 It needs `agy`, signed in. Two folders run at once, and the command ends when all of them have:
 one `OK` or `FAIL` line each, then `ALL DONE`. Run the same command again to retry the failures.
-The work folder gets `sorted/` (one folder per car) and `logs/`. A car folder moved to `dropped/`
-in the work folder is left alone. The original photos are never changed.
+The work folder gets `sorted/` (one folder per car) and `logs/`. Photos keep their own file names;
+each car folder's `key-photos.json` says which photo is each part's key photo. A car folder moved to
+`dropped/` in the work folder is left alone. The original photos are never changed.
 
 Don't start it while anything else on the box is running `agy` (`pgrep -af "[a]gy --model"` lists
 what is running): with more than two runs, the box runs out of memory and runs time out.

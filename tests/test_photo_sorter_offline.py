@@ -11,9 +11,10 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 FAILS = []
 
-# Files each photo in one part with a key photo. A car folder named "loses" drops a photo.
+# Files each photo in one part and names its key photo. A car folder named "loses" drops a photo,
+# and one named "badkey" names a key photo that isn't there.
 AGY = f"""#!{sys.executable}
-import shutil, sys
+import json, shutil, sys
 from pathlib import Path
 prompt = sys.argv[-1]
 if "CAR_CARD" in prompt:
@@ -23,8 +24,10 @@ else:
         part = Path("sorted", car.name, "null-01")
         part.mkdir(parents=True)
         photos = sorted(car.iterdir())[1 if car.name == "loses" else 0:]
-        for i, p in enumerate(photos):
-            shutil.copy(p, part / (p.name if i else "NULL " + p.name))
+        for p in photos:
+            shutil.copy(p, part / p.name)
+        key = "IMG_9.JPEG" if car.name == "badkey" else photos[0].name
+        Path("sorted", car.name, "key-photos.json").write_text(json.dumps({{"null-01": key}}))
 """
 
 
@@ -43,7 +46,7 @@ with tempfile.TemporaryDirectory() as tmp:
     source, work, pages, agy = tmp / "photos", tmp / "work", tmp / "pages", tmp / "agy"
     agy.write_text(AGY)
     agy.chmod(0o755)
-    for n, car in enumerate(("Q1 CAR 01-01", "loses", "small")):
+    for n, car in enumerate(("Q1 CAR 01-01", "loses", "small", "badkey")):
         (source / car).mkdir(parents=True)
         for i in (1, 2):
             Image.new("RGB", (40, 30), (n * 80, i * 80, 0)).save(source / car / f"IMG_{i}.JPEG")
@@ -54,7 +57,12 @@ with tempfile.TemporaryDirectory() as tmp:
     out = r.stdout + r.stderr
     check(f"a good folder is sorted and its car card read: {out}",
           (work / "sorted" / "Q1 CAR 01-01" / "car-card.txt").is_file()
-          and (work / "sorted" / "Q1 CAR 01-01" / "null-01" / "NULL IMG_1.JPEG").is_file())
+          and (work / "sorted" / "Q1 CAR 01-01" / "null-01" / "IMG_1.JPEG").is_file())
+    check("sorted photos keep their own names",
+          sorted(p.name for p in (work / "sorted" / "Q1 CAR 01-01" / "null-01").iterdir())
+          == ["IMG_1.JPEG", "IMG_2.JPEG"])
+    check(f"a key photo that is not in its part is not kept: {out}",
+          "FAIL [badkey]" in out and not (work / "sorted" / "badkey").exists())
     check(f"a sort that loses a photo is not kept: {out}",
           "FAIL [loses]" in out and not (work / "sorted" / "loses").exists() and r.returncode == 1)
     check(f"a dropped folder is left alone: {out}", "small" not in out)
@@ -63,7 +71,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(f"the review pages are drawn: {r.stderr}", r.returncode == 0)
     if r.returncode == 0:
         check("the key photo page shows the key photo only",
-              "NULL%20IMG_1" in (pages / "keys.html").read_text()
+              "IMG_1" in (pages / "keys.html").read_text()
               and "IMG_2" not in (pages / "keys.html").read_text())
         check("the null part page shows every photo of the part",
               "IMG_2" in (pages / "nulls.html").read_text())

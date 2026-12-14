@@ -21,13 +21,13 @@ Sort every folder in `input/` into `sorted/`, one folder per part.
      casting numbers next to a logo (`BOSCH 226612`), barcodes alone.
    - Number partly hidden: what you can read, then ` (partly hidden)`, e.g. `GAN6 (partly hidden)`.
    - No part number on any photo: `null-01`, `null-02`, … in order.
-6. **Mark one key photo per part** by adding a prefix to its copied file name:
-   - `PN ` on the clearest photo of the part number, e.g. `PN IMG_3108.JPEG`.
-   - `NULL ` for a null part: the clearest whole view of the part, e.g. `NULL IMG_3101.JPEG`.
-   - Only one marked photo per part.
+6. **Name one key photo per part** in `sorted/<car folder>/key-photos.json`, as part folder name
+   to file name. Photos keep their own file names.
+   - A part with a part number: the clearest photo of the number.
+   - A null part: the clearest whole view of the part.
    - The key photo must show the part itself. A photo of only the car card is never a key photo:
-     put it in `skipped - not a part/`. Bad: `null-02/NULL IMG_2917.JPEG` (just the card).
-     Good: `null-02/NULL IMG_2918.JPEG` (the part, seen whole).
+     put it in `skipped - not a part/`. Bad: `"null-02": "IMG_2917.JPEG"` (just the card).
+     Good: `"null-02": "IMG_2918.JPEG"` (the part, seen whole).
 7. **Same part twice:** if a part number already has a folder in this car folder, skip the second copy
    (put its photos in `skipped - not a part/`).
 8. Every photo in `input/<car folder>` ends up in exactly one folder in `sorted/<car folder>`.
@@ -36,10 +36,11 @@ Sort every folder in `input/` into `sorted/`, one folder per part.
 
 ```
 sorted/Q244 M6MK2-2 03-09/
-  L502-13-640-B/          PN IMG_3108.JPEG, IMG_3104.JPEG, ...
-  null-01/                NULL IMG_3101.JPEG, IMG_3095.JPEG, ...
-  GAN6 (partly hidden)/   PN IMG_3127.JPEG, ...
+  L502-13-640-B/          IMG_3104.JPEG, IMG_3108.JPEG, ...
+  null-01/                IMG_3095.JPEG, IMG_3101.JPEG, ...
+  GAN6 (partly hidden)/   IMG_3127.JPEG, ...
   skipped - not a part/   IMG_3094.JPEG, ...
+  key-photos.json         {"L502-13-640-B": "IMG_3108.JPEG", "null-01": "IMG_3101.JPEG", ...}
 ```
 
 ## When finished

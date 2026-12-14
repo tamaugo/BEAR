@@ -6,7 +6,7 @@ folder has its own page with all its parts and the photos set aside. index.html 
 
 usage: python3 photo_sorter/draw_review_page.py <sorted folder> <page folder>
 """
-import html, os, re, sys
+import html, json, os, re, sys
 from pathlib import Path
 from urllib.parse import quote
 
@@ -26,20 +26,16 @@ def number(p):
     return (int(m.group(1)) if m else 0, p.name)
 
 
-def is_key(p):
-    return p.name.startswith(("PN ", "NULL "))
-
-
-def parts(car):
+def parts(car, key_photos):
     """Each part folder of a car with its photos, key photo first; the set-aside photos last."""
     folders = sorted((d for d in car.iterdir() if d.is_dir()),
                      key=lambda d: (d.name.startswith("skipped"), min(map(number, d.iterdir()), default=(0, ""))))
     for d in folders:
         files = [p for p in d.iterdir() if p.suffix.lower() in (".jpg", ".jpeg")]
-        yield d, sorted(files, key=lambda p: (not is_key(p), number(p)))
+        yield d, sorted(files, key=lambda p: (p not in key_photos, number(p)))
 
 
-def photo(p, sorted_dir, out, label):
+def photo(p, sorted_dir, out, label, key):
     rel = p.relative_to(sorted_dir)
     thumb = out / "thumbs" / rel.with_suffix(".jpg")
     if not thumb.exists():
@@ -49,7 +45,7 @@ def photo(p, sorted_dir, out, label):
             small = ImageOps.exif_transpose(im).convert("RGB")
         small.thumbnail((400, 400))
         small.save(thumb, quality=80)
-    return (f'<a class="ph{" key" if is_key(p) else ""}" href="photos/{quote(rel.as_posix())}" target="_blank">'
+    return (f'<a class="ph{" key" if key else ""}" href="photos/{quote(rel.as_posix())}" target="_blank">'
             f'<img src="{quote(thumb.relative_to(out).as_posix())}" loading="lazy" alt="">{html.escape(label)}</a>')
 
 
@@ -71,13 +67,17 @@ def main(sorted_dir, out):
     for car in sorted(d for d in sorted_dir.iterdir() if d.is_dir()):
         card = car / "car-card.txt"
         body = [f"<pre>{html.escape(card.read_text())}</pre>" if card.is_file() else ""]
-        for part, files in parts(car):
+        named = car / "key-photos.json"
+        key_photos = {car / part / name for part, name in
+                      (json.loads(named.read_text()) if named.is_file() else {}).items()}
+        for part, files in parts(car, key_photos):
             body.append(box(f"{part.name} ({len(files)})",
-                            [photo(p, sorted_dir, out, p.stem) for p in files]))
-            keys += [photo(p, sorted_dir, out, f"{car.name} / {part.name}") for p in files if is_key(p)]
+                            [photo(p, sorted_dir, out, p.stem, p in key_photos) for p in files]))
+            keys += [photo(p, sorted_dir, out, f"{car.name} / {part.name}", True)
+                     for p in files if p in key_photos]
             if part.name.startswith("null-"):
                 nulls.append(box(f"{car.name} / {part.name} ({len(files)})",
-                                 [photo(p, sorted_dir, out, p.stem) for p in files]))
+                                 [photo(p, sorted_dir, out, p.stem, p in key_photos) for p in files]))
         write(out, f"{car.name}.html", car.name, "".join(body))
         links.append(f'<li><a href="{quote(car.name)}.html">{html.escape(car.name)}</a></li>')
     write(out, "keys.html", f"Key photos: {len(keys)} parts", box("Every part's key photo", keys))

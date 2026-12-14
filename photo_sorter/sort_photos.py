@@ -2,12 +2,13 @@
 """Runs the photo sorter on every car folder, several at once, and waits for all of them.
 
 For each car folder: Hydrogen sorts a copy of its photos into one folder per part, then reads the
-car card. A sort is kept only if every photo landed exactly once, each part has one key photo and
-the originals are unchanged. A folder already in sorted/ or dropped/ is not sorted again.
+car card. A sort is kept only if every photo landed exactly once, key-photos.json names one key photo
+for each part and the originals are unchanged. A folder already in sorted/ or dropped/ is not sorted
+again.
 
 usage: python3 photo_sorter/sort_photos.py <photos folder> <work folder>
 """
-import collections, hashlib, os, shutil, subprocess, sys
+import collections, hashlib, json, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -49,11 +50,13 @@ def sort(src, work):
         raise ValueError("the sorted photos are not the folder's photos, each exactly once")
     if checksums(src) != before:
         raise ValueError("the original photos changed")
-    for part in result.iterdir():
-        if part.is_dir() and not part.name.startswith("skipped"):
-            keys = [p for p in photos(part) if p.name.startswith(("PN ", "NULL "))]
-            if len(keys) != 1:
-                raise ValueError(f"{part.name} has {len(keys)} key photos")
+    keys = json.loads((result / "key-photos.json").read_text())
+    parts = {d.name for d in result.iterdir() if d.is_dir() and not d.name.startswith("skipped")}
+    if not isinstance(keys, dict) or set(keys) != parts:
+        raise ValueError("key-photos.json does not name one key photo for each part")
+    for part, name in keys.items():
+        if result / part / str(name) not in photos(result / part):
+            raise ValueError(f"{part} has no photo called {name}")
     shutil.move(result, work / "sorted" / src.name)
     shutil.rmtree(run)
 
