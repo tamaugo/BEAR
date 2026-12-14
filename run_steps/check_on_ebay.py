@@ -10,7 +10,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
 
-JUNK = re.compile(r"^(\d{1,4}|[A-Z]{1,4})$")
+# Up to 4 characters of one sort, or 5 digits: "78100" (every Honda instrument cluster) and "84775" (Kia dash
+# trim) are the first half of a number, and eBay lists hundreds of different parts that contain them.
+JUNK = re.compile(r"^(\d{1,5}|[A-Z]{1,4})$")
 
 # Makers' and suppliers' names moulded or printed on parts. They are never part numbers: "FoMoCo" (Ford's
 # own name) matched 174 listings of anything Ford and priced an exhaust manifold as a relay and a washer

@@ -113,7 +113,15 @@ def same_part_line(line):
     return [f[0], f[1], f[2].replace("|", " "), f[-2], f[-1]] if len(f) >= 5 and f[1] != "FAILED" else f
 
 
+def short_digit_readings():
+    """5 digits are the first half of a number (every Honda instrument cluster has "78100"), never one of their own."""
+    reads = {"candidates": [{"text": t} for t in ("78100", "18 1.30", "160112", "HR035", "156700-2560")]}
+    asked = [t for t, cand in R.check_on_ebay.expand_candidates(reads) if cand.get("role") != "joined"]
+    check("5-digit readings are not searched", asked, ["160112", "HR035", "156700-2560"])
+
+
 def main():
+    short_digit_readings()
     from PIL import Image
     for case in DATA:
         Image.new("RGB", (32, 32)).save(TMP / case["photo"])
