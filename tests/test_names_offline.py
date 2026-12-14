@@ -562,7 +562,8 @@ def spend_checks():
 
 
 def row_notes_checks():
-    """row_notes.json: one entry per photo, and writing it changes no cell of results.xlsx."""
+    """row_notes.json: one entry per photo, writing it changes no cell of results.xlsx, and failing to
+    write it doesn't stop results.xlsx."""
     import zipfile
     fails = []
 
@@ -578,13 +579,22 @@ def row_notes_checks():
     agent2 = [f"001.jpg | 97250-1P150EQ | KIA VENGA HEATER CONTROL | 33544 | 24.99 | {url}",
               "002.jpg |  | KIA VENGA DOOR LOCK SWITCH | 33709 | 19.99 | " + url,
               "003.jpg | FAILED | Agent 1 | Could Not Produce Clear Part Number",
-              f"004.jpg | 96700-1P000 | KIA VENGA SWITCH | 33709 | 19.99 | {url}"]
+              f"004.jpg | 96700-1P000 | KIA VENGA SWITCH | 33709 | 19.99 | {url}",
+              "005.jpg |  | KIA VENGA WIRING LOOM | 33709 | 19.99 | " + url,
+              "006.jpg | FAILED | Agent 2 | No eBay Listing Found",
+              "007.jpg |  | KIA VENGA DOOR HANDLE | 33709 | 19.99 | " + url]
     reads = {"001.jpg": read(("FOMOCO", "primary"), ("97250-1P160EQ", "primary")),
              "002.jpg": read(("93700-1P950", "primary")),
-             "004.jpg": read(("91850-1P021", "primary"), ("96700 1P000", "primary"))}
+             "004.jpg": read(("91850-1P021", "primary"), ("96700 1P000", "primary")),
+             "005.jpg": read(("91850-1P021", "primary")),
+             "006.jpg": read(("WP10", "primary"))}
     trace = {"001.jpg": {"verified": [{"text": "97250-1P160EQ", "n": 0, "err": None}]},
              "002.jpg": {"type_check": [{"text": "93700-1P950", "ok": True}, {"text": "93700", "ok": False}],
-                         "gate": {"tried": [["93700-1P950", False]]}, "veto_all": ["93700-1P95"]}}
+                         "gate": {"tried": [["93700-1P950", False]]}, "veto_all": ["93700-1P95"]},
+             "005.jpg": {"null_part_id": {"mode": "on", "outcome": "priced"}},
+             "006.jpg": {"to_stage4": True, "no_number": {"not_sure": "no listing picked"},
+                         "null_part_id": {"mode": "test", "outcome": "priced"}},
+             "007.jpg": {"to_stage4": True, "no_number": {}}}
     real = a.clean_names, a.part_kinds, a.row_notes.write
     a.clean_names = lambda rows, *x, **k: {key: "Part" for key in rows}
     a.part_kinds = lambda rows, *x, **k: {key: "interior" for key in rows}
@@ -602,9 +612,15 @@ def row_notes_checks():
         run, with_notes = build("row-notes")
         a.row_notes.write = lambda *x: None
         _, without_notes = build("no-row-notes")
+
+        def broken(*x):
+            raise OSError("disk full")
+        a.row_notes.write = broken
+        _, notes_failed = build("broken-row-notes")
     finally:
         a.clean_names, a.part_kinds, a.row_notes.write = real
     check("writing row notes changes nothing in results.xlsx", with_notes, without_notes)
+    check("row notes that can't be written still leave results.xlsx", notes_failed, without_notes)
     check("row notes", json.loads((run / "row_notes.json").read_text()), [
         {"photo": "001.jpg", "number": "97250-1P160EQ",
          "happened": ["no eBay listing for 97250-1P160EQ", "97250-1P150EQ used in place of 97250-1P160EQ"]},
@@ -612,7 +628,12 @@ def row_notes_checks():
          "happened": ["part-type check said no to 93700", "photo check said no to 93700-1P950",
                       "listing check rejected every listing for 93700-1P95"]},
         {"photo": "003.jpg", "number": None, "happened": []},
-        {"photo": "004.jpg", "number": "96700 1P000", "happened": []}])
+        {"photo": "004.jpg", "number": "96700 1P000", "happened": []},
+        {"photo": "005.jpg", "number": "91850-1P021",
+         "happened": ["91850-1P021 not used to price the part: priced as a null part by null part ID"]},
+        {"photo": "006.jpg", "number": "WP10",
+         "happened": ["WP10 not used to price the part: a null part, but no-number pricing didn't price it"]},
+        {"photo": "007.jpg", "number": None, "happened": []}])
     return len(fails)
 
 

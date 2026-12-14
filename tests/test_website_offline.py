@@ -33,7 +33,7 @@ import website_folders as wf  # noqa: E402
 wf.DISK_SPARE = 0
 from aiohttp import FormData  # noqa: E402
 from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
-from PIL import Image  # noqa: E402
+from PIL import ExifTags, Image  # noqa: E402
 
 fails = []
 
@@ -47,9 +47,9 @@ def jpeg(colour="red", taken=None, fraction=None):
     out = io.BytesIO()
     exif = Image.Exif()
     if taken:
-        exif.get_ifd(0x8769)[0x9003] = taken
+        exif.get_ifd(ExifTags.IFD.Exif)[ExifTags.Base.DateTimeOriginal] = taken
         if fraction:
-            exif.get_ifd(0x8769)[0x9291] = fraction
+            exif.get_ifd(ExifTags.IFD.Exif)[ExifTags.Base.SubsecTimeOriginal] = fraction
     Image.new("RGB", (800, 600), colour).save(out, "JPEG", exif=exif)
     return out.getvalue()
 
@@ -321,6 +321,38 @@ def restart_and_housekeeping_checks(storage):
     check("housekeeping: a pre-update upload eventually expires", photo.exists(), False)
 
 
+def stored_times(storage):
+    """Each photo's time taken is read once, when it is added; a folder saved without them is put in order
+    the first time it is used."""
+    folder = wf.create(storage, "times", "FORD")
+
+    def upload(name, taken):
+        p = storage / f"up-{time.time_ns()}.jpg"
+        p.write_bytes(jpeg(taken=taken))
+        return wf.add_photos(storage, folder["id"], [(name, p)])[0]
+
+    def names(f):
+        return [p["from"] for p in f["photos"]]
+
+    upload("late.jpg", "2026:12:07 15:00:30")
+    upload("none.jpg", None)
+    with patch.object(wf.fo, "taken_order", wraps=wf.fo.taken_order) as read:
+        added = upload("early.jpg", "2026:12:07 15:00:10")
+        wf.load(storage, folder["id"])
+    check("times: only the new photo is read", read.call_count, 1)
+    check("times: in the order taken", names(added), ["early.jpg", "late.jpg", "none.jpg"])
+
+    old = {**added, "photos": [{"file": p["file"], "from": p["from"]}
+                               for p in sorted(added["photos"], key=lambda p: p["file"])]}
+    wf.save(storage, old)
+    with patch.object(wf.fo, "taken_order", wraps=wf.fo.taken_order) as read:
+        first = wf.load(storage, folder["id"])   # what Process Again reads
+        again = wf.load(storage, folder["id"])
+    check("times: an old folder comes out in the order taken", (names(first), names(again)),
+          (["early.jpg", "late.jpg", "none.jpg"],) * 2)
+    check("times: and its photos are read once", read.call_count, 3)
+
+
 def _saved(storage):
     p = storage / f"up-{time.time_ns()}.jpg"
     p.write_bytes(jpeg())
@@ -424,6 +456,7 @@ async def main():
         await taken_order_checks(client, storage)
     await limit_checks(storage)
     restart_and_housekeeping_checks(storage)
+    stored_times(storage)
     # The key check: a failure shows as a failure, never stops the page
     os.environ.pop("BEAR_SIM")
     site = sw.Website(storage, cache, check_key=lambda: (_ for _ in ()).throw(TimeoutError()))
