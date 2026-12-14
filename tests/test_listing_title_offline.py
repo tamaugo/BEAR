@@ -141,8 +141,11 @@ def car_checks():
           "gearbox": "5 Speed Manual Gearbox", "colour": "Silver 9S", "engine_code": "G4FA"}),
         ("FORD FIESTA 2012 COLOUR: PANTHER BLACK",   # the maker's name for the colour after the label
          {"make": "Ford", "model": "Fiesta", "year": "2012", "colour": "Panther Black"}),
-        ("VW GOLF ENGINE: CAYC 2012 1.6 TDI",
+        ("VW GOLF ENGINE CODE CAYC 2012 1.6 TDI",
          {"make": "VW", "model": "Golf", "engine_code": "CAYC", "year": "2012", "engine": "1.6 TDI"}),
+        ("FORD FOCUS ENGINE: K9K 2012", {"make": "Ford", "model": "Focus", "engine_code": "K9K", "year": "2012"}),
+        ("FORD FOCUS ENGINE BAY 2012",   # a word, not a code: stays with the model
+         {"make": "Ford", "model": "Focus Engine Bay", "year": "2012"}),
         ("CITROEN C4 GRAND PICASSO 13-18 1.6 HDI DIESEL",
          {"make": "Citroen", "model": "C4 Grand Picasso 13-18", "engine": "1.6 HDi Diesel"}),
     ]
@@ -158,8 +161,8 @@ def car_checks():
           False)
     # No word typed is lost: every word of the car (except a lone dash) is in one of its fields.
     for car, _ in cases:
-        labels = {"PAINT", "COLOUR", "COLOR", "ENGINE", "CODE"}     # left out on purpose
-        typed = {w.strip(",;:()").upper() for w in car.replace(" - ", " ").split()} - labels
+        text = re.sub(r"\b(PAINT|COLOUR|COLOR|ENGINE)( CODE)?:? ", " ", car.upper())   # labels left out on purpose
+        typed = {w.strip(",;:()") for w in text.replace(" - ", " ").split()}
         placed = " ".join(T.car_details(car).values()).upper()
         missing = {w for w in typed if w not in placed}
         check(f"no word lost from {car!r}", missing, set())

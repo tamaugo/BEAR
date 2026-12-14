@@ -27,8 +27,9 @@ model, a colour with the maker's name for it and the paint code after it; the wo
 COLOR CODE typed before a colour or code are left out). The first other word is the make (two words
 for Land Rover, Alfa Romeo ...). A word with letters and digits typed after the engine (G4FA), or
 after the words ENGINE CODE or ENGINE: anywhere, is the engine code (the words ENGINE CODE are left
-out). Every other word stays with the model, in the order typed, so it is in every title: a word BEAR can't place is never dropped (a body style such as Estate, a chassis code
-such as GJ, "Range Rover Sport"'s Sport).
+out). Every other word stays with the model, in the order typed, so it is in every title: a word BEAR
+can't place is never dropped (a body style such as Estate, a chassis code such as GJ, "Range Rover
+Sport"'s Sport).
 
 The part number is written as it is given: build_lines.py gives it in letters and digits only
 (281381P100), which is how the final check finds it at the end of the title.
@@ -211,11 +212,15 @@ def paint_code_rule(words, i, field):
 
 def engine_code_rule(words, i, field):
     """ENGINE CODE G4FA, ENGINE: G4FA: the code is the engine code; the words saying so are left out
-    ("label"). The code is one word of up to 8 letters and digits with a letter in it (G4FA, CAYC)."""
+    ("label"). After ENGINE CODE the code is one word of up to 8 letters and digits with a letter in it
+    (G4FA, CAYC); after ENGINE alone it must have letters and digits, so ENGINE BAY stays with the model."""
+    if words[i] != "ENGINE":
+        return None
     label = 1 + (_at(words, i + 1) == "CODE")
     code = _at(words, i + label)
-    if (words[i] == "ENGINE" and re.fullmatch(r"[A-Z0-9-]{2,8}", code) and any(ch.isalpha() for ch in code)
-            and code not in FUELS and not known_word(code)):
+    if not re.fullmatch(r"[A-Z0-9-]{2,8}", code) or code in FUELS or known_word(code):
+        return None
+    if has_letters_and_digits(code) or (label == 2 and any(ch.isalpha() for ch in code)):
         return ["label"] * label + ["engine_code"]
     return None
 
