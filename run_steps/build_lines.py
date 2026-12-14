@@ -414,7 +414,6 @@ def main(run_dir, vehicle):
         null_part_id.build_test_tab(run, rows, [l for _, l in out], part_names, trace)
     elif test_tab.exists():
         test_tab.unlink()
-    row_notes.write(run, rows, kept)
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)
     # Record any lines the final check repairs or flags before final_check.py overwrites agent3_results.txt in place.
     pre_flagged = final_check.flagged_photos(run / "agent3_results.txt", run / "agent2_results.md", kept)
@@ -427,6 +426,10 @@ def main(run_dir, vehicle):
     x = subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"), str(run / "agent3_results.txt"),
                         str(run / "results.xlsx")], capture_output=True, text=True)
     print(f"validator exit {v.returncode} | {(x.stdout or x.stderr).strip()[-120:]}")
+    try:
+        row_notes.write(run, rows, trace, kept)
+    except Exception as e:   # the notes are an extra: they never stop a run that has its spreadsheet
+        print(f"Row notes not written: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
     if v.returncode == 2:   # rows flagged: the whole report, so the bot's BEAR-V01 can list every one
         print(v.stdout)
     elif v.returncode:      # the check itself broke

@@ -96,12 +96,12 @@ def make_zip(name, members):
 good = make_zip("good.zip", ["10.jpg", "2.jpg", "pics/1.JPG", "__MACOSX/._2.jpg", "._3.jpg", ".DS_Store",
                              "notes.txt", "pics/"])
 check("zip photos with no time taken as stored, clutter skipped", fo.zip_photos(good, "good.zip"), ["10.jpg", "2.jpg", "pics/1.JPG"])
-from PIL import Image  # noqa: E402
+from PIL import ExifTags, Image  # noqa: E402
 
 
 def taken_at(second):
     exif, out = Image.Exif(), io.BytesIO()
-    exif.get_ifd(0x8769)[0x9003] = f"2026:12:07 15:00:{second:02d}"
+    exif.get_ifd(ExifTags.IFD.Exif)[ExifTags.Base.DateTimeOriginal] = f"2026:12:07 15:00:{second:02d}"
     Image.new("RGB", (8, 8)).save(out, "JPEG", exif=exif)
     return out.getvalue()
 

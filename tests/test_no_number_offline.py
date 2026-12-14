@@ -362,7 +362,7 @@ def kept_number_checks():
           "003.jpg |  | KIA VENGA DOOR HANDLE TRIM | 33716 | 19.99 | https://www.ebay.co.uk/itm/4"]
     (run / "agent2_results.md").write_text("\n".join(a2) + "\n")
     (run / "trace.json").write_text(json.dumps(
-        {"001.jpg": loom, "002.jpg": {"s1": {"candidates": [cand("WP10 00", "secondary")]}},
+        {"001.jpg": {**loom, "null_part_id": {"mode": "on"}}, "002.jpg": {"s1": {"candidates": [cand("WP10 00", "secondary")]}},
          "003.jpg": {"s1": {"candidates": [cand("82651-1P000")]}}}))
     (run / "stage1.json").write_text(json.dumps({"001.jpg": loom["s1"]}))
     names = {"i0": "Positive Battery Wiring Loom", "i1": "Tailgate Release Handle", "i2": "Door Handle",
@@ -385,6 +385,7 @@ def kept_number_checks():
           {"file_issues": False, "flagged": []})
     check("row_notes.json says which number went in the title",
           json.loads((run / "row_notes.json").read_text())[0]["happened"], ["no eBay listing for 91850-1P021",
+                                                                            "91850-1P021 not used to price the part: priced as a null part by null part ID",
                                                                             "kept 91850-1P021 in the title"])
     check("rows are still null parts (shaded)", write_spreadsheet.read_null_part_images(str(run / "agent3_results.txt")),
           {"001.jpg", "002.jpg", "003.jpg"})

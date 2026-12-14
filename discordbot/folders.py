@@ -125,13 +125,13 @@ def taken_order(open_photo):
     """Sort key for when a photo was taken (EXIF DateTimeOriginal, with its fraction of a second);
     open_photo() gives its path or open file. A photo that doesn't say, or can't be opened, sorts
     after every photo that does."""
-    from PIL import Image
+    from PIL import ExifTags, Image
     try:
         with Image.open(open_photo()) as im:
-            exif = im.getexif().get_ifd(0x8769)
-        when = str(exif.get(0x9003) or "")
+            exif = im.getexif().get_ifd(ExifTags.IFD.Exif)
+        when = str(exif.get(ExifTags.Base.DateTimeOriginal) or "")
         if when.startswith(("1", "2")):   # a camera with no clock writes blanks or zeros
-            return 0, when, str(exif.get(0x9291) or "")
+            return 0, when, str(exif.get(ExifTags.Base.SubsecTimeOriginal) or "")
     except Exception:
         pass                              # whatever is wrong with it shows when it is unpacked or read
     return 1, "", ""
