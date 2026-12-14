@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
 import jev_client as j
+import check_on_ebay
 
 USED_WORDS = ("used", "refurb", "remanufactured", "pre-owned", "for parts", "open box")
 
@@ -21,13 +22,46 @@ def is_used(it):
     return any(w in (it.get("condition") or "").lower() for w in USED_WORDS)
 
 
-def drop_substring_readings(verified):
+def clear_numbers(s1, make):
+    """A clearly printed main number, including how sellers list it without the trim letters."""
+    numbers = {}
+    for x in s1.get("candidates") or []:
+        if x.get("role") != "primary" or x.get("legibility") != "clear" or x.get("card") == "default":
+            continue
+        text = x.get("text") or ""
+        number = c.norm(text)
+        if len(number) < 7 or check_on_ebay.is_brand(text):
+            continue
+        numbers[number] = text
+        m = check_on_ebay.HY_SUFFIX.fullmatch(number)
+        if make.upper() in ("KIA", "HYUNDAI") and m and m[2].isalpha():
+            numbers.setdefault(m[1], text)
+    return numbers
+
+
+def is_guess(reading):
+    cand = reading["cand"]
+    return cand.get("role") == "joined" or bool(cand.get("rescue"))
+
+
+def try_printed_first(ranked, printed):
+    """Keep Jev's order except where a guess would beat a clear number on the part."""
+    for i, v in enumerate(ranked):
+        if is_guess(v):
+            rest = ranked[i:]
+            return ranked[:i] + sorted(rest, key=lambda r: c.norm(r["text"]) not in printed)
+    return ranked
+
+
+def drop_substring_readings(verified, printed=()):
     """If reading A (with listings) contains reading B, B is a fragment of A."""
     live = [v for v in verified if v["listings"]]
     keep = []
     for v in live:
         nv = c.norm(v["text"])
-        if any(nv != c.norm(o["text"]) and nv in c.norm(o["text"]) for o in live):
+        # Joining a supplier code to a clear number can hide the number itself.
+        if any(nv != c.norm(o["text"]) and nv in c.norm(o["text"]) for o in live
+               if nv not in printed or not is_guess(o)):
             continue
         keep.append(v)
     return keep

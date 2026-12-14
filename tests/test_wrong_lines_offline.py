@@ -113,7 +113,47 @@ def same_part_line(line):
     return [f[0], f[1], f[2].replace("|", " "), f[-2], f[-1]] if len(f) >= 5 and f[1] != "FAILED" else f
 
 
+def printed_number_checks():
+    from unittest.mock import patch
+    for text, listed, guess, how in [
+        ("97250-1P160EQ", "97250-1P160", "97250-1P150EQ", "confusable"),
+        ("91860-1P211", "91860-1P211", "918601P111", "image-corroborated"),
+        ("156700-2560", "156700-2560", "AJ51 156700-2560", "joined"),
+    ]:
+        cand = {"text": text, "role": "primary", "legibility": "clear"}
+        s1 = {"candidates": [cand]}
+        direct = {"text": listed, "cand": cand, "make_hits": 1, "listings": [{}]}
+        other = {"text": guess, "cand": {"role": "joined"} if how == "joined" else {"rescue": how},
+                 "make_hits": 1, "listings": [{}]}
+        verified = [direct, other] if how == "joined" else [direct]
+        rescued = [other] if how == "confusable" else []
+
+        def choose(read, live, car):
+            return live[-1], {"method": "single"}
+
+        def try_number(read, v, car, photo, notes):
+            if accept or v is not direct:
+                return v, {}, {"sell_price": 24.99}
+
+        with patch.object(R.check_on_ebay, "verify", return_value=verified), \
+             patch.object(R.retry_hard_reads, "rescue", return_value=rescued), \
+             patch.object(R.pick_and_price, "choose_number", choose), \
+             patch.object(R.possible_matches, "corroborate", return_value=("better", guess)), \
+             patch.object(R.check_on_ebay, "ebay_for", return_value=([{}], None)), \
+             patch.object(R, "check_number", try_number), \
+             patch.object(c, "summarize", return_value={"title": "Part", "category": "", "url": ""}):
+            for accept in (True, False):
+                line, _ = R.process_number("part.jpg", s1, "KIA VENGA", "KIA", "part.jpg")
+                check(f"{how}, printed number passes {accept}", line.split(" | ")[1], text if accept else guess)
+    read = {"candidates": [{**cand, "text": "97250-1P160EQ"}]}
+    check("other makes keep the original reading", R.pick_and_price.clear_numbers(read, "FORD"),
+          {"972501P160EQ": "97250-1P160EQ"})
+    for change in ({"legibility": "poor"}, {"role": "secondary"}, {"card": "default"}, {"text": "78100"}):
+        check(f"no preference for {change}", R.pick_and_price.clear_numbers({"candidates": [{**cand, **change}]}, "KIA"), {})
+
+
 def main():
+    printed_number_checks()
     from PIL import Image
     for case in DATA:
         Image.new("RGB", (32, 32)).save(TMP / case["photo"])

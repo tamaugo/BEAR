@@ -173,7 +173,8 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     if verified and all(v.get("error") for v in verified):
         return f"{name} | {FAIL_UN}", tr
     ebay_errors = [f"{v['text']}: {v['error']}" for v in verified if v.get("error")]
-    live = pick_and_price.drop_substring_readings(verified)
+    printed = pick_and_price.clear_numbers(s1, make)
+    live = pick_and_price.drop_substring_readings(verified, printed)
     # Rescue unless a PRIMARY-role reading is strongly listed. Secondary junk like "10 10 3"
     # (150 substring hits) must not suppress the rescue (IMG_3931, pt2).
     if not any(len(v["listings"]) >= retry_hard_reads.STRONG and v["cand"].get("role") == "primary" for v in live):
@@ -182,7 +183,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
             rescued = retry_hard_reads.rescue(s1, make, ebay_errors)
         tr["rescued"] = [{"text": v["text"], "n": len(v["listings"]), "from": v["cand"].get("read_as"),
                           "how": v["cand"].get("rescue")} for v in rescued]
-        live = pick_and_price.drop_substring_readings(live + rescued)
+        live = pick_and_price.drop_substring_readings(live + rescued, printed)
     raw_reads = [x.get("text") for x in s1.get("candidates") or [] if x.get("role") in ("primary", "unclear")] + \
                 [a for x in s1.get("candidates") or [] if x.get("role") in ("primary", "unclear") for a in x.get("alt_readings") or []]
     raw_reads = [r for r in raw_reads if r]
@@ -224,6 +225,10 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     # the part-type check (Jev, text), the photo check (gemini-3.5-flash with the photo) and Jev's
     # listing check, whose "no" is final. The first of the top 3 numbers to pass all three is used.
     ranked = sorted(live, key=lambda v: -(info.get("probs") or {}).get(f"R{live.index(v)+1}", 1 if v is chosen else 0))
+    ordered = pick_and_price.try_printed_first(ranked, printed)
+    if ordered != ranked:
+        tr["printed_first"] = [v["text"] for v in ordered[:3]]
+    ranked = ordered
     tr["gate"], tr["type_check"], tr["veto_all"] = {"tried": []}, [], []
     for v in ranked[:3]:
         got = check_number(s1, v, vehicle, photo_path, tr)
@@ -236,6 +241,8 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     if tr["choose"].get("method") == "image-corroborated" and chosen["cand"].get("rescue") != "image-corroborated":
         tr["choose"]["method"] = "ranked-fallback"
     out_number = chosen["cand"].get("read_as") if chosen["cand"].get("rescue") == "suffix-family" else chosen["text"]
+    if not chosen["cand"].get("rescue"):
+        out_number = printed.get(c.norm(out_number), out_number)
     s = c.summarize(item)
     title = (s["title"] or "").replace("|", " ")
     # Operator-rule sell price (x.99, floor 19.99) computed here so Agent 3's own

@@ -22,7 +22,10 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    rescues, and turned re-reads) all go off at once, keeping the same order, so a hard read takes about as long as
    one search rather than dozens. No more than 16 eBay searches run at once across the whole run, so eBay doesn't
    start refusing searches for coming too fast.
-5. **Choose and price:** Jev (OpenRouter's Decisions API) picks the number. Before it is used, the number must pass
+5. **Choose and price:** Jev (OpenRouter's Decisions API) ranks the numbers. A clear main number of at least
+   seven letters or digits with eBay listings gets a try before a look-alike, a guess from a photo search or a
+   number made by joining two readings. When sellers leave off the trim letters on a Hyundai or Kia number,
+   the finished line keeps the letters read off the part. Before it is used, the number must pass
    three checks: the **part-type check** (Jev: do its listings sell one kind of part, or a mix like a factory
    code printed on many parts?), the **photo check** (Gemini 3.5 Flash looks at the photo and the listings:
    is it that kind of part?) and Jev's
