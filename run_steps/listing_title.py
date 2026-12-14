@@ -23,11 +23,13 @@ model wrote it (Like This).
 
 How the car is split up: words BEAR knows are placed in their field (MK3 is the generation, 2012 the
 year, 1.4 and Petrol the engine, 5 Speed Manual the gearbox, Facelift, a trim such as Zetec after the
-model, a colour with the maker's name for it and the paint code after it). The first other word is
-the make (two words for Land Rover, Alfa Romeo ...). A word with letters and digits typed after the
-engine (G4FA) is the engine code. Every other word stays with the model, in the order typed, so it is
-in every title: a word BEAR can't place is never dropped (a body style such as Estate, a chassis code
-such as GJ, "Range Rover Sport"'s Sport).
+model, a colour with the maker's name for it and the paint code after it; the words PAINT, COLOUR or
+COLOR CODE typed before a colour or code are left out). The first other word is the make (two words
+for Land Rover, Alfa Romeo ...). A word with letters and digits typed after the engine (G4FA), or
+after the words ENGINE CODE or ENGINE: anywhere, is the engine code (the words ENGINE CODE are left
+out). Every other word stays with the model, in the order typed, so it is in every title: a word BEAR
+can't place is never dropped (a body style such as Estate, a chassis code such as GJ, "Range Rover
+Sport"'s Sport).
 
 The part number is written as it is given: build_lines.py gives it in letters and digits only
 (281381P100), which is how the final check finds it at the end of the title.
@@ -208,6 +210,21 @@ def paint_code_rule(words, i, field):
     return None
 
 
+def engine_code_rule(words, i, field):
+    """ENGINE CODE G4FA, ENGINE: G4FA: the code is the engine code; the words saying so are left out
+    ("label"). After ENGINE CODE the code is one word of up to 8 letters and digits with a letter in it
+    (G4FA, CAYC); after ENGINE alone it must have letters and digits, so ENGINE BAY stays with the model."""
+    if words[i] != "ENGINE":
+        return None
+    label = 1 + (_at(words, i + 1) == "CODE")
+    code = _at(words, i + label)
+    if not re.fullmatch(r"[A-Z0-9-]{2,8}", code) or code in FUELS or known_word(code):
+        return None
+    if has_letters_and_digits(code) or (label == 2 and any(ch.isalpha() for ch in code)):
+        return ["label"] * label + ["engine_code"]
+    return None
+
+
 def spec_rule(words, i, field):
     """A trim typed once the model has ended (Fiesta 2012 Zetec, GT Line)."""
     if not _model_ended(field, i):
@@ -220,7 +237,7 @@ def spec_rule(words, i, field):
 
 
 RULES = (generation_rule, year_rule, engine_rule, gearbox_rule, facelift_rule, colour_rule, paint_code_rule,
-         spec_rule)
+         engine_code_rule, spec_rule)
 
 
 def place(words, i, field):
@@ -255,9 +272,17 @@ def car_details(car):
         if field[i] == "colour" and up[i] in COLOURS:
             j = i - 1
             while (j >= 0 and i - j <= 2 and field[j] is None and up[j].isalpha() and up[j] not in MODEL_WORDS
+                   and up[j] not in COLOUR_LABELS and up[j] != "CODE"
                    and _model_ended(field, j) and any(field[k] is None for k in range(j))):
                 field[j] = "colour"
                 j -= 1
+
+    # PAINT, COLOUR or COLOR CODE typed before a colour (COLOR CODE: SILVER (9S), COLOUR: PANTHER BLACK)
+    # says what it is: left out, like PAINT CODE before a code.
+    for i in range(n):
+        label = 1 + (_at(up, i + 1) == "CODE")
+        if field[i] is None and up[i] in COLOUR_LABELS and i + label < n and field[i + label] == "colour":
+            field[i:i + label] = ["label"] * label
 
     rest = [i for i in range(n) if field[i] is None and HAS_TEXT.search(up[i])]
     if rest:

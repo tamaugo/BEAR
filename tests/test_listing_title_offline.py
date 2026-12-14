@@ -133,16 +133,36 @@ def car_checks():
         ("NISSAN QASHQAI J11 2016 1.5 DCI K9K 6 SPEED MANUAL WHITE QM1",
          {"make": "Nissan", "model": "Qashqai J11", "year": "2016", "engine": "1.5 dCi", "engine_code": "K9K",
           "gearbox": "6 Speed Manual", "colour": "White QM1"}),
+        ("Kia Venga MK1 2012 1.4 Petrol Engine code G4FA",   # the words "Engine code" never reach the model
+         {"make": "Kia", "model": "Venga", "generation": "MK1", "year": "2012", "engine": "1.4 Petrol",
+          "engine_code": "G4FA"}),
+        ("KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL GEARBOX COLOR CODE: SILVER (9S) ENGINE CODE: G4FA",
+         {"make": "Kia", "model": "Venga", "generation": "MK1", "year": "2012", "engine": "1.4 Petrol",
+          "gearbox": "5 Speed Manual Gearbox", "colour": "Silver 9S", "engine_code": "G4FA"}),
+        ("FORD FIESTA 2012 COLOUR: PANTHER BLACK",   # the maker's name for the colour after the label
+         {"make": "Ford", "model": "Fiesta", "year": "2012", "colour": "Panther Black"}),
+        ("VW GOLF ENGINE CODE CAYC 2012 1.6 TDI",
+         {"make": "VW", "model": "Golf", "engine_code": "CAYC", "year": "2012", "engine": "1.6 TDI"}),
+        ("FORD FOCUS ENGINE: K9K 2012", {"make": "Ford", "model": "Focus", "engine_code": "K9K", "year": "2012"}),
+        ("FORD FOCUS ENGINE BAY 2012",   # a word, not a code: stays with the model
+         {"make": "Ford", "model": "Focus Engine Bay", "year": "2012"}),
         ("CITROEN C4 GRAND PICASSO 13-18 1.6 HDI DIESEL",
          {"make": "Citroen", "model": "C4 Grand Picasso 13-18", "engine": "1.6 HDi Diesel"}),
     ]
     for car, want in cases:
         check(f"car {car!r}", T.car_details(car), {k: v.upper() for k, v in want.items()})   # car words in capitals
+    check("the label 'Engine code' is not in the title",
+          title("Kia Venga MK1 2012 1.4 Petrol Engine code G4FA", "interior", "Wiring Loom Cable Lead", "918601P111"),
+          "KIA VENGA MK1 2012 1.4 PETROL - Wiring Loom Cable Lead 918601P111")
+    check("the label 'Color code' is not in the title",
+          title("KIA VENGA MK1 2012 COLOR CODE: SILVER (9S)", "exterior", "Off Side Front Wing Panel", "841101P000"),
+          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000")
     check("a | in the car never reaches the line", "|" in title("FORD FIESTA|1.4 PETROL", "engine", "Egr", "1"),
           False)
     # No word typed is lost: every word of the car (except a lone dash) is in one of its fields.
     for car, _ in cases:
-        typed = {w.upper() for w in car.replace(" - ", " ").replace("PAINT CODE ", "").split()}
+        text = re.sub(r"\b(PAINT|COLOUR|COLOR|ENGINE)( CODE)?:? ", " ", car.upper())   # labels left out on purpose
+        typed = {w.strip(",;:()") for w in text.replace(" - ", " ").split()}
         placed = " ".join(T.car_details(car).values()).upper()
         missing = {w for w in typed if w not in placed}
         check(f"no word lost from {car!r}", missing, set())
