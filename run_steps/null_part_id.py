@@ -9,7 +9,7 @@ Controlled by one setting, BEAR_NULL_PART_ID:
         not sure), and no-number pricing and possible matches do not run
 
 To start with, this runs the same checked ladder as today's no-number pricing:
-  1. what the part is (the photo read's description, or BEAR_NO_NUMBER_NAMER if set) and yard side
+  1. what the part is (the photo read's description, or BEAR_NO_NUMBER_NAMER if set)
   2. eBay UK text search for the channel's car plus the part, dropping listings for other models,
      generations, years, fuels or engine sizes
   3. Jev, looking at the photo, keeps only single-item listings of this kind of part
@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c, pick_and_price, jev_client as j, possible_matches  # noqa: E402
 from match_the_part import (  # noqa: E402
     CAP, KEEP_FROM, MIN_KEPT, _id, _photo_b64, car_words, fits_car, judged_listings, marks,
-    name_part as ask_name, names_car, names_part, part_queries, search, side_marker,
+    name_part as ask_name, names_car, names_part, part_queries, search,
 )
 
 MODES = ("off", "test", "on")
@@ -54,7 +54,7 @@ def mode():
 
 
 def name_part(photo_path, s1, vehicle):
-    """(part description, side). The call log records this call as null_part_id_name."""
+    """The part description. The call log records this call as null_part_id_name."""
     return ask_name(photo_path, s1, vehicle, "null_part_id_name")
 
 
@@ -123,8 +123,8 @@ def identify(name, s1, vehicle, photo_path=None, fail_cause=None, stops_run=None
     with c.track_spend() as spent:
         try:
             car = car_words(vehicle)
-            desc, side = name_part(photo_path, s1, vehicle)
-            tr.update(car=car, described_as=desc, side=side)
+            desc = name_part(photo_path, s1, vehicle)
+            tr.update(car=car, described_as=desc)
             if not car or not desc:
                 return _finish_fallback(tr, "car or part unknown", photo_path, raw_photo_found, vehicle, spent)
             items, tried = search(car, desc, vehicle)
@@ -299,7 +299,7 @@ def build_test_tab(run_dir, a2_rows, a3_lines, part_names, trace):
         if np.get("outcome") == "priced" and isinstance(np.get("listing"), dict):
             lst = np["listing"]
             raw_clean = cleaned.get(f"np{k}")
-            np_ans = build_lines.no_number_name(raw_clean, np.get("side")) if raw_clean else (lst.get("title") or "")
+            np_ans = build_lines.no_number_name(raw_clean) if raw_clean else (lst.get("title") or "")
             np_price = f"{float(lst['sell_price']):.2f}"
             np_link = lst.get("url") or ""
         elif np.get("outcome") == "fallback":
