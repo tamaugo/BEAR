@@ -25,7 +25,8 @@ How the car is split up: words BEAR knows are placed in their field (MK3 is the 
 year, 1.4 and Petrol the engine, 5 Speed Manual the gearbox, Facelift, a trim such as Zetec after the
 model, a colour with the maker's name for it and the paint code after it). The first other word is
 the make (two words for Land Rover, Alfa Romeo ...). A word with letters and digits typed after the
-engine (G4FA) is the engine code. Every other word stays with the model, in the order typed, so it is
+engine (G4FA), or after the words ENGINE CODE or ENGINE: anywhere, is the engine code (the
+words ENGINE CODE themselves are left out, as PAINT CODE is). Every other word stays with the model, in the order typed, so it is
 in every title: a word BEAR can't place is never dropped (a body style such as Estate, a chassis code
 such as GJ, "Range Rover Sport"'s Sport).
 
@@ -208,6 +209,17 @@ def paint_code_rule(words, i, field):
     return None
 
 
+def engine_code_rule(words, i, field):
+    """ENGINE CODE G4FA, ENGINE: G4FA: the code is the engine code; the words saying so are left out
+    ("label"). The code is one word of up to 8 letters and digits with a letter in it (G4FA, CAYC)."""
+    label = 1 + (_at(words, i + 1) == "CODE")
+    code = _at(words, i + label)
+    if (words[i] == "ENGINE" and re.fullmatch(r"[A-Z0-9-]{2,8}", code) and any(ch.isalpha() for ch in code)
+            and code not in FUELS and not known_word(code)):
+        return ["label"] * label + ["engine_code"]
+    return None
+
+
 def spec_rule(words, i, field):
     """A trim typed once the model has ended (Fiesta 2012 Zetec, GT Line)."""
     if not _model_ended(field, i):
@@ -220,7 +232,7 @@ def spec_rule(words, i, field):
 
 
 RULES = (generation_rule, year_rule, engine_rule, gearbox_rule, facelift_rule, colour_rule, paint_code_rule,
-         spec_rule)
+         engine_code_rule, spec_rule)
 
 
 def place(words, i, field):

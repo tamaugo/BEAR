@@ -133,16 +133,25 @@ def car_checks():
         ("NISSAN QASHQAI J11 2016 1.5 DCI K9K 6 SPEED MANUAL WHITE QM1",
          {"make": "Nissan", "model": "Qashqai J11", "year": "2016", "engine": "1.5 dCi", "engine_code": "K9K",
           "gearbox": "6 Speed Manual", "colour": "White QM1"}),
+        ("Kia Venga MK1 2012 1.4 Petrol Engine code G4FA",   # the words "Engine code" never reach the model
+         {"make": "Kia", "model": "Venga", "generation": "MK1", "year": "2012", "engine": "1.4 Petrol",
+          "engine_code": "G4FA"}),
+        ("VW GOLF ENGINE: CAYC 2012 1.6 TDI",
+         {"make": "VW", "model": "Golf", "engine_code": "CAYC", "year": "2012", "engine": "1.6 TDI"}),
         ("CITROEN C4 GRAND PICASSO 13-18 1.6 HDI DIESEL",
          {"make": "Citroen", "model": "C4 Grand Picasso 13-18", "engine": "1.6 HDi Diesel"}),
     ]
     for car, want in cases:
         check(f"car {car!r}", T.car_details(car), {k: v.upper() for k, v in want.items()})   # car words in capitals
+    check("the label 'Engine code' is not in the title",
+          title("Kia Venga MK1 2012 1.4 Petrol Engine code G4FA", "interior", "Wiring Loom Cable Lead", "918601P111"),
+          "KIA VENGA MK1 2012 1.4 PETROL - Wiring Loom Cable Lead 918601P111")
     check("a | in the car never reaches the line", "|" in title("FORD FIESTA|1.4 PETROL", "engine", "Egr", "1"),
           False)
     # No word typed is lost: every word of the car (except a lone dash) is in one of its fields.
     for car, _ in cases:
-        typed = {w.upper() for w in car.replace(" - ", " ").replace("PAINT CODE ", "").split()}
+        typed = {w.upper() for w in car.replace(" - ", " ").replace("PAINT CODE ", "").upper()
+                 .replace("ENGINE CODE ", "").replace("ENGINE: ", "").split()}
         placed = " ".join(T.car_details(car).values()).upper()
         missing = {w for w in typed if w not in placed}
         check(f"no word lost from {car!r}", missing, set())
