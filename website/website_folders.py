@@ -7,9 +7,9 @@
                 before it has run. When no upload date was recorded, the first eligible cleanup
                 starts the retention period.
 
-The photos are in upload order, each upload in file-name order (phones name photos in the order they
-were taken), and a zip stands for the photos in it, at its own place in the upload. Kept free of
-aiohttp: serve_website.py is the website side.
+The photos are in the order they were taken (the time the camera wrote in each one), whatever their
+file names and however they were uploaded; photos with no time taken go after them, in upload order. A
+zip stands for the photos in it. Kept free of aiohttp: serve_website.py is the website side.
 """
 import json, os, re, secrets, shutil, threading, time
 from pathlib import Path, PurePath
@@ -147,13 +147,13 @@ def is_readable_photo(path):
 
 
 def add_photos(storage, fid, uploads):
-    """Add one upload's files [(name it had, saved path)] to the folder, in file-name order, a zip's
-    photos at its place. Returns (the folder, [(name, why it was turned away)]). The saved paths are
-    moved or deleted either way."""
+    """Add one upload's files [(name it had, saved path)] to the folder, a zip as the photos in it, and
+    put the folder's photos in the order they were taken. Returns (the folder,
+    [(name, why it was turned away)]). The saved paths are moved or deleted either way."""
     d = folder_dir(storage, fid)
     refused, picks = [], []   # picks: (name it had, path to take it from, member in a zip or None)
     try:
-        for name, path in sorted(uploads, key=lambda u: fo.natural_order(u[0])):
+        for name, path in uploads:
             k = kind(name)
             if k == "photo":
                 if is_readable_photo(path):
@@ -196,6 +196,7 @@ def add_photos(storage, fid, uploads):
                 folder["photos"].append({"file": file, "from": name})
                 added = True
             if added:
+                folder["photos"].sort(key=lambda p: fo.taken_order(lambda: d / "photos" / p["file"]))   # stable
                 folder["photo_retention_start"] = time.time()
             folder["photos_cleared"] = None if folder["photos"] else folder["photos_cleared"]
             save(storage, folder)

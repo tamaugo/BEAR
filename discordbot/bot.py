@@ -808,9 +808,9 @@ class _Zip:
 
 async def unpack_zips(uploads, zips):
     """Turn [(message, attachment)] into [(message, attachment, photo in its zip or None)], each zip
-    standing in for the photos in it, in their name order, at the zip's place in the folder. Every
-    zip is downloaded to zips/ (01-<its name>.zip ...) and kept there to look into later, as it is
-    kept in Discord. Raises FolderError D06 (download), D08 (bad zip), D05 (HEIC inside), D03 if
+    standing in for the photos in it, in the order they were taken, at the zip's place in the folder.
+    Every zip is downloaded to zips/ (01-<its name>.zip ...) and kept there to look into later, as it
+    is kept in Discord. Raises FolderError D06 (download), D08 (bad zip), D05 (HEIC inside), D03 if
     the folder ends up with no photos."""
     got = [(m, att) for m, att in uploads if fo.is_zip(att)]
     if got:

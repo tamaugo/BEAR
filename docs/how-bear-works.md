@@ -34,6 +34,10 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    before reporting (BEAR-N01 to N03).
 7. The card in the channel ends green with the spreadsheet, or red with what to do.
 
+**Row order.** The spreadsheet's rows follow the part photos. On the website, and inside a zip posted in Discord,
+that is the order the photos were taken (the time the camera saves in each), whatever their file names; photos with
+no time saved go last, in upload order. Photos posted straight into a Discord channel keep the order they were posted.
+
 **Titles.** Each priced line starts with the part's own eBay title, laid out for its kind of part
 (`run_steps/listing_title.py`):
 

@@ -172,8 +172,9 @@ spending more than that; the OpenRouter key's own cap is the real limit (`BEAR-K
 
 **Where things are:** each run is in
 `/var/lib/bear/runs/<channel>-<id>/<folder>-<date-time>/`: `photos/` (every photo in the folder,
-each one a part, `001.jpg`, … in upload order; a zip's photos sit at the zip's place, in their name
-order inside it), `zips/` (every zip uploaded to the folder, as it was, kept to look into later),
+each one a part, `001.jpg`, … in upload order; a zip's photos sit at the zip's place, in the order
+they were taken (those with no time saved in them last, as stored in the zip); a website folder's run numbers all of them in the order they were taken),
+`zips/` (every zip uploaded to the folder, as it was, kept to look into later),
 `photos.tsv` (which Discord message each photo came from, and for a zip the photo's name inside it,
 so a spreadsheet row can be traced back), `results/` (`results.xlsx`, `agent2_results.md`, `trace.json`, …), `bear.log` and
 `spend.jsonl` (the call log: every model, Jev and eBay call the folder made, what it found and cost).
@@ -374,9 +375,11 @@ Discord's upload limits. Why it is built this way: [adr/0001](adr/0001-bear-webs
 
 - **A folder:** New Folder, type its name (kept exactly as typed; it names the spreadsheet) and the car
   (make first; cars typed before are offered). Then drop part photos or zips on the upload box, in as many
-  goes as you like: each upload goes on the end, in file-name order, and a zip's photos go where the zip
-  was. HEIC, other files, and photos over 60 MB (zips over 2 GB) are turned away by name. × takes a photo
-  out. The name and car can be changed until it is processing.
+  goes as you like. The folder's photos, and so the spreadsheet's rows, are in the order they were taken
+  (the time the camera saves in each photo), whatever their file names, even across uploads. Photos with
+  no time saved in them (screenshots, or pictures some apps have re-saved) go after the rest, in the order
+  they were uploaded (inside a zip, as the zip stores them). HEIC, other files, and photos over 60 MB (zips over 2 GB) are turned away by name.
+  × takes a photo out. The name and car can be changed until it is processing.
 - **Process Folder** runs it like `/run`: it waits for a place if 2 folders (Discord's or the website's)
   are already running, then the spreadsheet appears in Run History. **Process Again** runs the same
   folder again, as a new run. A run that fails says its error code.
