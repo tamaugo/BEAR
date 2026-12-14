@@ -94,16 +94,29 @@ def all_at_once(fn, jobs, workers=6):
         return list(ex.map(run, jobs))
 
 
+_spend_cache = {"path": None, "mtime_ns": None, "size": None, "total": 0.0}
+
+
 def log_spend(kind, model, cost, extra=None, usage=None):
     """One call log line: what was called, its cost and the token counts (prompt, completion, reasoning)
     when known, the log_as fields (step, photo, why), and extra (tag, what it found, seconds, error,
     pushed_back)."""
-    with LEDGER.open("a") as f:
-        f.write(json.dumps({"t": time.time(), "kind": kind, "model": model, "cost": cost, **tokens(usage),
-                            **getattr(_log_fields, "fields", {}), **(extra or {})}) + "\n")
+    amt = float(cost or 0)
+    line = json.dumps({"t": time.time(), "kind": kind, "model": model, "cost": cost, **tokens(usage),
+                       **getattr(_log_fields, "fields", {}), **(extra or {})}) + "\n"
+    with _spend_lock:
+        with LEDGER.open("a") as f:
+            f.write(line)
+        if _spend_cache["path"] == LEDGER:
+            try:
+                st = LEDGER.stat()
+                _spend_cache["total"] += amt
+                _spend_cache["mtime_ns"] = st.st_mtime_ns
+                _spend_cache["size"] = st.st_size
+            except OSError:
+                _spend_cache["path"] = None
     buckets = getattr(_thread_spend, "buckets", None)
     if buckets:
-        amt = float(cost or 0)
         with _spend_lock:   # helper threads from all_at_once add to the same totals
             for b in buckets:
                 b[0] += amt
@@ -112,7 +125,17 @@ def log_spend(kind, model, cost, extra=None, usage=None):
 def total_spend():
     if not LEDGER.exists():
         return 0.0
-    return sum(json.loads(l).get("cost") or 0 for l in LEDGER.read_text().splitlines() if l.strip())
+    with _spend_lock:
+        try:
+            st = LEDGER.stat()
+        except OSError:
+            return 0.0
+        if (_spend_cache["path"] == LEDGER and _spend_cache["mtime_ns"] == st.st_mtime_ns
+                and _spend_cache["size"] == st.st_size):
+            return _spend_cache["total"]
+        total = sum(json.loads(l).get("cost") or 0 for l in LEDGER.read_text().splitlines() if l.strip())
+        _spend_cache.update(path=LEDGER, mtime_ns=st.st_mtime_ns, size=st.st_size, total=total)
+        return total
 
 
 _SPEND_AT_IMPORT = total_spend()  # per-run cap: only spend since this process started counts
@@ -418,16 +441,74 @@ def log_failed(kind, model, tag, t0, err, pushed=0):
                                **pushed_back_field(pushed)})
 
 
-def img_data_uri(path, max_side=1600, rotate=0):
+_img_lock = threading.Lock()
+_base_img_cache = {}   # (path_str, mtime_ns, size) -> 1600px RGB PIL image
+_b64_cache = {}        # (path_str, mtime_ns, size, max_side, quality, rotate) -> base64 JPEG string
+_BASE_CACHE_MAX = 64
+_B64_CACHE_MAX = 256
+
+
+def _photo_stat_key(path):
+    p = str(path)
+    try:
+        st = os.stat(p)
+        return (p, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _base_image(path, max_side):
+    """Open, EXIF-transpose and convert a photo once, reusing a cached 1600px RGB copy across
+    rotated reads, photo checks and search-by-photo calls."""
     from PIL import Image, ImageOps
+    skey = _photo_stat_key(path)
+    if skey and max_side <= 1600:
+        with _img_lock:
+            cached = _base_img_cache.get(skey)
+        if cached is not None:
+            return cached.copy()
+    with Image.open(path) as raw:
+        if max_side <= 1600 and raw.format == "JPEG":
+            raw.draft("RGB", (1600, 1600))
+        im = ImageOps.exif_transpose(raw).convert("RGB")
+    if skey and max_side <= 1600:
+        im.thumbnail((1600, 1600))
+        with _img_lock:
+            if len(_base_img_cache) >= _BASE_CACHE_MAX:
+                _base_img_cache.pop(next(iter(_base_img_cache)))
+            _base_img_cache[skey] = im
+        return im.copy()
+    return im
+
+
+def img_b64(path, max_side=1600, quality=88, rotate=0):
+    """Base64-encoded JPEG of a photo, resized to max_side and rotated if asked. Reuses the cached
+    result for the same file and settings so a photo is decoded and resized once per run."""
     import io
-    im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    skey = _photo_stat_key(path)
+    ckey = (skey, max_side, quality, rotate) if skey else None
+    if ckey:
+        with _img_lock:
+            cached = _b64_cache.get(ckey)
+        if cached is not None:
+            return cached
+    im = _base_image(path, max_side)
     if rotate:
         im = im.rotate(rotate, expand=True)
     im.thumbnail((max_side, max_side))
     buf = io.BytesIO()
-    im.save(buf, "JPEG", quality=88)
-    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    im.save(buf, "JPEG", quality=quality)
+    encoded = base64.b64encode(buf.getvalue()).decode()
+    if ckey:
+        with _img_lock:
+            if len(_b64_cache) >= _B64_CACHE_MAX:
+                _b64_cache.pop(next(iter(_b64_cache)))
+            _b64_cache[ckey] = encoded
+    return encoded
+
+
+def img_data_uri(path, max_side=1600, rotate=0):
+    return "data:image/jpeg;base64," + img_b64(path, max_side=max_side, quality=88, rotate=rotate)
 
 
 # ---------------- Jev ----------------

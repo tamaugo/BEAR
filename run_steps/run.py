@@ -38,21 +38,26 @@ def read_failure(path, e):
     return FAIL_READ
 
 
-READ_WORKERS = 20    # photos read at once in read_all
-PRICE_WORKERS = 20   # parts priced at once in main
+READ_WORKERS = 40    # photos read at once in read_all
+PRICE_WORKERS = 40   # parts priced at once in main
 
 
-def read_all(photos, read, tick=None):
+def read_all(photos, read, tick=None, on_read=None):
     """{name: the photo read read} for every photo, read READ_WORKERS at a time. One photo that can't be read (a
     corrupt image, or a model call that fails after all its retries) becomes a FAILED row instead
     of ending the run: returns (reads, {name: (FAILED reason, error text)}). Errors that would hit
-    every photo (stops_run), or every photo failing, still stop the run as before."""
+    every photo (stops_run), or every photo failing, still stop the run as before.
+    When on_read(photo, read_data) is given, it is called as soon as each photo's read succeeds so
+    later steps can start without waiting for the rest of the folder to finish reading."""
     errors = {}
 
     def one(p):
         try:
             with c.log_as(step="photo read", photo=p.name):
-                return read(p)
+                res = read(p)
+            if on_read:
+                on_read(p, res)
+            return res
         except Exception as e:
             if stops_run(e):
                 raise
@@ -69,6 +74,8 @@ def read_all(photos, read, tick=None):
             with c.log_as(step="photo read", photo=p.name):
                 reads[p.name] = read(p)
             del errors[p.name]
+            if on_read:
+                on_read(p, reads[p.name])
         except Exception as e:
             if stops_run(e):
                 raise
@@ -245,18 +252,22 @@ def process_number(name, s1, vehicle, make, photo_path=None):
 
 
 def check_number(s1, v, vehicle, photo_path, tr):
-    """One number through the checks, cheapest first. (number, listing, pick info) when it passes all
-    of them, else None. What each check said goes in the run notes."""
-    ok, info = pick_and_price.type_check(s1, v["listings"], vehicle)
+    """One number through the checks, run at the same time and judged in order (part-type check,
+    photo check, listing check). (number, listing, pick info) when it passes all of them, else None.
+    What each check said goes in the run notes."""
+    jobs = [
+        lambda: pick_and_price.type_check(s1, v["listings"], vehicle),
+        (lambda: retry_hard_reads.visual_gate(str(photo_path), v)) if photo_path else (lambda: True),
+        lambda: pick_and_price.listing_match(s1, v["listings"], vehicle),
+    ]
+    (ok_type, info), ok_gate, scored = c.all_at_once(lambda fn: fn(), jobs, workers=3)
     tr["type_check"].append({"text": v["text"], **info})
-    if not ok:
+    if not ok_type:
         return None
     if photo_path:
-        ok = retry_hard_reads.visual_gate(str(photo_path), v)
-        tr["gate"]["tried"].append((v["text"], ok))
-        if not ok:
+        tr["gate"]["tried"].append((v["text"], ok_gate))
+        if not ok_gate:
             return None
-    scored = pick_and_price.listing_match(s1, v["listings"], vehicle)
     tr["scored"] = [((it.get("legacyItemId") or it.get("itemId")), round(p, 2), it.get("title"),
                      it["price"]["value"], it.get("condition")) for it, p in scored]
     item, pinfo = pick_and_price.pick_listing(scored, v["text"], vehicle)
@@ -293,23 +304,29 @@ def main():
     print(f"{len(photos)} photos to price. This takes a few minutes for a big job.", file=sys.stderr, flush=True)
     S1 = json.loads(Path(s1_cache).read_text()) if s1_cache else {}
     rest = photos
-    if not s1_cache:
-        reads, unread = read_all(rest, lambda p: read_photos.read_photo_cached(p, vehicle),
-                                 progress("Reading part numbers", len(rest)))
-        S1.update(reads)
-    else:
-        unread = {}
-    (out_dir / "stage1.json").write_text(json.dumps(S1, indent=1))
-    lines, trace = {}, {}
-    for name, (why, err) in unread.items():
-        lines[name], trace[name] = f"{name} | {why}", {"error": err}
-    rest = [p for p in rest if p.name not in unread]
+    lines, trace, futs = {}, {}, {}
+    futs_lock = threading.Lock()
+    tick_price = progress("Pricing on eBay", len(rest))
     with cf.ThreadPoolExecutor(PRICE_WORKERS) as ex:
-        futs = {ex.submit(process, p.name, S1.get(p.name), vehicle, make, p): p.name for p in rest}
-        tick = progress("Pricing on eBay", len(rest))
-        for f in futs:
-            f.add_done_callback(tick)
-        for f in futs:
+        def submit_price(p, read_data):
+            fut = ex.submit(process, p.name, read_data, vehicle, make, p)
+            fut.add_done_callback(tick_price)
+            with futs_lock:
+                futs[fut] = p.name
+
+        if not s1_cache:
+            reads, unread = read_all(rest, lambda p: read_photos.read_photo_cached(p, vehicle),
+                                     progress("Reading part numbers", len(rest)), on_read=submit_price)
+            S1.update(reads)
+        else:
+            unread = {}
+        (out_dir / "stage1.json").write_text(json.dumps(S1, indent=1))
+        for name, (why, err) in unread.items():
+            lines[name], trace[name] = f"{name} | {why}", {"error": err}
+        if s1_cache:
+            for p in rest:
+                submit_price(p, S1.get(p.name))
+        for f in list(futs):
             try:
                 lines[futs[f]], trace[futs[f]] = f.result()
             except Exception as e:

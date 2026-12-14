@@ -33,12 +33,7 @@ FRONT REAR LEFT RIGHT DIESEL PETROL ENGINE SENSOR PUMP MODULE ASSEMBLY X1 1X PCS
 
 
 def _b64(path, side):
-    from PIL import Image, ImageOps
-    im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-    im.thumbnail((side, side))
-    buf = io.BytesIO()
-    im.save(buf, "JPEG", quality=85)
-    return base64.b64encode(buf.getvalue()).decode()
+    return c.img_b64(path, max_side=side, quality=85)
 
 
 def search_by_image(path, limit=50):
@@ -158,8 +153,8 @@ def main(run_dir, photo_dir, vehicle):
                 out.append(look_alike_line(vehicle, names[hid], s, img))
                 n_hints += 1
     (run / "results_sheet.txt").write_text("\n".join(out) + "\n")
-    subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"), str(run / "results_sheet.txt"),
-                    str(run / "results.xlsx")], capture_output=True, text=True, check=True)
+    import write_spreadsheet
+    write_spreadsheet.write_file(str(run / "results_sheet.txt"), str(run / "results.xlsx"))
     return n_hints
 
 

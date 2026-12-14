@@ -215,11 +215,11 @@ def time_folder(kind, n, quick):
                 return fn(j)
             return original_all_at_once(job, jobs, workers)
 
-        def read_all(photos, read, tick=None):
+        def read_all(photos, read, tick=None, on_read=None):
             def one(p):
                 clock.local.part = p.name
                 return read(p)
-            return run_read_all(photos, one, tick)
+            return run_read_all(photos, one, tick, on_read=on_read)
         run_read_all = run.read_all
 
         log = io.StringIO()

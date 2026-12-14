@@ -185,9 +185,4 @@ def judged_listings(scored):
 
 
 def _photo_b64(photo_path):
-    from PIL import Image, ImageOps
-    im = ImageOps.exif_transpose(Image.open(photo_path)).convert("RGB")
-    im.thumbnail((1024, 1024))
-    buf = io.BytesIO()
-    im.save(buf, "JPEG", quality=85)
-    return base64.b64encode(buf.getvalue()).decode()
+    return c.img_b64(photo_path, max_side=1024, quality=85)
