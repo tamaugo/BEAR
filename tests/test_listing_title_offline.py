@@ -136,6 +136,11 @@ def car_checks():
         ("Kia Venga MK1 2012 1.4 Petrol Engine code G4FA",   # the words "Engine code" never reach the model
          {"make": "Kia", "model": "Venga", "generation": "MK1", "year": "2012", "engine": "1.4 Petrol",
           "engine_code": "G4FA"}),
+        ("KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL GEARBOX COLOR CODE: SILVER (9S) ENGINE CODE: G4FA",
+         {"make": "Kia", "model": "Venga", "generation": "MK1", "year": "2012", "engine": "1.4 Petrol",
+          "gearbox": "5 Speed Manual Gearbox", "colour": "Silver 9S", "engine_code": "G4FA"}),
+        ("FORD FIESTA 2012 COLOUR: PANTHER BLACK",   # the maker's name for the colour after the label
+         {"make": "Ford", "model": "Fiesta", "year": "2012", "colour": "Panther Black"}),
         ("VW GOLF ENGINE: CAYC 2012 1.6 TDI",
          {"make": "VW", "model": "Golf", "engine_code": "CAYC", "year": "2012", "engine": "1.6 TDI"}),
         ("CITROEN C4 GRAND PICASSO 13-18 1.6 HDI DIESEL",
@@ -146,12 +151,15 @@ def car_checks():
     check("the label 'Engine code' is not in the title",
           title("Kia Venga MK1 2012 1.4 Petrol Engine code G4FA", "interior", "Wiring Loom Cable Lead", "918601P111"),
           "KIA VENGA MK1 2012 1.4 PETROL - Wiring Loom Cable Lead 918601P111")
+    check("the label 'Color code' is not in the title",
+          title("KIA VENGA MK1 2012 COLOR CODE: SILVER (9S)", "exterior", "Off Side Front Wing Panel", "841101P000"),
+          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000")
     check("a | in the car never reaches the line", "|" in title("FORD FIESTA|1.4 PETROL", "engine", "Egr", "1"),
           False)
     # No word typed is lost: every word of the car (except a lone dash) is in one of its fields.
     for car, _ in cases:
-        typed = {w.upper() for w in car.replace(" - ", " ").replace("PAINT CODE ", "").upper()
-                 .replace("ENGINE CODE ", "").replace("ENGINE: ", "").split()}
+        labels = {"PAINT", "COLOUR", "COLOR", "ENGINE", "CODE"}     # left out on purpose
+        typed = {w.strip(",;:()").upper() for w in car.replace(" - ", " ").split()} - labels
         placed = " ".join(T.car_details(car).values()).upper()
         missing = {w for w in typed if w not in placed}
         check(f"no word lost from {car!r}", missing, set())
