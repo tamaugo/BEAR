@@ -126,12 +126,12 @@ class World:
         if tag == "title_language":
             self.clock.wait("title language")
             return json.dumps({"not_english": []}), {}
-        if tag == "clean_names":
+        if tag in ("clean_names", "null_part_id_clean_names"):
             self.clock.wait("part names")
             items = json.loads(messages[-1]["content"].rsplit("Items:\n", 1)[1])
             return json.dumps({"names": {k: next((n for n in NAMES if n in (it.get("title") or "")), "Part")
                                          for k, it in items.items()}}), {}
-        if tag == "part_kinds":
+        if tag in ("part_kinds", "null_part_id_part_kinds"):
             self.clock.wait("kind of part")
             items = json.loads(messages[-1]["content"].rsplit("Items:\n", 1)[1])
             return json.dumps({"kinds": {k: "interior" for k in items}}), {}

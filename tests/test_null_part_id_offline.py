@@ -394,7 +394,7 @@ def spreadsheet_test_mode_checks():
         if "title_language" in (kw.get("tag") or ""):
             return json.dumps({"not_english": []}), {}
         items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
-        if kw.get("tag") == "part_kinds":
+        if "part_kinds" in (kw.get("tag") or ""):
             return json.dumps({"kinds": {k: "interior" for k in items}}), {}
         out = {}
         for k, v in items.items():
@@ -535,7 +535,7 @@ def spreadsheet_on_mode_checks():
         if "title_language" in (kw.get("tag") or ""):
             return json.dumps({"not_english": []}), {}
         items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
-        if kw.get("tag") == "part_kinds":
+        if "part_kinds" in (kw.get("tag") or ""):
             return json.dumps({"kinds": {k: "interior" for k in items}}), {}
         out = {}
         for k, v in items.items():
@@ -588,7 +588,7 @@ def spreadsheet_on_mode_checks():
           (sorted(rows[3][1]), set(rows[3][1].values())), (["A", "B", "C", "D", "E"], {"FFD9E1F2"}))
     check("on mode sheet: fallback 003 replaced by cleaned orange look-alike",
           (rows[4][0]["A"], rows[4][0]["B"], set(rows[4][1].values())),
-          (f"{V} - Door Lock Catch", "19.99", {"FFFFF2CC"}))
+          ("MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Door Lock Catch", "19.99", {"FFFFF2CC"}))
     check("on mode sheet: no raw title text in look-alike", "GENUINE" in rows[4][0]["A"], False)
     check("on mode sheet: fallback 004 with no look-alikes says none found, orange",
           (rows[5][0]["A"], set(rows[5][1].values())),
