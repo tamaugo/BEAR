@@ -26,3 +26,7 @@ pipeline/
 
 # Made by `python3 discordbot/preview_posts.py`; make it again whenever you need it
 discordbot/preview_posts.html
+
+# Local Mac part-review app build files (created on first launch)
+review_parts/app/node_modules/
+review_parts/app/mac_ocr
