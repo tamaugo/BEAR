@@ -29,7 +29,7 @@ BEAR is built with Grok, Grok Build, Antigravity CLI, Claude CLI and Codex.
 | `website/` | The BEAR website (its own service on the server, reached through Tailscale); `preview_website.py` shows it with made-up runs, for screenshots |
 | `review_parts/` | Local macOS split-window app for hand-checking part photos with Apple Vision OCR, auto-capitalised names, `.99` prices, and built-in eBay UK + Google tabs (`start_mac.command`) |
 | `tests/` | Free offline tests: `python3 tests/run_all.py`; and `time_the_run.py`, which times a folder through the `/run` steps and shows which step takes longest (free, no key) |
-| `docs/` | The guides above, Jev's answers (`jev-api.md`), the null part answer key (`null-part-answer-key.md`), the live test plan (`live-test-plan.md`), decisions and why (`adr/`), notes for agents (`agents/`) and older, dated plans (`history/`) |
+| `docs/` | The guides above, Jev's answers (`jev-api.md`), the null part answer key (`null-part-answer-key.md`), the live test plan (`live-test-plan.md`), the hand-checked answer key (`hand-checked-answer-key.md`, `hand-checked-answers.jsonl`), decisions and why (`adr/`), notes for agents (`agents/`) and older, dated plans (`history/`) |
 | `GLOSSARY.md` | BEAR's words |
 | `AGENTS.md`, `CLAUDE.md` | Rules for anyone working on the repo (`CLAUDE.md` just points to `AGENTS.md`) |
 | `VERSION`, `CHANGELOG.md` | The version number and what changed |
