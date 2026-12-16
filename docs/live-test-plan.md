@@ -87,26 +87,23 @@ Work through these steps **in order**. Do not jump ahead to new features or merg
 
 ### Step 1: Build the local hand-review tool & grow the test set
 
-Build a fast **local review app** so the owner can upload folders of part photos themselves and verify parts by hand in short, low-pressure sessions with **zero BEAR/AI guesses touching the answers**:
+Build a fast **local review app** so the owner can upload folders of part photos themselves and bang through parts in short, low-pressure sessions with **zero BEAR/AI guesses touching the answers**:
 
-- **Folder upload:** Owner picks or drags in a folder of part photos themselves and enters the car info once for the folder.
+- **Folder upload:** Owner uploads a folder of part photos themselves and enters the **car info once for the whole folder** (never touched per part).
 - **Three-pane layout (no alt-tabbing):**
-  1. **Left pane — Image viewer + OCR helper:**
-     - Large part photo with one-key **Rotate** (`R`) and **Zoom/Pan** so small or cast numbers are easy to read.
-     - **Built-in OCR helper** (local OCR such as Apple Vision on Mac or Tesseract — or drag a selection over the label to read just that part number) that shows the detected text with 1-click copy into the part number field. Never auto-saves unchecked text, so the answer key stays 100% human-verified.
-  2. **Middle pane — Clean entry form (never pre-filled with BEAR's guesses):**
-     - **Car info** (pre-filled for the folder, editable)
-     - **Part number(s)** — type it, copy from OCR, or press one key (`N`) for **No number / null part**
-     - **Part name** — plain English with autocomplete from names already typed in this session (so repeat relays/switches/handles take 1 second)
-     - **Price** — the checked UK eBay price
-     - **Kind of part** — 1-key tap (`1` Engine, `2` Suspension, `3` Interior, `4` Exterior)
-     - **Skip / unusable photo** (`S`) — marks blurry or non-part photos out of the test set
-  3. **Right pane — Built-in eBay UK panel (no alt-tabbing):**
-     - eBay UK (`ebay.co.uk`) blocks being embedded inside a normal browser `<iframe>`, so build this as either:
-       - a **desktop split-window app** (e.g. `pywebview` / Electron) with a real embedded `ebay.co.uk` browser pane right next to the form that auto-searches `<car> <part number or name>`, **or**
-       - a **live eBay UK results pane** inside the page (using eBay UK search) showing listing photos, titles and prices with 1-click fill for price + listing link.
-     - Confirm which style the owner prefers before coding Step 1 (recommended: desktop split-window with real `ebay.co.uk` embedded, since it gives the exact eBay UK page with zero alt-tabbing).
-- **Auto-saves after every part** (Enter saves and jumps straight to the next photo) with a clear progress counter (`34 / 108 done`) and resume support.
+  1. **Left pane — Image viewer + local OCR:**
+     - Large part photo with one-key **Rotate** (`R`, re-runs OCR automatically) and **Zoom/Pan** so small or cast numbers are easy to read.
+     - **Automatic local OCR** (e.g. Apple Vision on Mac or Tesseract — no AI, zero cost) runs on each photo as it loads (and preloads the next photo in the background so switching is instant). Detected codes appear as **1-click chips** under the photo: click a chip to fill the Part Number box and trigger the eBay UK search. Also allow dragging a box over a label to OCR just that area. Never auto-saves unchecked text, so the answer key stays 100% human-verified.
+  2. **Middle pane — Minimal 3-field form (never pre-filled with BEAR's guesses):**
+     - **Part number(s)** — type it, click an OCR chip, or press `N` for **No number / null part**
+     - **Part name** — plain part name only (no car info, no formatting by hand). Auto-formats to Title Case (`door lock switch` → `Door Lock Switch`, keeping acronyms like `ABS`, `ECU`, `MAF`, `EGR`, `LED` uppercase), with autocomplete + 1-click chips for recently used names in this folder (relays, door handles, window switches)
+     - **Price** — checked UK eBay price, with quick-fill chips for common prices (`19.99`, `24.99`, `29.99`, `34.99`, `39.99`, `49.99`) and auto-`.99` shorthand when typing whole pounds (e.g. `24` → `24.99`)
+     - **One-key helpers:** **Same as last part** (`D`) for duplicate parts in a folder, **Skip / unusable photo** (`S`), and **Back** (`←`) to fix the previous part anytime
+  3. **Right pane — Built-in browser with two tabs: eBay UK + Google (no alt-tabbing):**
+     - **eBay UK tab** and **Google tab** side by side inside the same window — switch with 1 click or a hotkey.
+     - Both tabs auto-search `<car> <part number>` (or `<car> <part name>` for a null part) as soon as the number or name is entered — zero copy-pasting.
+     - Because both `ebay.co.uk` and `google.co.uk` block being embedded inside a normal web page `<iframe>`, build this as a **desktop split-window app** (e.g. Electron or `pywebview`) with a real embedded browser pane.
+- **Keyboard-first & instant:** `Tab` flows `Part Number → Part Name → Price → Enter` (saves and jumps straight to the preloaded next photo). Auto-saves after every part with a progress bar (`34 / 108 done`) and resume support.
 - **Load the 77 boss-checked parts first** as the starting core of the `working` set, then add more folders in chunks until:
   - `working` set reaches **200–250 parts** (5–6+ cars)
   - `exam` set reaches **100–150 parts** (2–3 separate cars, kept untouched)
