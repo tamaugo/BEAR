@@ -97,6 +97,7 @@ explain things in plain English.
 | `docs/discord-posts.md` | How every Discord post looks, and why | Live |
 | `docs/jev-api.md` | How Jev's answers look, and its smoke test | Live |
 | `docs/null-part-answer-key.md` | The right answer for each null part test photo, its layout, and how to score a run | Live (testing) |
+| `docs/live-test-plan.md` | Step-by-step plan for the human-verified live test set, glossary review, head-to-head scoring and getting back to 98% accuracy | Live (testing) |
 | `docs/agents/` | How agent skills use the issue tracker, labels and glossary | Live |
 | `docs/history/` | Earlier plans, research and checks, dated; may be out of date | History |
 | `docs/adr/` | Decisions that are hard to undo, and why they were made | Live |
