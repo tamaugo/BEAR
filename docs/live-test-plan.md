@@ -89,6 +89,7 @@ Work through these steps **in order**. Do not jump ahead to new features or merg
 
 Build a fast **local review app** so the owner can upload folders of part photos themselves and bang through parts in short, low-pressure sessions with **zero BEAR/AI guesses touching the answers**:
 
+- **Platform:** **macOS** — use Apple Vision (built into macOS, fast, offline, free) for local OCR, and a native desktop split-window (e.g. Electron or `pywebview` with WKWebView) so both `ebay.co.uk` and `google.co.uk` run natively in tabs with zero `iframe` blocks.
 - **Folder upload:** Owner uploads a folder of part photos themselves and enters the **car info once for the whole folder** (never touched per part).
 - **Three-pane layout (no alt-tabbing):**
   1. **Left pane — Image viewer + local OCR:**
