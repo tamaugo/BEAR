@@ -24,12 +24,20 @@ Starting point: **77 boss-checked parts** (valid to test against right now).
 - Rare problem cases (cast-metal numbers, two-line labels, painted exterior panels, tricky switches, null parts) only have a handful of examples each — too few to tell if a fix really worked or just got lucky.
 - If you keep fixing BEAR against the exact same parts, you can accidentally tune BEAR to pass those specific photos instead of real new folders.
 
-### Target test set size: **300–400 human-verified parts total**, split into two sets
+### Target test set size: **250–300 human-verified parts total**, split into three tiers to keep API cost low
 
-| Set | Target size | Cars | How it is used |
-|---|---|---|---|
-| **Working test set** | **200–250 parts** (starting with the 77 already checked, then adding 125–175 more) | At least **5–6 different cars/makes** | Run **head-to-head** on every accuracy change (`discord-bear` vs branch on the same day). 1 part = ~0.5%. Costs roughly £1–£2 per head-to-head run. |
-| **Held-out exam set** | **100–150 parts** | **2–3 completely different cars** not in the working set | **Never looked at while writing fixes.** Only run at milestones (when the working set hits 95%+ and 98%) to prove BEAR truly gets 98% on brand-new cars and parts. |
+Running 73 real parts on BEAR today costs about **20p (~$0.26)**, so 200 parts once is ~60p–£1. To avoid burning API credit while iterating, use **three tiers** instead of running all 200 parts on every tweak:
+
+| Tier | Target size | Cars | Cost per run | How it is used |
+|---|---|---|---|---|
+| **Tier 1 — Fast check** | **30–40 parts** (subset of the working set) | Mix of all working cars | **~10–15p** | Used while tinkering on a fix: the nastiest failure cases (look-alike swaps, two-line labels, cast metal, bad seller titles, coloured parts, null parts) plus ~10 easy parts to catch regressions. |
+| **Tier 2 — Full working set** | **150–200 parts** (starting with the 77 boss-checked + 22 Mazda 6 Mk2 = 99 already verified) | At least **5–6 different cars/makes** | **~50p–£1** | Run **once** before approving & merging a change that already passed Tier 1. 1 part = ~0.5%. |
+| **Tier 3 — Held-out exam set** | **80–100 parts** | **2–3 completely different cars** not in the working set | **~30–50p** | **Never looked at while writing fixes.** Only run 2–3 times total (e.g. when Tier 2 hits 95% and 98%) to prove BEAR truly works on brand-new cars. |
+
+**Extra cost-savers built into the runner:**
+- **Save one baseline per day:** Run `discord-bear` once for the day and compare branch runs against that saved baseline instead of re-running baseline on every branch (cuts cost in half).
+- **Reuse cached earlier steps:** BEAR already caches eBay searches for 24 hours and saves photo reads. When testing a **naming, colour or title** change, reuse saved reads and eBay listings so testing all 200 parts costs **~2–5p**.
+- **Hard spend cap:** The test runner prints the estimated cost first and stops automatically if a run ever hits the cap (e.g. £1).
 
 ### Target mix across the working set
 
@@ -127,6 +135,14 @@ For each step, answer two questions with the owner:
 
 Update [GLOSSARY.md](../GLOSSARY.md) and [docs/how-bear-works.md](how-bear-works.md) so the rules are simple, clear and agreed before touching code.
 
+**Decisions locked in during Step 2:**
+- **Golden rule + fallback:** Never sneak a wrong trusted line into the master sheet, and always give shaded orange fallback info when BEAR isn't sure.
+- **Models to test on the live set:** `tencent/hy4-flash` (reasoning off) for the photo check (gate) and naming, plus stronger vision readers for **the photo read**.
+- **Hard-read retry timing:** Only run look-alike swaps when **0 eBay listings** are found for the directly-read number (not when 1–2 real listings already exist).
+- **Pick and price + null part ID:** Keep the three checks, the `x.99` rounding / `19.99` floor, and **null part ID**.
+- **Boss's 4 title layouts:** Keep them, and iron out any miscommunications once we see real scored examples.
+- **Colours in part names:** Keep colours when they match the **part photo** (mirrors, handles, flaps, coloured trim affect price); only block wrong colours copied from a seller's listing. *(Do not merge PR `#202` as-is, because it strips all colours.)*
+
 ### Step 3: Build the head-to-head live runner & measure the true baseline
 
 1. **Build on PR `#200`'s whole-folder scorer** (`run_steps/score_null_parts.py --all`) and extend it to also check title layout / 80-character rules and cost per part from `spend.jsonl`.
@@ -162,16 +178,16 @@ Update [GLOSSARY.md](../GLOSSARY.md) and [docs/how-bear-works.md](how-bear-works
 
 ## Progress checklist (for the next agent)
 
-- [ ] **Step 0:** Confirm `discord-bear` freeze with owner (no non-testing merges)
-- [ ] **Step 1a:** Build the offline local browser hand-review tool
-- [ ] **Step 1b:** Import the 77 boss-checked parts into the `working` test set
-- [ ] **Step 1c:** Owner hand-checks additional folders to reach 200–250 `working` parts (5–6+ cars)
-- [ ] **Step 1d:** Owner hand-checks 100–150 `exam` parts (2–3 separate cars, kept untouched)
-- [ ] **Step 2:** Walk through [GLOSSARY.md](../GLOSSARY.md) and every `/run` step with owner; simplify & update docs
-- [ ] **Step 3a:** Review/merge PR `#200` and add head-to-head live comparison + scorecard output
+- [x] **Step 0:** Confirm `discord-bear` freeze with owner (no non-testing merges)
+- [x] **Step 1a:** Build the local Mac split-window review app (`review_parts/`, PR `#206`)
+- [ ] **Step 1b:** Import the 77 boss-checked parts alongside the 22 hand-checked Mazda 6 Mk2 parts (PR `#207`) into the `working` test set
+- [ ] **Step 1c:** Owner hand-checks additional folders in ~20-part chunks to reach 150–200 `working` parts (5–6+ cars) + pick the 30–40 part **Tier 1 Fast check** subset
+- [ ] **Step 1d:** Owner hand-checks 80–100 `exam` parts (2–3 separate cars, kept untouched)
+- [x] **Step 2:** Walk through [GLOSSARY.md](../GLOSSARY.md) and every `/run` step with owner; update `GLOSSARY.md` (PR `#208`)
+- [ ] **Step 3a:** Review/merge PR `#200` and add the tiered head-to-head live runner + scorecard + spend cap
 - [ ] **Step 3b:** Run baseline comparison: today's `discord-bear` vs before `#134` (title layouts) and before `#177` (null part ID)
-- [ ] **Step 4:** Prune parked PRs and work through failure buckets one at a time, head-to-head proved
-- [ ] **Step 5:** Pass the held-out exam set at target accuracy, then unfreeze other work
+- [ ] **Step 4:** Prune parked PRs and work through failure buckets one at a time, proved on Tier 1 (~10–15p) then Tier 2 before merge
+- [ ] **Step 5:** Pass the held-out Tier 3 exam set at target accuracy, then unfreeze other work
 
 ---
 
