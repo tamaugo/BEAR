@@ -24,10 +24,10 @@ fi
 cd "$APP_DIR"
 if [ ! -f "node_modules/electron/path.txt" ]; then
   echo "First-time setup: installing the desktop window (takes about 30 seconds)..."
-  rm -rf node_modules/electron
-  npm install --no-audit --no-fund --ignore-scripts=false
+  npm install --no-audit --no-fund
   if [ ! -f "node_modules/electron/path.txt" ] && [ -f "node_modules/electron/install.js" ]; then
-    node node_modules/electron/install.js
+    echo "Downloading Electron for macOS..."
+    (cd node_modules/electron && node install.js)
   fi
 fi
 
