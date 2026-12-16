@@ -214,6 +214,17 @@ function scheduleAutoSearch(immediate = false) {
   }
 }
 
+function applyOcrCode(code, focusName = true) {
+  const clean = String(code || '').trim();
+  if (!clean) return;
+  setNullMode(false);
+  el.pnInput.value = clean;
+  window.reviewApp.copyText(clean);
+  showToast(`Copied ${clean}`);
+  scheduleAutoSearch(true);
+  if (focusName) el.nameInput.focus();
+}
+
 function renderOcrChips(result) {
   el.ocrChips.innerHTML = '';
   if (!result) {
@@ -227,7 +238,7 @@ function renderOcrChips(result) {
   const numbers = result.numbers || [];
   const other = result.other || [];
   el.ocrStatus.textContent = numbers.length || other.length
-    ? `${numbers.length} codes found`
+    ? `${numbers.length} codes found (click to fill + copy)`
     : 'No text found (try Rotate or Crop OCR)';
 
   for (const code of numbers) {
@@ -235,12 +246,7 @@ function renderOcrChips(result) {
     btn.type = 'button';
     btn.className = 'chip chip-number';
     btn.textContent = code;
-    btn.addEventListener('click', () => {
-      setNullMode(false);
-      el.pnInput.value = code;
-      scheduleAutoSearch(true);
-      el.nameInput.focus();
-    });
+    btn.addEventListener('click', () => applyOcrCode(code, true));
     el.ocrChips.appendChild(btn);
   }
   for (const text of other) {
@@ -248,12 +254,7 @@ function renderOcrChips(result) {
     btn.type = 'button';
     btn.className = 'chip chip-other';
     btn.textContent = text;
-    btn.addEventListener('click', () => {
-      setNullMode(false);
-      el.pnInput.value = text;
-      scheduleAutoSearch(true);
-      el.nameInput.focus();
-    });
+    btn.addEventListener('click', () => applyOcrCode(text, true));
     el.ocrChips.appendChild(btn);
   }
 }
@@ -265,6 +266,10 @@ async function runOcrForCurrent(crop = null) {
   const res = await window.reviewApp.runOcr(photo.path, state.rotate, crop);
   if (state.photos[state.index]?.path === photo.path) {
     renderOcrChips(res);
+    if (crop && !res.error) {
+      const top = (res.numbers && res.numbers[0]) || (res.other && res.other[0]);
+      if (top) applyOcrCode(top, true);
+    }
   }
 }
 
@@ -276,7 +281,7 @@ function preloadNext() {
   window.reviewApp.runOcr(nextPhoto.path, 0, null);
 }
 
-async function showPhoto(idx) {
+async function showPhoto(idx, { focusInput = false } = {}) {
   if (!state.photos.length) return;
   state.index = Math.max(0, Math.min(state.photos.length - 1, idx));
   const photo = state.photos[state.index];
@@ -313,7 +318,7 @@ async function showPhoto(idx) {
   }
 
   refreshProgress();
-  el.pnInput.focus();
+  if (focusInput) el.pnInput.focus();
   if (existing && (existing.part_number || existing.part_name)) {
     scheduleAutoSearch(true);
   }
@@ -364,7 +369,7 @@ async function saveCurrent(skipped = false) {
   showToast(skipped ? 'Skipped' : `Saved ${saved.part_name}`);
 
   if (state.index + 1 < state.photos.length) {
-    showPhoto(state.index + 1);
+    showPhoto(state.index + 1, { focusInput: true });
   } else {
     el.savedState.textContent = skipped ? 'Skipped' : 'Saved';
     showToast('Folder complete!');
@@ -610,29 +615,41 @@ el.searchBarInput.addEventListener('keydown', (e) => {
   });
 });
 
-// Global shortcuts (Alt + key works even while typing in inputs)
+// Global shortcuts: arrow keys browse photos; Alt/Cmd+key works even while typing
 window.addEventListener('keydown', (e) => {
-  if (e.altKey) {
+  const active = document.activeElement;
+  const tag = active?.tagName;
+  const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+  if (e.altKey || e.metaKey) {
     const k = e.key.toLowerCase();
-    if (k === 'n') { e.preventDefault(); el.nullBtn.click(); }
-    else if (k === 'd') { e.preventDefault(); el.sameLastBtn.click(); }
-    else if (k === 's') { e.preventDefault(); el.skipBtn.click(); }
-    else if (k === 'r') { e.preventDefault(); el.rotateBtn.click(); }
-    else if (k === 'c') { e.preventDefault(); el.cropOcrBtn.click(); }
-    else if (k === '1') { e.preventDefault(); setActiveTab('ebay'); }
-    else if (k === '2') { e.preventDefault(); setActiveTab('google'); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); showPhoto(state.index - 1); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); showPhoto(state.index + 1); }
+    if (e.altKey && k === 'n') { e.preventDefault(); el.nullBtn.click(); return; }
+    if (e.altKey && k === 'd') { e.preventDefault(); el.sameLastBtn.click(); return; }
+    if (e.altKey && k === 's') { e.preventDefault(); el.skipBtn.click(); return; }
+    if (e.altKey && k === 'r') { e.preventDefault(); el.rotateBtn.click(); return; }
+    if (e.altKey && k === 'c') { e.preventDefault(); el.cropOcrBtn.click(); return; }
+    if (e.altKey && k === '1') { e.preventDefault(); setActiveTab('ebay'); return; }
+    if (e.altKey && k === '2') { e.preventDefault(); setActiveTab('google'); return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); if (inField) active.blur(); showPhoto(state.index - 1); return; }
+    if (e.key === 'ArrowRight') { e.preventDefault(); if (inField) active.blur(); showPhoto(state.index + 1); return; }
     return;
   }
-  const tag = document.activeElement?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const emptyTextInput = tag === 'INPUT' && active.id !== 'carInput' && active.id !== 'searchBarInput' && !active.value;
+    if (!inField || emptyTextInput) {
+      e.preventDefault();
+      if (inField) active.blur();
+      showPhoto(state.index + (e.key === 'ArrowRight' ? 1 : -1));
+      return;
+    }
+  }
+
+  if (inField) return;
   const k = e.key.toLowerCase();
   if (k === 'r') { e.preventDefault(); el.rotateBtn.click(); }
   else if (k === 'c') { e.preventDefault(); el.cropOcrBtn.click(); }
   else if (k === '0') { e.preventDefault(); resetView(); }
-  else if (e.key === 'ArrowLeft') { e.preventDefault(); showPhoto(state.index - 1); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); showPhoto(state.index + 1); }
 });
 
 // Init defaults

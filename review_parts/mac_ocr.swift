@@ -1,6 +1,6 @@
-import AppKit
 import CoreGraphics
 import Foundation
+import ImageIO
 import Vision
 
 struct OCRItem: Codable {
@@ -22,9 +22,19 @@ func printJSON(_ output: OCROutput) {
 }
 
 func loadCGImage(path: String, rotateDegrees: Int, cropRect: CGRect?) -> CGImage? {
-    guard let nsImage = NSImage(contentsOfFile: path) else { return nil }
-    var rect = NSRect(origin: .zero, size: nsImage.size)
-    guard var cgImage = nsImage.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
+    let url = URL(fileURLWithPath: path)
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+
+    // Respect EXIF orientation automatically and downscale huge camera photos to 2200px
+    // so Apple Vision finishes in under a second instead of stalling on 48MP images.
+    let maxPixels = (cropRect != nil) ? 3200 : 2200
+    let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+    ]
+    guard var cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        ?? CGImageSourceCreateImageAtIndex(source, 0, nil) else {
         return nil
     }
 
@@ -45,7 +55,6 @@ func loadCGImage(path: String, rotateDegrees: Int, cropRect: CGRect?) -> CGImage
         ) else { return nil }
 
         ctx.translateBy(x: CGFloat(newWidth) / 2.0, y: CGFloat(newHeight) / 2.0)
-        // Clockwise rotation in visual coordinates is negative in CoreGraphics
         ctx.rotate(by: -CGFloat(turns) * .pi / 180.0)
         ctx.draw(cgImage, in: CGRect(x: -CGFloat(width) / 2.0, y: -CGFloat(height) / 2.0, width: CGFloat(width), height: CGFloat(height)))
         if let rotated = ctx.makeImage() {
@@ -105,6 +114,7 @@ let request = VNRecognizeTextRequest()
 request.recognitionLevel = .accurate
 // Keep language correction off so part numbers like 93700-1P950 are not turned into English words.
 request.usesLanguageCorrection = false
+request.recognitionLanguages = ["en-US"]
 
 let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
 do {
@@ -113,7 +123,6 @@ do {
     let items: [OCRItem] = observations.compactMap { obs in
         guard let top = obs.topCandidates(1).first else { return nil }
         let b = obs.boundingBox
-        // Convert Vision bottom-left box to top-left normalised coordinates
         return OCRItem(
             text: top.string,
             confidence: top.confidence,

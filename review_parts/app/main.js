@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, shell } = require('electron');
 const { execFile } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -207,7 +207,19 @@ function runMacOcr(imagePath, rotateDegrees = 0, crop = null) {
 
     const compiledBin = path.join(__dirname, 'mac_ocr');
     const swiftScript = path.join(__dirname, '..', 'mac_ocr.swift');
-    const ocrArgs = [imagePath, '--rotate', String(rotateDegrees || 0)];
+
+    // Copy to os.tmpdir() first so macOS TCC never blocks the mac_ocr subprocess
+    // when reading part photos inside ~/Downloads, ~/Documents or ~/Desktop.
+    const ext = path.extname(imagePath) || '.jpg';
+    const tmpImg = path.join(os.tmpdir(), `bear-ocr-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
+    try {
+      fs.copyFileSync(imagePath, tmpImg);
+    } catch (copyErr) {
+      resolve({ numbers: [], other: [], error: `Could not read photo: ${copyErr.message}` });
+      return;
+    }
+
+    const ocrArgs = [tmpImg, '--rotate', String(rotateDegrees || 0)];
     if (crop && crop.length === 4) {
       ocrArgs.push('--crop', crop.map((v) => Number(v).toFixed(4)).join(','));
     }
@@ -216,9 +228,11 @@ function runMacOcr(imagePath, rotateDegrees = 0, crop = null) {
     const cmd = useCompiled ? compiledBin : 'swift';
     const args = useCompiled ? ocrArgs : [swiftScript, ...ocrArgs];
 
-    execFile(cmd, args, { timeout: 25000, maxBuffer: 2 * 1024 * 1024 }, (err, stdout) => {
+    execFile(cmd, args, { timeout: 25000, maxBuffer: 2 * 1024 * 1024 }, (err, stdout, stderr) => {
+      try { fs.unlinkSync(tmpImg); } catch (_) { /* ignore */ }
       if (err) {
-        resolve({ numbers: [], other: [], error: 'Local OCR unavailable (type or install Xcode CLT)' });
+        const detail = (stderr || err.message || 'OCR failed').trim().split('\n')[0];
+        resolve({ numbers: [], other: [], error: `Local OCR error: ${detail}` });
         return;
       }
       try {
@@ -314,6 +328,11 @@ ipcMain.handle('save-answer', async (_event, outputDir, record) => {
 
 ipcMain.handle('load-answers', async (_event, outputDir) => {
   return loadAnswers(outputDir || defaultOutputDir());
+});
+
+ipcMain.handle('copy-text', (_event, text) => {
+  clipboard.writeText(String(text || ''));
+  return true;
 });
 
 ipcMain.handle('reveal-output', async (_event, outputDir) => {

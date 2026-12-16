@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld('reviewApp', {
   runOcr: (photoPath, rotateDegrees, crop) => ipcRenderer.invoke('run-ocr', photoPath, rotateDegrees, crop),
   saveAnswer: (outputDir, record) => ipcRenderer.invoke('save-answer', outputDir, record),
   loadAnswers: (outputDir) => ipcRenderer.invoke('load-answers', outputDir),
+  copyText: (text) => ipcRenderer.invoke('copy-text', text),
   revealOutput: (outputDir) => ipcRenderer.invoke('reveal-output', outputDir),
 });
