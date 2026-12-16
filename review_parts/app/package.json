@@ -1,0 +1,13 @@
+{
+  "name": "bear-part-review",
+  "version": "1.0.0",
+  "description": "Local macOS split-window app for hand-checking BEAR test part photos with Apple Vision OCR, eBay UK and Google.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "electron": "^35.0.0"
+  }
+}
