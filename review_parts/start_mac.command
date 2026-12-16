@@ -22,9 +22,13 @@ if command -v swiftc >/dev/null 2>&1; then
 fi
 
 cd "$APP_DIR"
-if [ ! -d "node_modules/electron" ]; then
+if [ ! -f "node_modules/electron/path.txt" ]; then
   echo "First-time setup: installing the desktop window (takes about 30 seconds)..."
-  npm install --no-audit --no-fund
+  rm -rf node_modules/electron
+  npm install --no-audit --no-fund --ignore-scripts=false
+  if [ ! -f "node_modules/electron/path.txt" ] && [ -f "node_modules/electron/install.js" ]; then
+    node node_modules/electron/install.js
+  fi
 fi
 
 echo "Starting BEAR Part Review..."
