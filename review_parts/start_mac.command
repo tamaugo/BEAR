@@ -27,7 +27,18 @@ if [ ! -f "node_modules/electron/path.txt" ]; then
   npm install --no-audit --no-fund
   if [ ! -f "node_modules/electron/path.txt" ] && [ -f "node_modules/electron/install.js" ]; then
     echo "Downloading Electron for macOS..."
-    (cd node_modules/electron && node install.js)
+    (cd node_modules/electron && node install.js) || true
+  fi
+  # Node 26's extract-zip can stop early on macOS without writing path.txt; use macOS unzip if needed.
+  if [ ! -f "node_modules/electron/path.txt" ]; then
+    ZIP="$(find "$HOME/Library/Caches/electron" -name "electron-v*.zip" 2>/dev/null | head -n 1 || true)"
+    if [ -n "$ZIP" ]; then
+      echo "Extracting Electron with macOS unzip..."
+      rm -rf node_modules/electron/dist
+      mkdir -p node_modules/electron/dist
+      unzip -qo "$ZIP" -d node_modules/electron/dist
+      printf "%s" "Electron.app/Contents/MacOS/Electron" > node_modules/electron/path.txt
+    fi
   fi
 fi
 
