@@ -90,6 +90,7 @@ explain things in plain English.
 | `discordbot/deploy/` | Server install and update (`setup.sh`, systemd services, `env.example` = the settings template) | Live, never rename |
 | `partid/` | #part-id: `partid_channel.py` (the six #part-id channels: `#part-id-demo`, `#part-id-1`, `#part-id-2`, `#part-id-3`, `#part-id-4`, `#part-id-5`), `find_part_number.py` (one photo), `find_part_name.py` (part name from eBay, null part ID for null parts, typed-name eBay lookup), `read_numbers.py`, `score_readings.py` (Jev), `photo_search.py` (eBay search by photo on a 🚫 card), `part_stickers.py` (draws a printable sticker for each part and a PDF of a folder's stickers; no command uses it yet) | Live |
 | `website/` | The BEAR website, its own service (`bear-web`): `serve_website.py` (the website), `server_state.py` (reads the runs, spend and health off disk), `website_folders.py` (folders made on the website, their photos), `process_folder.py` (runs a website folder), `page.html` (the page), `preview_website.py` (the website with made-up runs, for screenshots; no server, no credit). Why it is built this way: `docs/adr/` | Live |
+| `review_parts/` | Local macOS split-window app for hand-checking part photos to build the human-verified test set: `start_mac.command` (double-click launcher), `mac_ocr.swift` (local Apple Vision OCR), `answer_key.py` (Title Case naming, `.99` price formatting, OCR ranking, JSONL/Markdown export), `app/` (Electron desktop window with zoom/rotate/crop photo viewer, 3-field form, and built-in eBay UK + Google browser tabs) | Live (testing) |
 | `tests/` | Offline tests; `run_all.py` runs them all | Live |
 | `tests/time_the_run.py` | Times a folder through the `/run` steps with stand-in models and eBay that wait as long as the real ones: each step's time, split into waiting on models, on eBay and on nothing, the slowest calls and parts, and the fastest possible; `--save`/`--compare` for before and after a change. Free, run by hand | Live (testing) |
 | `docs/how-bear-works.md` | What BEAR does today, in one page: read this first | Live |
@@ -97,6 +98,7 @@ explain things in plain English.
 | `docs/discord-posts.md` | How every Discord post looks, and why | Live |
 | `docs/jev-api.md` | How Jev's answers look, and its smoke test | Live |
 | `docs/null-part-answer-key.md` | The right answer for each null part test photo, its layout, and how to score a run | Live (testing) |
+| `docs/live-test-plan.md` | Step-by-step plan for the human-verified live test set, glossary review, head-to-head scoring and getting back to 98% accuracy | Live (testing) |
 | `docs/hand-checked-answer-key.md` | Human-verified whole-folder test answers created by hand with the Mac review app (`docs/hand-checked-answers.jsonl` holds the full records and photo hashes) | Live (testing) |
 | `docs/agents/` | How agent skills use the issue tracker, labels and glossary | Live |
 | `docs/history/` | Earlier plans, research and checks, dated; may be out of date | History |

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BEAR Part Review</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="openFolderBtn" class="btn btn-primary" title="Choose a folder of part photos">Open Folder</button>
+      <div class="car-wrap">
+        <label for="carInput">Car</label>
+        <input id="carInput" type="text" placeholder="e.g. KIA VENGA MK1 2012 1.4 PETROL" autocomplete="off" />
+      </div>
+      <div class="set-wrap" title="Keep working parts separate from the untouched exam set">
+        <label for="setSelect">Set</label>
+        <select id="setSelect">
+          <option value="working">Working</option>
+          <option value="exam">Exam (held-out)</option>
+        </select>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="progressText" class="progress-badge">No folder loaded</span>
+      <button id="revealBtn" class="btn btn-ghost" title="Show saved answers.md in Finder">Show Saved File</button>
+    </div>
+    <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <!-- Left pane: Photo Viewer + OCR -->
+    <section class="pane pane-photo" id="panePhoto">
+      <div class="pane-toolbar">
+        <span id="photoName" class="photo-name">Drop a folder of part photos anywhere</span>
+        <div class="toolbar-actions">
+          <button id="rotateBtn" class="btn btn-sm" title="Rotate 90° (R)">Rotate (R)</button>
+          <button id="zoomOutBtn" class="btn btn-sm" title="Zoom out">-</button>
+          <button id="zoomFitBtn" class="btn btn-sm" title="Reset zoom (0)">Fit</button>
+          <button id="zoomInBtn" class="btn btn-sm" title="Zoom in">+</button>
+          <button id="cropOcrBtn" class="btn btn-sm" title="Drag a box on the photo to OCR just that label (C)">Crop OCR (C)</button>
+        </div>
+      </div>
+
+      <div class="viewer-stage" id="viewerStage">
+        <div id="emptyState" class="empty-state">
+          <div class="empty-title">Drop a folder of part photos here</div>
+          <div class="empty-sub">or click <strong>Open Folder</strong> above — car info is typed once per folder</div>
+        </div>
+        <img id="photoImg" class="photo-img hidden" alt="Part photo" draggable="false" />
+        <div id="cropBox" class="crop-box hidden"></div>
+      </div>
+
+      <div class="ocr-panel">
+        <div class="ocr-header">
+          <span class="ocr-title">Local OCR (click a code to fill &amp; search)</span>
+          <span id="ocrStatus" class="ocr-status">Idle</span>
+        </div>
+        <div id="ocrChips" class="chip-row"></div>
+      </div>
+    </section>
+
+    <div class="splitter" data-left="panePhoto" data-right="paneForm"></div>
+
+    <!-- Middle pane: Minimal 3-field form -->
+    <section class="pane pane-form" id="paneForm">
+      <div class="form-card">
+        <div class="form-header">
+          <span id="partIndex" class="part-index">Part —</span>
+          <span id="savedState" class="saved-state"></span>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="pnInput">Part Number</label>
+            <button id="nullBtn" type="button" class="btn btn-sm btn-toggle" title="Mark as null part / no number (Alt+N)">No Number (Null)</button>
+          </div>
+          <input id="pnInput" type="text" placeholder="Type or click an OCR chip..." autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="nameInput">Part Name <span class="hint">(auto-capitalised)</span></label>
+          <input id="nameInput" type="text" list="recentNamesList" placeholder="e.g. door lock switch → Door Lock Switch" autocomplete="off" />
+          <datalist id="recentNamesList"></datalist>
+          <div id="recentNameChips" class="chip-row compact"></div>
+        </div>
+
+        <div class="field">
+          <label for="priceInput">Price (£) <span class="hint">(24 → 24.99)</span></label>
+          <input id="priceInput" type="text" inputmode="decimal" placeholder="24 → 24.99" autocomplete="off" />
+          <div class="chip-row compact" id="quickPriceChips">
+            <button type="button" class="chip chip-price" data-price="19.99">19.99</button>
+            <button type="button" class="chip chip-price" data-price="24.99">24.99</button>
+            <button type="button" class="chip chip-price" data-price="29.99">29.99</button>
+            <button type="button" class="chip chip-price" data-price="34.99">34.99</button>
+            <button type="button" class="chip chip-price" data-price="39.99">39.99</button>
+            <button type="button" class="chip chip-price" data-price="49.99">49.99</button>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button id="saveNextBtn" type="button" class="btn btn-save">Save &amp; Next (Enter)</button>
+          <div class="action-row">
+            <button id="sameLastBtn" type="button" class="btn btn-secondary" title="Copy part number, name and price from previous part (Alt+D)">Same as Last</button>
+            <button id="skipBtn" type="button" class="btn btn-warn" title="Mark blurry/unusable photo as skipped (Alt+S)">Skip Photo</button>
+          </div>
+          <div class="action-row">
+            <button id="prevBtn" type="button" class="btn btn-ghost">← Prev</button>
+            <button id="nextBtn" type="button" class="btn btn-ghost">Next →</button>
+          </div>
+        </div>
+
+        <div class="shortcut-help">
+          <div><strong>Enter</strong> Save &amp; Next</div>
+          <div><strong>Alt+N</strong> No Number</div>
+          <div><strong>Alt+D</strong> Same as Last</div>
+          <div><strong>Alt+S</strong> Skip Photo</div>
+          <div><strong>Alt+R</strong> Rotate 90°</div>
+          <div><strong>Alt+C</strong> Crop OCR</div>
+          <div><strong>Alt+1 / 2</strong> eBay / Google</div>
+          <div><strong>← / →</strong> Prev / Next photo</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="splitter" data-left="paneForm" data-right="paneBrowser"></div>
+
+    <!-- Right pane: Built-in eBay UK + Google browser -->
+    <section class="pane pane-browser" id="paneBrowser">
+      <div class="browser-bar">
+        <div class="browser-tabs">
+          <button id="tabEbay" class="tab active" data-tab="ebay">eBay UK</button>
+          <button id="tabGoogle" class="tab" data-tab="google">Google</button>
+        </div>
+        <div class="browser-controls">
+          <button id="webBackBtn" class="btn btn-sm" title="Back">←</button>
+          <button id="webFwdBtn" class="btn btn-sm" title="Forward">→</button>
+          <button id="webReloadBtn" class="btn btn-sm" title="Reload">↻</button>
+          <input id="searchBarInput" type="text" placeholder="Search query..." />
+          <button id="searchNowBtn" class="btn btn-sm btn-primary">Search</button>
+        </div>
+      </div>
+
+      <div class="webview-stack">
+        <webview id="ebayView" class="browser-view active" src="https://www.ebay.co.uk/" partition="persist:bear-review"></webview>
+        <webview id="googleView" class="browser-view" src="https://www.google.co.uk/" partition="persist:bear-review"></webview>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="renderer.js"></script>
+</body>
+</html>
