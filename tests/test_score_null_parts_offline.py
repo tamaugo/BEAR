@@ -264,6 +264,10 @@ def whole_run_checks():
         r = got.get(photo, {})
         check(f"--all {photo}", (r.get("result"), r.get("priced"), r.get("part"), r.get("number")), w)
     check("--all: a photo with no answer is listed, not scored", got.get("IMG_0999.JPG", {}).get("result"), "no answer")
+    other_cars = [dict(answers[2], car="HONDA CR-V 2008"), dict(answers[2], car="MAZDA CX-5 2013")]
+    guessed = {r["photo"]: r for r in S.score_rows(other_cars, [run])}["IMG_0103.JPG"]
+    check("--all: a photo answered for other cars only says which it was scored as", guessed.get("note"),
+          "answered for more than one car: scored as HONDA CR-V 2008")
     check("--all: in the runs' order", [r["photo"] for r in S.score_rows(answers, [run])][:3],
           ["IMG_0101.JPG", "IMG_0102.JPG", "IMG_0103.JPG"])
 
@@ -271,7 +275,8 @@ def whole_run_checks():
     check("--all summary: rows right", "4 of 9 rows right" in text, True)
     check("--all summary: numbers", "Numbers right: 4 of 7 (wrong 1, missing 1, extra 1)" in text, True)
     check("--all summary: parts", "Right part: 7; wrong part: 1" in text, True)
-    check("--all summary: no line", "no line (FAILED): 1" in text, True)
+    check("--all summary: rows right as a share", "4 of 9 rows right (44%)" in text, True)
+    check("--all summary: no line, split", "no line (FAILED): 1 (fallback with look-alikes 1, a service down" in text, True)
     check("--all summary: no answer", "1 photos with no answer key row" in text, True)
 
     # the null part score (no --all) scores only the answer key's null part rows
@@ -288,6 +293,8 @@ def line_number_checks():
     check("short codes count", S.line_number("HONDA CR-V - General Purpose Relay G8HLH71"), "G8HLH71")
     check("5 digits count (and are wrong for a longer right number)",
           S.line_number("KIA VENGA - Front Abs Sensor 95680"), "95680")
+    check("a year range is not a number", S.line_number("KIA VENGA - Fuse Box Lid 2010-2015"), None)
+    check("a tyre size is not a number", S.line_number("MAZDA 6 - Alloy Wheel 205/55R16"), None)
 
 
 if __name__ == "__main__":

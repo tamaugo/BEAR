@@ -48,8 +48,9 @@ TARGET = 95   # per cent of filled lines right
 
 def load_answer_key(path):
     """The answer key's rows: [{photo, car, part, right_numbers, right_listings, right_words, wrong_words,
-    null_part, confirmed}], from the table whose header is COLUMNS. right_numbers is None when the row gives
-    none, [] when the part has no number to list ("none") (other tables and code blocks are skipped). Raises ValueError for a row that says nothing about what is right (it couldn't be scored)."""
+    null_part, confirmed}], from the table whose header is COLUMNS (other tables and code blocks are skipped).
+    right_numbers is None when the row gives none, [] when the part has no number to list ("none").
+    Raises ValueError for a row that says nothing about what is right (it couldn't be scored)."""
     rows, header, in_code, seen = [], None, False, False
     for raw in Path(path).read_text().splitlines():
         line = raw.strip()
@@ -271,9 +272,10 @@ def finished_lines(results):
 
 def line_number(line):
     """The part number at the end of a finished line (BEAR writes it last, letters and digits only), or None.
-    The last word counts as a number when it has at least 5 letters and digits, 3 of them digits."""
+    The last word counts as a number when it is letters and digits only (so not a year range like 2010-2015
+    or a tyre size like 205/55R16), at least 5 of them, 3 of them digits."""
     words = line.rsplit(" - ", 1)[-1].split()
-    n = _norm(words[-1]) if words else ""
+    n = words[-1].upper() if words and re.fullmatch(r"[A-Za-z0-9]+", words[-1]) else ""
     return n if len(n) >= 5 and sum(ch.isdigit() for ch in n) >= 3 else None
 
 
@@ -311,10 +313,14 @@ def score_rows(answers, run_paths):
                 out.append({"photo": uploaded.get(name, name), "run_photo": name, "result": "no answer"})
                 continue
             r = score_photo(a, name, notes)
+            if len(rows) > 1 and not _channel_is(path, a["car"]):
+                r["note"] = f"answered for more than one car: scored as {a['car']}"
             line, price = lines.get(name, ("", ""))
             priced = bool(price) and not line.startswith("FAILED")
             line = line if priced else ""
             number = number_result(a, line)
+            if r["result"] in ("fallback", "error"):
+                r["unpriced"] = r["result"]
             r.update(part=r["result"] if r["result"] in ("right", "wrong") else "no line", priced=priced,
                      number=number, line=line, answer=a["part"], confirmed=a["confirmed"])
             r["result"] = "right" if priced and r["part"] == "right" and number in ("right", "") else "not right"
@@ -328,9 +334,13 @@ def rows_summary(results):
     scored = [r for r in results if r["result"] != "no answer"]
     n = lambda key, value: sum(r.get(key) == value for r in scored)
     numbers = [r for r in scored if r["number"]]
+    pc = lambda k: f"{100 * k / len(scored):.0f}%" if scored else "-"
     out = ["**Whole run score**", "",
-           f"- **{n('result', 'right')} of {len(scored)} rows right** (priced, right part, right number)",
-           f"- Priced: {n('priced', True)}; no line (FAILED): {n('part', 'no line')}",
+           f"- **{n('result', 'right')} of {len(scored)} rows right ({pc(n('result', 'right'))})** "
+           f"(priced, right part, right number)",
+           f"- Priced: {n('priced', True)} ({pc(n('priced', True))}); no line (FAILED): {n('part', 'no line')} "
+           f"(fallback with look-alikes {n('unpriced', 'fallback')}, a service down or photo unreadable "
+           f"{n('unpriced', 'error')})",
            f"- Right part: {n('part', 'right')}; wrong part: {n('part', 'wrong')}",
            f"- Numbers right: {n('number', 'right')} of {len(numbers)} (wrong {n('number', 'wrong')}, "
            f"missing {n('number', 'missing')}, extra {n('number', 'extra')})"]
@@ -342,7 +352,7 @@ def rows_summary(results):
     out += ["", "| Photo | Part | Row | Priced | Part right | Number | BEAR's line |", "|---|---|---|---|---|---|---|"]
     for r in results:
         priced = {True: "yes", False: "no"}.get(r.get("priced"), "")
-        detail = r.get("line") or r.get("why") or ""
+        detail = (r.get("line") or r.get("why") or "") + (f" ({r['note']})" if r.get("note") else "")
         out.append(f"| {r['photo']} | {r.get('answer', '')} | {r['result']} | {priced} | {r.get('part', '')} | "
                    f"{r.get('number', '')} | {detail.replace('|', ' ')} |")
     return "\n".join(out)
