@@ -456,13 +456,18 @@ async def main():
           ["001.jpg", "002.jpg", "003.jpg", "004.jpg", "005.png", "006.jpg"])
     reads = json.loads((run_dir / "reads.json").read_text())
     check("/sheet: a picked number is the one priced", reads["001.jpg"]["candidates"],
-          [{"text": "97420-3Z0O0", "role": "primary", "legibility": "clear", "alt_readings": [],
+          [{"text": "97420-3Z0O0", "role": "primary", "legibility": "clear", "alt_readings": [], "card": "picked",
             "note": "the answer on its #part-id card (picked)"}])
     check("/sheet: the card's part name goes into reads.json", reads["001.jpg"]["part_description"], "(test mode) made-up read")
     check("/sheet: a name found from the number's eBay listing is not passed on", reads["004.jpg"]["part_description"],
           "(test mode) made-up read")
     check("/sheet: no part number = no number", reads["002.jpg"]["candidates"], [])
     check("/sheet: untouched card = option 1", reads["004.jpg"]["candidates"][0]["text"], "39R293-1200")
+    import check_on_ebay
+    check("/sheet: a picked number can be kept on a null part's title",
+          check_on_ebay.kept_number({"s1": reads["001.jpg"]}), "97420-3Z0O0")
+    check("/sheet: an untouched card's number (nobody picked it) is never kept",
+          check_on_ebay.kept_number({"s1": reads["004.jpg"]}), None)
     check("/sheet: places picked", json.loads((run_dir / "results" / "locations.json").read_text()),
           {"001.jpg": "OSR", "002.jpg": "REAR"})
     check("/sheet: each photo's message", (run_dir / "photos.tsv").read_text().splitlines()[0],

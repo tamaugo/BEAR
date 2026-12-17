@@ -19,7 +19,7 @@ saved run redoes only the names (the photo reads and eBay results are not paid f
 import json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, null_part_id, final_check, listing_title, row_notes
+import ebay_and_ai as c, null_part_id, final_check, listing_title, row_notes, check_on_ebay
 
 MODEL = "qwen/qwen3.8-flash"   # default name model for every setup; update with the setups
 NAME_MODELS = {MODEL: "Qwen 3.8 Flash",
@@ -337,13 +337,14 @@ def no_number_name(name, location=None):
     return " ".join(([lead] if lead else []) + words)
 
 
-def part_line(car, f, name, kind):
+def part_line(car, f, name, kind, kept=None):
     """The finished results line for a priced row, exactly as it is written to the results. Its part info is
     the eBay listing title in the layout for this kind of part (listing_title.py); car is the folder's car
     details (listing_title.car_details).
     A run saved before the category field (5 fields, no category) gets a blank category.
-    A part priced with no part number (no-number pricing) has a blank number: the title ends at the name."""
-    img, pn, price, url = f[0], f[1], f[-2], f[-1]
+    A part priced with no part number (no-number pricing, null part ID) has a blank number: its title ends with
+    the number read clearly off it (kept, check_on_ebay.kept_number), or at the name when there is none."""
+    img, pn, price, url = f[0], f[1] or kept or "", f[-2], f[-1]
     category = f[3] if len(f) >= 6 else ""
     info = listing_title.listing_title(car, kind, name, c.norm(pn))
     return f"{info} | {price} | {category} | {url} | {img}"
@@ -386,7 +387,10 @@ def main(run_dir, vehicle):
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
     placed = card_locations(run)
     car = listing_title.car_details(vehicle)
-    out, part_names = [], {}
+    out, part_names, kept = [], {}, {}
+    lines_per_photo = {}
+    for f in rows:
+        lines_per_photo[f[0]] = lines_per_photo.get(f[0], 0) + 1
     for k, f in enumerate(rows):
         img = f[0]
         if f[1] == "FAILED":
@@ -396,7 +400,12 @@ def main(run_dir, vehicle):
         if img in placed or not f[1]:
             name = no_number_name(name, placed.get(img))
         part_names[img] = name
-        out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"])))
+        number = None
+        if not f[1] and lines_per_photo[img] == 1:   # two lines from one photo can't both be that one number
+            number = check_on_ebay.kept_number(trace.get(img))
+        if number:
+            kept[img] = number
+        out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"], number)))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order
     text = "\n".join(l for _, l in out) + "\n"
     (run / "agent3_results.txt").write_text(text)
@@ -407,18 +416,18 @@ def main(run_dir, vehicle):
         test_tab.unlink()
     print("Writing results.xlsx ...", file=sys.stderr, flush=True)
     # Record any lines the final check repairs or flags before final_check.py overwrites agent3_results.txt in place.
-    pre_flagged = final_check.flagged_photos(run / "agent3_results.txt", run / "agent2_results.md")
+    pre_flagged = final_check.flagged_photos(run / "agent3_results.txt", run / "agent2_results.md", kept)
     (run / "final_check.json").write_text(json.dumps({
         "file_issues": pre_flagged is None,
         "flagged": sorted(pre_flagged or []),
     }))
     v = subprocess.run([sys.executable, str(c.ROOT / "run_steps/final_check.py"), str(run / "agent3_results.txt"),
-                        str(run / "agent2_results.md")], capture_output=True, text=True)
+                        str(run / "agent2_results.md"), "--kept", json.dumps(kept)], capture_output=True, text=True)
     x = subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"), str(run / "agent3_results.txt"),
                         str(run / "results.xlsx")], capture_output=True, text=True)
     print(f"validator exit {v.returncode} | {(x.stdout or x.stderr).strip()[-120:]}")
     try:
-        row_notes.write(run, rows, trace)
+        row_notes.write(run, rows, trace, kept)
     except Exception as e:   # the notes are an extra: they never stop a run that has its spreadsheet
         print(f"Row notes not written: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
     if v.returncode == 2:   # rows flagged: the whole report, so the bot's BEAR-V01 can list every one
