@@ -1,6 +1,6 @@
 """The hard-read retry: another go at hard reads (etched/cast metal, faded labels) and guard weak matches.
 
-Triggered only when the number read off the part has no eBay listing at all (needed below).
+Triggered only when the number read off the part has no eBay listing at all (try_look_alikes below).
 1. Confusable-character variants of each directly-read possible (<= 2 swaps), e.g.
    0165-18 -> D165-1B (Bosch vacuum pump, IMG_3931), 9643895780 -> 9643695780 (IMG_3935).
 2. Revision-suffix drop for suffixed formats (Ford 3M51-6030-BA -> 3M51-6030 family).
@@ -23,14 +23,18 @@ CONF = {"0": "OD8", "O": "0D", "D": "0O", "Q": "0O", "8": "B36", "B": "8", "3": 
 DESC_MODEL = "google/gemini-3.5-flash"
 
 
-def needed(verified):
+def try_look_alikes(verified):
     """Whether to try look-alikes: only when the number read off the part (a primary reading) has no eBay listing
     at all; one listing is enough to keep it. The number without its trim letters counts too (97250-1P160 for
     97250-1P160EQ). verified is every reading before fragments are dropped, so 156700-2560 still counts when
     "AJ51 156700-2560" is listed too. Secondary junk like "10 10 3" (150 substring hits) never stops it (IMG_3931)."""
-    main = [c.norm(v["text"]) for v in verified if v["cand"].get("role") == "primary"]
-    listed = [c.norm(v["text"]) for v in verified if v["listings"]]
-    return not any(n == m or (len(n) >= 7 and m.startswith(n)) for n in listed for m in main)
+    main = set()
+    for v in verified:
+        if v["cand"].get("role") == "primary":
+            n = c.norm(v["text"])
+            trimmed = check_on_ebay.HY_SUFFIX.match(n)
+            main |= {n, trimmed.group(1)} if trimmed else {n}
+    return not any(v["listings"] and c.norm(v["text"]) in main for v in verified)
 
 
 def variants(text):

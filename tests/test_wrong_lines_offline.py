@@ -129,8 +129,9 @@ def look_alikes_only_when_unlisted():
         ("secondary junk never stops the retry", read(("0165-18", "primary", 0), ("10 10 3", "secondary", 150)), True),
         ("a short secondary is not the number without its trim letters",
          read(("97250", "secondary", 40), ("97250-1P160EQ", "primary", 0)), True),
+        ("a cut-off reading is not the number read", read(("9643895", "secondary", 5), ("9643895780", "primary", 0)), True),
     ]:
-        check(f"look-alikes tried: {what}", R.retry_hard_reads.needed(verified), want)
+        check(f"look-alikes tried: {what}", R.retry_hard_reads.try_look_alikes(verified), want)
 
 
 def main():
