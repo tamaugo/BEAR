@@ -72,7 +72,7 @@ def expand_candidates(s1):
             out.append((a + " " + b, joined))
             m = HY_SUFFIX.match(ja)
             if m and re.fullmatch(r"\d{5}", c.norm(a)):   # Hyundai/Kia "84775" over "1P0001S": 84775-1P000
-                out.append((m.group(1)[:5] + "-" + m.group(1)[5:], joined))
+                out.append((m.group(1)[:5] + "-" + m.group(1)[5:], dict(joined)))
     seen, res = set(), []
     for t, cand in out:
         k = c.norm(t)
