@@ -140,12 +140,27 @@ def app_files_checks():
     check("Google webview present", 'id="googleView"' in html and "google.co.uk" in html, True)
 
 
+def answer_key_file_checks():
+    """The committed answer key: one record per photo, each checked by a person."""
+    rows = ak.load_answers(ROOT / "docs" / "hand-checked-answers.jsonl")
+    lines = [l for l in (ROOT / "docs" / "hand-checked-answers.jsonl").read_text().splitlines() if l.strip()]
+    check("every line is a record", len(rows), len(lines))
+    shas = [r.get("photo_sha256", "") for r in rows]
+    check("every photo has a fingerprint", [s for s in shas if len(s) != 64], [])
+    check("no photo twice", len(set(shas)), len(shas))
+    check("only confirmed rows", [r["photo"] for r in rows if r.get("confirmed") != "yes"], [])
+    check("set is working or exam", [r["photo"] for r in rows if r.get("set") not in ("working", "exam")], [])
+    check("null part has no number", [r["photo"] for r in rows if r["null_part"] != (r["part_number"] == "none")], [])
+    check("price is blank or x.99", [r["photo"] for r in rows if r["price"] and r["price"] != ak.format_price(r["price"])], [])
+
+
 if __name__ == "__main__":
     name_checks()
     price_checks()
     ocr_ranking_checks()
     save_and_export_checks()
     app_files_checks()
+    answer_key_file_checks()
     if FAILS:
         print("\n".join(FAILS))
         sys.exit(f"review parts checks: {len(FAILS)} failed")
