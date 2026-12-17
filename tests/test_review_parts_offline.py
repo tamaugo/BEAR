@@ -142,15 +142,18 @@ def app_files_checks():
 
 def answer_key_file_checks():
     """The committed answer key: one record per photo, each checked by a person."""
-    rows = ak.load_answers(ROOT / "docs" / "hand-checked-answers.jsonl")
-    lines = [l for l in (ROOT / "docs" / "hand-checked-answers.jsonl").read_text().splitlines() if l.strip()]
+    key_file = ROOT / "docs" / "hand-checked-answers.jsonl"
+    rows = ak.load_answers(key_file)
+    lines = [line for line in key_file.read_text().splitlines() if line.strip()]
     check("every line is a record", len(rows), len(lines))
     shas = [r.get("photo_sha256", "") for r in rows]
     check("every photo has a fingerprint", [s for s in shas if len(s) != 64], [])
     check("no photo twice", len(set(shas)), len(shas))
     check("only confirmed rows", [r["photo"] for r in rows if r.get("confirmed") != "yes"], [])
     check("set is working or exam", [r["photo"] for r in rows if r.get("set") not in ("working", "exam")], [])
-    check("null part has no number", [r["photo"] for r in rows if r["null_part"] != (r["part_number"] == "none")], [])
+    check("none only on a null part", [r["photo"] for r in rows if r["part_number"] == "none" and not r["null_part"]], [])
+    check("a numbered part has its number", [r["photo"] for r in rows if not r["null_part"] and not r["part_number"]], [])
+    check("a null part has no number", [r["photo"] for r in rows if r["null_part"] and r["part_number"] not in ("none", "")], [])
     check("price is blank or x.99", [r["photo"] for r in rows if r["price"] and r["price"] != ak.format_price(r["price"])], [])
 
 

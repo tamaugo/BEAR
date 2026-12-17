@@ -17,10 +17,10 @@ Any agent picking up this work should read this file together with [AGENTS.md](.
 
 ## How many parts we need (and why)
 
-Starting point: **119 person-checked parts** (97 boss-checked + 22 Mazda 6 Mk2 from the Mac review app; see [hand-checked-answer-key.md](hand-checked-answer-key.md)).
+Starting point: **119 person-checked parts** (68 from the boss's listing sheet, 29 from the null part answer key and 22 Mazda 6 Mk2 from the Mac review app; see [hand-checked-answer-key.md](hand-checked-answer-key.md)).
 
 119 parts is enough to start measuring today, but **not enough to trust a 98% target**:
-- On 119 parts, **1 wrong part is 0.8%**, so a 97% score could easily be 91% in real life.
+- On 119 parts, **1 wrong part is 0.8%**, so a 97% score could still be several points off in real life.
 - Rare problem cases (cast-metal numbers, two-line labels, painted exterior panels, tricky switches, null parts) only have a handful of examples each — too few to tell if a fix really worked or just got lucky.
 - If you keep fixing BEAR against the exact same parts, you can accidentally tune BEAR to pass those specific photos instead of real new folders.
 

@@ -15,13 +15,23 @@ this table is the readable copy. [live-test-plan.md](live-test-plan.md) says how
 
 ## What each field means
 
-- **Right number:** the number on the part; several separated by commas when any one is right; `none` for a null part.
+- **Right number:** the number on the part; several separated by commas when any one is right; `none` when the
+  part has no usable number. Blank when nobody has said yet (the null part answer key's rows): the number isn't scored.
+- **Null part:** `yes` when the part has no usable number, so BEAR has to price it by what it is. This is about the
+  part, not about which test it was in: a part with a number BEAR once failed to read is `no`.
 - **Price:** a reference, not a target. eBay prices move, so a run is never marked wrong for a different
-  price; the price is there to compare against. Sheet rows keep the price the part was listed at.
+  price; the price is there to compare against. Sheet rows keep the price the part was listed at. Five photos had no line of their own on the sheet,
+  so their price is the one BEAR listed them at under another name: IMG_4421 ISG off switch 42.99, IMG_4455
+  roof light 19.99, IMG_4461 brightness switch 119.99, IMG_4481 display 24.99 (listed twice; the other was
+  19.99); IMG_4404 hazard switch was never listed, so it is blank.
   Blank when there is none (the null part answer key had no prices).
 - **Right listings, right words, wrong words** (in the records only): which eBay listings count as the same
-  part, by the rule in [null-part-answer-key.md](null-part-answer-key.md). Copied from that key, including
-  the rows for the Venga incident folders added in pull request #200.
+  part, by the rule in [null-part-answer-key.md](null-part-answer-key.md). Copied from that key and its rows
+  for the Venga incident folders.
+- **Saved at:** when the row was saved in the Mac app, or added to this file for the other sources.
+- **Kind of part** is not recorded yet, so the title layout check can't use this key until it is.
+- **Car** is the car as typed for the folder's run, so one car can appear in two spellings (Honda CR-V has a long
+  and a short one).
 - **Set:** `working` for day-to-day testing, `exam` for the held-out cars that are never looked at while fixing.
 
 ## Count
@@ -70,35 +80,35 @@ this table is the readable copy. [live-test-plan.md](live-test-plan.md) says how
 | IMG_3251.JPEG | HONDA CR-V MK3 2008 2.2 DIESEL 6 SPEED MANUAL GEARBOX | Interior Heater Flap Motor Actuator | MF113800-2380 | 19.99 | no | working | boss's listing sheet (Venga incident folders) |
 | IMG_3260.JPEG | HONDA CR-V MK3 2008 2.2 DIESEL 6 SPEED MANUAL GEARBOX | Parking Sensor Switch | none | 23.99 | yes | working | boss's listing sheet (Venga incident folders) |
 | IMG_3278.JPEG | HONDA CR-V MK3 2008 2.2 DIESEL 6 SPEED MANUAL GEARBOX | Headlight Washer Relay Fuse Box Cover | none | 19.99 | yes | working | boss's listing sheet (Venga incident folders) |
-| IMG_0745.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Seat Belt Stalk Buckle | none |  | yes | working | null part answer key |
-| IMG_0765.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Switch | none |  | yes | working | null part answer key |
-| IMG_0781.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Seat Belt Stalk Buckle | none |  | yes | working | null part answer key |
-| IMG_0788.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Motor | none |  | yes | working | null part answer key |
-| IMG_0797.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Middle Seat Belt Buckle | none |  | yes | working | null part answer key |
-| IMG_0804.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Bumper Reflector | none |  | yes | working | null part answer key |
-| IMG_0811.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Bootlid Tailgate Lock Catch | none |  | yes | working | null part answer key |
-| IMG_0820.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Number Plate Light | none |  | yes | working | null part answer key |
-| IMG_0829.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Motor | none |  | yes | working | null part answer key |
-| IMG_0837.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Interior Door Handle | none |  | yes | working | null part answer key |
-| IMG_0843.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Alarm Siren Horn | none |  | yes | working | null part answer key |
-| IMG_0853.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Interior Door Handle | none |  | yes | working | null part answer key |
-| IMG_0861.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Motor | none |  | yes | working | null part answer key |
-| IMG_0870.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Exterior Door Handle | none |  | yes | working | null part answer key |
-| IMG_0880.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Regulator Motor | none |  | yes | working | null part answer key |
-| IMG_0889.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Interior Door Handle | none |  | yes | working | null part answer key |
-| IMG_0898.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Seat Belt Stalk Buckle | none |  | yes | working | null part answer key |
-| IMG_6527.JPEG | FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL | Engine Mounting Bracket | none |  | yes | working | null part answer key |
-| IMG_6536.JPEG | FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL | Engine Mount | none |  | yes | working | null part answer key |
-| IMG_6546.JPEG | FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL | Engine Oil Level Sensor | none |  | yes | working | null part answer key |
-| IMG_6556.JPEG | FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL | Injector Spill Rail | none |  | yes | working | null part answer key |
-| IMG_3898.JPEG | FORD S-MAX MK1 2007 2.0 DIESEL | Engine Mounting Bracket | none |  | yes | working | null part answer key |
-| IMG_3915.JPEG | FORD S-MAX MK1 2007 2.0 DIESEL | Throttle Body | none |  | yes | working | null part answer key |
-| IMG_3104.JPEG | MAZDA 6 MK2 2008 SEDAN 2.5 PETROL | Throttle Body | none |  | yes | working | null part answer key |
-| IMG_3122.JPEG | MAZDA 6 MK2 2008 SEDAN 2.5 PETROL | Brake Master Cylinder with Reservoir | none |  | yes | working | null part answer key |
-| IMG_0176.JPEG | PEUGEOT PARTNER MK1 2003 FACELIFT 1.9 DIESEL | Instrument Cluster Speedometer | none |  | yes | working | null part answer key |
-| IMG_0188.JPEG | PEUGEOT PARTNER MK1 2003 FACELIFT 1.9 DIESEL | Heater Blower Motor Fan | none |  | yes | working | null part answer key |
-| IMG_2065.JPEG | MITSUBISHI SHOGUN/PAJERO GLS 1998 2.8 DIESEL | Vehicle Tool Kit in Tray | none |  | yes | working | null part answer key |
-| IMG_2071.JPEG | MITSUBISHI SHOGUN/PAJERO GLS 1998 2.8 DIESEL | Front Corner Indicator Light | none |  | yes | working | null part answer key |
+| IMG_0745.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Seat Belt Stalk Buckle |  |  | yes | working | null part answer key |
+| IMG_0765.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Switch |  |  | yes | working | null part answer key |
+| IMG_0781.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Seat Belt Stalk Buckle |  |  | yes | working | null part answer key |
+| IMG_0788.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Motor |  |  | yes | working | null part answer key |
+| IMG_0797.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Middle Seat Belt Buckle |  |  | yes | working | null part answer key |
+| IMG_0804.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Bumper Reflector |  |  | yes | working | null part answer key |
+| IMG_0811.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Bootlid Tailgate Lock Catch |  |  | yes | working | null part answer key |
+| IMG_0820.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Number Plate Light |  |  | yes | working | null part answer key |
+| IMG_0829.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Motor |  |  | yes | working | null part answer key |
+| IMG_0837.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Interior Door Handle |  |  | yes | working | null part answer key |
+| IMG_0843.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Alarm Siren Horn |  |  | yes | working | null part answer key |
+| IMG_0853.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Interior Door Handle |  |  | yes | working | null part answer key |
+| IMG_0861.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Motor |  |  | yes | working | null part answer key |
+| IMG_0870.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Exterior Door Handle |  |  | yes | working | null part answer key |
+| IMG_0880.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Electric Window Regulator Motor |  |  | yes | working | null part answer key |
+| IMG_0889.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Interior Door Handle |  |  | yes | working | null part answer key |
+| IMG_0898.JPEG | HYUNDAI I40 MK1 SEDAN 2015 1.7 DIESEL 6 SPEED MANUAL GEARBOX | Seat Belt Stalk Buckle |  |  | yes | working | null part answer key |
+| IMG_6527.JPEG | FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL | Engine Mounting Bracket |  |  | yes | working | null part answer key |
+| IMG_6536.JPEG | FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL | Engine Mount |  |  | yes | working | null part answer key |
+| IMG_6546.JPEG | FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL | Engine Oil Level Sensor |  |  | yes | working | null part answer key |
+| IMG_6556.JPEG | FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL | Injector Spill Rail |  |  | yes | working | null part answer key |
+| IMG_3898.JPEG | FORD S-MAX MK1 2007 2.0 DIESEL | Engine Mounting Bracket |  |  | yes | working | null part answer key |
+| IMG_3915.JPEG | FORD S-MAX MK1 2007 2.0 DIESEL | Throttle Body |  |  | yes | working | null part answer key |
+| IMG_3104.JPEG | MAZDA 6 MK2 2008 SEDAN 2.5 PETROL | Throttle Body |  |  | yes | working | null part answer key |
+| IMG_3122.JPEG | MAZDA 6 MK2 2008 SEDAN 2.5 PETROL | Brake Master Cylinder with Reservoir |  |  | yes | working | null part answer key |
+| IMG_0176.JPEG | PEUGEOT PARTNER MK1 2003 FACELIFT 1.9 DIESEL | Instrument Cluster Speedometer |  |  | yes | working | null part answer key |
+| IMG_0188.JPEG | PEUGEOT PARTNER MK1 2003 FACELIFT 1.9 DIESEL | Heater Blower Motor Fan |  |  | yes | working | null part answer key |
+| IMG_2065.JPEG | MITSUBISHI SHOGUN/PAJERO GLS 1998 2.8 DIESEL | Vehicle Tool Kit in Tray |  |  | yes | working | null part answer key |
+| IMG_2071.JPEG | MITSUBISHI SHOGUN/PAJERO GLS 1998 2.8 DIESEL | Front Corner Indicator Light |  |  | yes | working | null part answer key |
 | IMG_3143.JPEG | HONDA CR-V MK3 2008 2.2 DIESEL | Yaw Rate Sensor | 39960-STK-A01 | 19.99 | no | working | boss's listing sheet (Venga incident folders) |
 | IMG_3199.JPEG | HONDA CR-V MK3 2008 2.2 DIESEL | Horn | 55BI1200 | 19.99 | no | working | boss's listing sheet (Venga incident folders) |
 | IMG_3275.JPEG | HONDA CR-V MK3 2008 2.2 DIESEL | Control Module Unit | 39670-SWW-G02 | 19.99 | no | working | boss's listing sheet (Venga incident folders) |
