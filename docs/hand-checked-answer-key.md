@@ -15,7 +15,10 @@ this table is the readable copy. [live-test-plan.md](live-test-plan.md) says how
 
 ## What each field means
 
-- **Right number:** the number on the part; several separated by commas when any one is right; `none` when the
+- **Right number:** the number on the part; several separated by commas when any one is right
+  (a part made of two pieces sold together, each with its own number, such as the hazard switch IMG_4404: one number
+  moulded on the switch, one on the connector's sticker). Whether both count depends on the part, so the owner
+  decides each one; `none` when the
   part has no usable number. Blank when nobody has said yet (the null part answer key's rows): the number isn't scored.
 - **Null part:** `yes` when the part has no usable number, so BEAR has to price it by what it is. This is about the
   part, not about which test it was in: a part with a number BEAR once failed to read is `no`.
@@ -152,7 +155,7 @@ this table is the readable copy. [live-test-plan.md](live-test-plan.md) says how
 | IMG_4668.JPEG | KIA VENGA MK1 2012 1.4 PETROL | Front ABS Sensor | 95670-1P000 | 19.99 | no | working | boss's listing sheet (Venga incident folders) |
 | IMG_4392.JPEG | KIA VENGA MK1 2012 1.4 PETROL | Internal Door Lock Switch | 93700-1P950 | 24.99 | no | working | boss's listing sheet (Venga incident folders) |
 | IMG_4395.JPEG | KIA VENGA MK1 2012 1.4 PETROL | Rear Seatbelt Catcher Buckle | none | 20.99 | yes | working | boss's listing sheet (Venga incident folders) |
-| IMG_4404.JPEG | KIA VENGA MK1 2012 1.4 PETROL | Hazard Warning Switch | 93790-1P900 |  | no | working | boss's listing sheet (Venga incident folders) |
+| IMG_4404.JPEG | KIA VENGA MK1 2012 1.4 PETROL | Hazard Warning Switch | 93790-1P900, 93790-1P950 |  | no | working | boss's listing sheet (Venga incident folders) |
 | IMG_4410.JPEG | KIA VENGA MK1 2012 1.4 PETROL | Rear Seatbelt Catcher Buckle | none | 20.99 | yes | working | boss's listing sheet (Venga incident folders) |
 | IMG_4421.JPEG | KIA VENGA MK1 2012 1.4 PETROL | ISG Off Switch | 93390-1P800, 93300-1P810 | 42.99 | no | working | boss's listing sheet (Venga incident folders) |
 | IMG_4426.JPEG | KIA VENGA MK1 2012 1.4 PETROL | Middle Seat Belt Stalk Buckle | none | 19.99 | yes | working | boss's listing sheet (Venga incident folders) |
