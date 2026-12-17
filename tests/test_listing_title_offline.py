@@ -438,8 +438,8 @@ def look_alike_checks():
         a.clean_names, a.start_model, a.part_kinds = was
     check("possible_matches look-alike: exterior layout", (added_pm, pm_title),
           (1, "KIA VENGA MK1 2012 SILVER 9S - Wing Mirror"))
-    check("possible_matches look-alike: part_kinds failure leaves look-alikes out",
-          (added_fail, fail_line), (0, "\u21b3 POSSIBLE MATCH - none found by image search | | | | 001.jpg"))
+    check("possible_matches look-alike: part_kinds failure keeps the look-alike, car as typed - name",
+          (added_fail, fail_line.split(" | ")[0]), (1, "\u21b3 " + car_topic + " - Wing Mirror"))
 
 
 def test_mode_checks():

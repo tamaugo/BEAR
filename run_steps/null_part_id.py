@@ -184,12 +184,11 @@ def _finish_fallback(tr, reason, photo_path, raw_photo_found, vehicle, spent):
     return tr
 
 
-def look_alike_line(car, kind, name, s, img):
-    """A look-alike written like any other line (eBay listing title in the layout for this kind of
-    part, price on BEAR's x.99 rule), shaded orange."""
+def look_alike_line(title, s, img):
+    """A look-alike written like any other line (its title in the layout for its kind of part, or the car as
+    typed - name when the kind call failed; price on BEAR's x.99 rule), shaded orange."""
     price = f"{pick_and_price.sell_price(s['price']):.2f}" if (s.get("price") or 0) > 0 else ""
-    info = listing_title.listing_title(car, kind, name, "")
-    return f"{LOOK_ALIKE}{info} | {price} | {s.get('category', '')} | {s.get('url', '')} | {img}"
+    return f"{LOOK_ALIKE}{title} | {price} | {s.get('category', '')} | {s.get('url', '')} | {img}"
 
 
 def apply_fallbacks(run_dir, vehicle):
@@ -219,15 +218,17 @@ def apply_fallbacks(run_dir, vehicle):
         entries.append((line, img, hints))
     if not has_fallback:
         return 0
+    model = build_lines.start_model()
     try:
-        model = build_lines.start_model()
-        names = build_lines.clean_names(
-            hint_rows, model, tag="null_part_id_clean_names") if hint_rows else {}
-        kinds = build_lines.part_kinds(
-            hint_rows, names, model, tag="null_part_id_part_kinds") if hint_rows else {}
+        names = build_lines.clean_names(hint_rows, model, tag="null_part_id_clean_names") if hint_rows else {}
     except build_lines.NamesFailed as e:   # never a raw eBay title, never lose the whole run
         print(f"Look-alikes left out: {e}", file=sys.stderr, flush=True)
-        names, kinds = None, None
+        names = None
+    try:
+        kinds = build_lines.part_kinds(hint_rows, names, model, tag="null_part_id_part_kinds") if hint_rows and names else {}
+    except build_lines.NamesFailed as e:   # the look-alikes stay, written as the car typed - name
+        print(f"Look-alike titles not laid out: {e}", file=sys.stderr, flush=True)
+        kinds = None
     car = listing_title.car_details(vehicle)
     out, n_hints = [], 0
     for line, img, hints in entries:
@@ -237,7 +238,9 @@ def apply_fallbacks(run_dir, vehicle):
             out.append(f"{NONE_FOUND} | | | | {img}")
         else:
             for hid, s in hints:
-                out.append(look_alike_line(car, kinds[hid], names[hid], s, img))
+                title = (listing_title.listing_title(car, kinds[hid], names[hid], "") if kinds is not None
+                         else f"{vehicle} - {names[hid]}")
+                out.append(look_alike_line(title, s, img))
                 n_hints += 1
     (run / "results_sheet.txt").write_text("\n".join(out) + "\n")
     subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"),
