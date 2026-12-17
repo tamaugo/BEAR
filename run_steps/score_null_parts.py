@@ -1,8 +1,9 @@
-"""Scores a run (or several) on null parts against an answer key: how often a filled line is right.
+"""Scores a run (or several) against an answer key: on null parts, how often a filled line is right; with
+--all, every row of the runs: right part, right number, priced.
 
-Not a /run step: a tool run by hand on the server, read-only. It reads each run's notes
-(`results/agent2_results.md`, `results/trace.json`, `results/possible_matches.json`) and `photos.tsv`,
-and changes nothing. It doesn't open results.xlsx: each spreadsheet line is made from agent2_results.md,
+Not a /run step: a tool run by hand, read-only and free. It reads each run's notes
+(`results/agent2_results.md`, `results/agent3_results.txt`, `results/trace.json`,
+`results/possible_matches.json`) and `photos.tsv`, and changes nothing. It doesn't open results.xlsx: each spreadsheet line is made from agent2_results.md,
 and the eBay title there still has the car and generation words the rule needs (the sheet's cleaned
 name has them taken out).
 
@@ -19,10 +20,20 @@ For each photo in the answer key it gives one result:
 and, for right, wrong and fallback, whether the right listing was among the listings BEAR found (judged
 by the search, or shown as a possible match; possible matches are matched by title only, as their
 run notes don't keep the listing number yet): this splits "never found it" from "found it, picked wrong".
+Only the answer key's null part rows (Null part: yes) are scored.
 
-usage (on the server, where the runs are):
-  sudo /opt/bear/.venv/bin/python /opt/bear/run_steps/score_null_parts.py <answer key> <run folder> [<run folder> ...]
-A run folder is /var/lib/bear/runs/<channel>-<id>/<folder>-<date-time>/ (or its results/ folder).
+With --all, every photo in the runs is scored against its answer key row:
+  priced    the photo has a line with a price (not FAILED; the shaded look-alike lines don't count)
+  part      right or wrong (the listing, judged as above), or no line
+  number    the number at the end of its finished line (agent3_results.txt, what goes in results.xlsx):
+            right, wrong, missing (none on the line), or extra (the part has no number to list, the line has one);
+            blank when there is no line or the answer key gives no right number
+A row is right when it is priced, its part is right and its number is right (or not scored).
+
+usage:
+  python3 run_steps/score_null_parts.py [--all] <answer key> <run folder> [<run folder> ...]
+A run folder is /var/lib/bear/runs/<channel>-<id>/<folder>-<date-time>/ (or its results/ folder) on the server,
+or the output folder of a run.py run (docs/null-part-answer-key.md says how to rerun the whole test).
 """
 import json, re, sys
 from pathlib import Path
@@ -30,13 +41,16 @@ from pathlib import Path
 # The two FAILED reasons a null part ends with (run.py's FAIL1 and FAIL_NF): no number read, or every
 # number rejected. Any other FAILED reason is a service that was down, or a photo that couldn't be read.
 NULL_REASONS = ("Could Not Produce Clear Part Number", "No eBay Listing Found")
-COLUMNS = ["photo", "car", "part", "right listings", "right words", "wrong words", "confirmed"]
+COLUMNS = ["photo", "car", "part", "right number", "right listings", "right words", "wrong words", "null part",
+           "confirmed"]
 TARGET = 95   # per cent of filled lines right
 
 
 def load_answer_key(path):
-    """The answer key's rows: [{photo, car, part, right_listings, right_words, wrong_words, confirmed}], from
-    the table whose header is COLUMNS (other tables and code blocks are skipped). Raises ValueError for a row that says nothing about what is right (it couldn't be scored)."""
+    """The answer key's rows: [{photo, car, part, right_numbers, right_listings, right_words, wrong_words,
+    null_part, confirmed}], from the table whose header is COLUMNS (other tables and code blocks are skipped).
+    right_numbers is None when the row gives none, [] when the part has no number to list ("none").
+    Raises ValueError for a row that says nothing about what is right (it couldn't be scored)."""
     rows, header, in_code, seen = [], None, False, False
     for raw in Path(path).read_text().splitlines():
         line = raw.strip()
@@ -53,10 +67,14 @@ def load_answer_key(path):
         if header != COLUMNS or all(set(x) <= set("-: ") for x in cells):
             continue   # another table (the layout's), or the |---|---| line under the header
         d = dict(zip(header, cells + [""] * len(header)))
+        numbers = d["right number"].strip()
         a = {"photo": d["photo"], "car": d["car"], "part": d["part"],
+             "right_numbers": None if not numbers else [] if numbers.lower() == "none"
+             else [_norm(n) for n in numbers.split(",") if _norm(n)],
              "right_listings": re.findall(r"\d+", d["right listings"]),
              "right_words": [g.split() for g in d["right words"].split(";") if g.strip()],
              "wrong_words": [w.strip() for w in d["wrong words"].split(",") if w.strip()],
+             "null_part": d["null part"].lower() == "yes",
              "confirmed": d["confirmed"].lower() == "yes"}
         if not a["right_listings"] and not a["right_words"]:
             raise ValueError(f"answer key row {a['photo']}: give right listings or right words, or it can't be scored")
@@ -64,6 +82,11 @@ def load_answer_key(path):
     if not seen:
         raise ValueError(f"no table with the answer key's columns: {' | '.join(COLUMNS)}")
     return rows
+
+
+def _norm(text):
+    """A part number as BEAR writes it at the end of a line: letters and digits only, upper case."""
+    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
 
 
 def _tokens(title):
@@ -236,10 +259,115 @@ def summary(results):
     return "\n".join(out)
 
 
+def finished_lines(results):
+    """{photo: (finished line, price)} from agent3_results.txt (`line | price | category | url | photo`), the
+    lines results.xlsx is written from. Only each photo's own line: the shaded look-alike lines (↳) are left out."""
+    out, f = {}, results / "agent3_results.txt"
+    for line in (f.read_text().splitlines() if f.exists() else []):
+        x = [y.strip() for y in line.split(" | ")]
+        if len(x) >= 5 and not x[0].startswith("↳"):
+            out.setdefault(x[-1], (x[0], x[1]))
+    return out
+
+
+def line_number(line):
+    """The part number at the end of a finished line (BEAR writes it last, letters and digits only), or None.
+    The last word counts as a number when it is letters and digits only (so not a year range like 2010-2015
+    or a tyre size like 205/55R16), at least 5 of them, 3 of them digits."""
+    words = line.rsplit(" - ", 1)[-1].split()
+    n = words[-1].upper() if words and re.fullmatch(r"[A-Za-z0-9]+", words[-1]) else ""
+    return n if len(n) >= 5 and sum(ch.isdigit() for ch in n) >= 3 else None
+
+
+def number_result(answer, line):
+    """right, wrong, missing or extra (see the module's notes); "" when there is no line or the answer key gives
+    no right number. A right number followed by a colour or trim code of up to 2 letters is right (933701P900ED)."""
+    rights = answer["right_numbers"]
+    if rights is None or not line:
+        return ""
+    n = line_number(line)
+    if not rights:
+        return "extra" if n else "right"
+    if n is None:
+        return "missing"
+    return "right" if any(n == r or (n.startswith(r) and n[len(r):].isalpha() and len(n) - len(r) <= 2)
+                          for r in rights) else "wrong"
+
+
+def score_rows(answers, run_paths):
+    """--all: one result for each photo in the runs, in the runs' order (see the module's notes)."""
+    by_photo = {}
+    for a in answers:
+        by_photo.setdefault(a["photo"], []).append(a)
+    out = []
+    for path in run_paths:
+        run, results = _run_folders(path)
+        notes, lines = _load(results), finished_lines(results)
+        tsv = run / "photos.tsv"
+        uploaded = {f[0]: f[1].rsplit("/", 1)[-1] for f in (l.split("\t") for l in
+                    (tsv.read_text().splitlines() if tsv.exists() else [])) if len(f) >= 2}
+        for name in notes[0]:
+            rows = by_photo.get(name) or by_photo.get(uploaded.get(name)) or []
+            a = next((x for x in rows if _channel_is(path, x["car"])), rows[0] if rows else None)
+            if a is None:
+                out.append({"photo": uploaded.get(name, name), "run_photo": name, "result": "no answer"})
+                continue
+            r = score_photo(a, name, notes)
+            if len(rows) > 1 and not _channel_is(path, a["car"]):
+                r["note"] = f"answered for more than one car: scored as {a['car']}"
+            line, price = lines.get(name, ("", ""))
+            priced = bool(price) and not line.startswith("FAILED")
+            line = line if priced else ""
+            number = number_result(a, line)
+            if r["result"] in ("fallback", "error"):
+                r["unpriced"] = r["result"]
+            r.update(part=r["result"] if r["result"] in ("right", "wrong") else "no line", priced=priced,
+                     number=number, line=line, answer=a["part"], confirmed=a["confirmed"])
+            r["result"] = "right" if priced and r["part"] == "right" and number in ("right", "") else "not right"
+            out.append(r)
+    return out
+
+
+def rows_summary(results):
+    """--all: a short summary (Markdown), then one line per photo."""
+    results = list(results)
+    scored = [r for r in results if r["result"] != "no answer"]
+    n = lambda key, value: sum(r.get(key) == value for r in scored)
+    numbers = [r for r in scored if r["number"]]
+    pc = lambda k: f"{100 * k / len(scored):.0f}%" if scored else "-"
+    out = ["**Whole run score**", "",
+           f"- **{n('result', 'right')} of {len(scored)} rows right ({pc(n('result', 'right'))})** "
+           f"(priced, right part, right number)",
+           f"- Priced: {n('priced', True)} ({pc(n('priced', True))}); no line (FAILED): {n('part', 'no line')} "
+           f"(fallback with look-alikes {n('unpriced', 'fallback')}, a service down or photo unreadable "
+           f"{n('unpriced', 'error')})",
+           f"- Right part: {n('part', 'right')}; wrong part: {n('part', 'wrong')}",
+           f"- Numbers right: {n('number', 'right')} of {len(numbers)} (wrong {n('number', 'wrong')}, "
+           f"missing {n('number', 'missing')}, extra {n('number', 'extra')})"]
+    if len(scored) < len(results):
+        out.append(f"- {len(results) - len(scored)} photos with no answer key row (not scored)")
+    unconfirmed = sum(not r["confirmed"] for r in scored)
+    if unconfirmed:
+        out.append(f"- {unconfirmed} answer{'s' if unconfirmed != 1 else ''} not yet confirmed by the owner")
+    out += ["", "| Photo | Part | Row | Priced | Part right | Number | BEAR's line |", "|---|---|---|---|---|---|---|"]
+    for r in results:
+        priced = {True: "yes", False: "no"}.get(r.get("priced"), "")
+        detail = (r.get("line") or r.get("why") or "") + (f" ({r['note']})" if r.get("note") else "")
+        out.append(f"| {r['photo']} | {r.get('answer', '')} | {r['result']} | {priced} | {r.get('part', '')} | "
+                   f"{r.get('number', '')} | {detail.replace('|', ' ')} |")
+    return "\n".join(out)
+
+
 def main(argv):
+    whole = argv[:1] == ["--all"]
+    argv = argv[1:] if whole else argv
     if len(argv) < 2:
         sys.exit(__doc__)
-    print(summary(score(load_answer_key(argv[0]), argv[1:])))
+    answers = load_answer_key(argv[0])
+    if whole:
+        print(rows_summary(score_rows(answers, argv[1:])))
+    else:
+        print(summary(score([a for a in answers if a["null_part"]], argv[1:])))
 
 
 if __name__ == "__main__":

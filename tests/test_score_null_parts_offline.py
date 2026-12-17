@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Offline checks for the null part scoring tool (run_steps/score_null_parts.py). No network, no cost:
-made-up run folders and a made-up answer key go in, the result for each photo and the counts come out.
+"""Offline checks for the scoring tool (run_steps/score_null_parts.py): the null part score and the whole run score
+(--all). No network, no cost: made-up run folders and a made-up answer key go in, the result for each photo and
+the counts come out.
 
 A line is right when the listing is the same kind of part for the same car model:
 an answer key row says which listings count (their eBay numbers) and which title words do.
 
 usage: python3 tests/test_score_null_parts_offline.py
 """
-import json, sys, tempfile
+import contextlib, io, json, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-score-test-"))
@@ -27,19 +28,19 @@ KEY = """# Null part answer key (made up for the test)
 
 Words before the table are ignored.
 
-| Photo | Car | Part | Right listings | Right words | Wrong words | Confirmed |
-|---|---|---|---|---|---|---|
-| IMG_0001.JPG | MAZDA 6 MK2 2008 | door handle | | door handle; door pull | MK3, pair | yes |
-| IMG_0002.JPG | MAZDA 6 MK2 2008 | towing eye | 555 | | | yes |
-| IMG_0003.JPG | MAZDA 6 MK2 2008 | fuel cap | | fuel cap | | yes |
-| IMG_0004.JPG | MAZDA 6 MK2 2008 | wiper arm | | wiper arm | | no |
-| IMG_0005.JPG | MAZDA 6 MK2 2008 | badge | 777 | badge | | yes |
-| IMG_0006.JPG | MAZDA 6 MK2 2008 | grab handle | | grab handle | MK3 | yes |
-| IMG_0007.JPG | MAZDA 6 MK2 2008 | bonnet stay | | bonnet stay | | yes |
-| IMG_0008.JPG | MAZDA 6 MK2 2008 | boot handle | | boot handle | | yes |
-| 004.jpg | FORD FOCUS MK3 2012 | cup holder | | cup holder | | yes |
-| IMG_0010.JPG | FORD FOCUS MK3 2012 | sun visor | | sun visor | | yes |
-| IMG_0011.JPG | FORD FOCUS MK3 2012 | mirror glass | | mirror glass | | yes |
+| Photo | Car | Part | Right number | Right listings | Right words | Wrong words | Null part | Confirmed |
+|---|---|---|---|---|---|---|---|---|
+| IMG_0001.JPG | MAZDA 6 MK2 2008 | door handle |  |  | door handle; door pull | MK3, pair | yes | yes |
+| IMG_0002.JPG | MAZDA 6 MK2 2008 | towing eye |  | 555 |  |  | yes | yes |
+| IMG_0003.JPG | MAZDA 6 MK2 2008 | fuel cap |  |  | fuel cap |  | yes | yes |
+| IMG_0004.JPG | MAZDA 6 MK2 2008 | wiper arm |  |  | wiper arm |  | yes | no |
+| IMG_0005.JPG | MAZDA 6 MK2 2008 | badge |  | 777 | badge |  | yes | yes |
+| IMG_0006.JPG | MAZDA 6 MK2 2008 | grab handle |  |  | grab handle | MK3 | yes | yes |
+| IMG_0007.JPG | MAZDA 6 MK2 2008 | bonnet stay |  |  | bonnet stay |  | yes | yes |
+| IMG_0008.JPG | MAZDA 6 MK2 2008 | boot handle |  |  | boot handle |  | yes | yes |
+| 004.jpg | FORD FOCUS MK3 2012 | cup holder |  |  | cup holder |  | yes | yes |
+| IMG_0010.JPG | FORD FOCUS MK3 2012 | sun visor |  |  | sun visor |  | yes | yes |
+| IMG_0011.JPG | FORD FOCUS MK3 2012 | mirror glass |  |  | mirror glass |  | yes | yes |
 """
 
 
@@ -147,8 +148,9 @@ def score_checks():
 
     # an answer that says nothing about what is right can't be scored: the answer key is refused
     bad = TMP / "bad.md"
-    bad.write_text("| Photo | Car | Part | Right listings | Right words | Wrong words | Confirmed |\n|---|---|---|---|---|---|---|\n"
-                   "| IMG_9.JPG | MAZDA 6 | badge | | | | yes |\n")
+    bad.write_text("| Photo | Car | Part | Right number | Right listings | Right words | Wrong words | Null part | Confirmed |\n"
+                   "|---|---|---|---|---|---|---|---|---|\n"
+                   "| IMG_9.JPG | MAZDA 6 | badge | | | | | yes | yes |\n")
     try:
         S.load_answer_key(bad)
         FAILS.append("an answer with no right listings or words was accepted")
@@ -179,16 +181,128 @@ def answer_key_file_checks():
         FAILS.append(f"the repo's answer key doesn't load: {e}")
         return
     check("example rows are not answers", [r["photo"] for r in rows if r["photo"] == "IMG_1234.JPG"], [])
-    # Only answers the owner has checked are scored, so the key must stay big and varied enough to trust.
-    check("every answer is confirmed", [r["photo"] for r in rows if not r["confirmed"]], [])
-    check("at least 40 answers", len(rows) >= 40, True)
-    check("at least 4 cars", len({r["car"] for r in rows}) >= 4, True)
+    # The null part score proves null part changes, so its answers must all be checked by the owner, and the set
+    # must stay big and varied enough to trust.
+    null = [r for r in rows if r["null_part"]]
+    check("every null part answer is confirmed", [r["photo"] for r in null if not r["confirmed"]], [])
+    check("at least 40 null part answers", len(null) >= 40, True)
+    check("at least 4 cars", len({r["car"] for r in null}) >= 4, True)
+    # The whole run test: every part photo of the three test folders has an answer.
+    cars = {}
+    for r in rows:
+        cars.setdefault(" ".join(r["car"].split()[:2]), set()).add(r["photo"])
+    check("whole run test photos", {k: len(cars.get(k, ())) for k in ("HONDA CR-V", "MAZDA CX-5", "KIA VENGA")},
+          {"HONDA CR-V": 28, "MAZDA CX-5": 9, "KIA VENGA": 36})
+    check("each photo answered once for its car", len(rows), len({(r["photo"], r["car"]) for r in rows}))
+
+
+WHOLE_KEY = """| Photo | Car | Part | Right number | Right listings | Right words | Wrong words | Null part | Confirmed |
+|---|---|---|---|---|---|---|---|---|
+| IMG_0101.JPG | KIA VENGA MK1 2012 | heater control panel | 97250-1P160EQ | | heater control | | | yes |
+| IMG_0102.JPG | KIA VENGA MK1 2012 | headlight switch | 93370-1P900 | | headlight switch | | | yes |
+| IMG_0103.JPG | KIA VENGA MK1 2012 | front ABS sensor | 95680-1P000 | | abs sensor | | | yes |
+| IMG_0104.JPG | KIA VENGA MK1 2012 | battery wiring loom | 91850-1P021 | | battery loom | | | no |
+| IMG_0105.JPG | KIA VENGA MK1 2012 | seat belt buckle | none | | Venga seat belt buckle | pair | | yes |
+| IMG_0106.JPG | KIA VENGA MK1 2012 | fuse box lid | none | | Venga fuse box lid | | | yes |
+| IMG_0107.JPG | KIA VENGA MK1 2012 | door lock switch | 93700-1P950 | | door lock switch | climate | | yes |
+| IMG_0108.JPG | KIA VENGA MK1 2012 | hazard switch | 93790-1P900 | | hazard switch | | | yes |
+| IMG_0109.JPG | KIA VENGA MK1 2012 | wiring loom | | | Venga loom | | | no |
+| IMG_0110.JPG | KIA VENGA MK1 2012 | ISG off switch | 93390-1P800, 93300-1P810 | | ISG switch | traction | yes | yes |
+"""
+
+
+def whole_run_checks():
+    """--all scores every photo of a run: priced, right part, and the number at the end of its finished line."""
+    key = TMP / "whole-key.md"
+    key.write_text(WHOLE_KEY)
+    answers = S.load_answer_key(key)
+    check("right numbers: several, written as BEAR writes them", answers[-1]["right_numbers"], ["933901P800", "933001P810"])
+    check("right number none: no number to list", answers[4]["right_numbers"], [])
+    check("right number blank: not scored", answers[8]["right_numbers"], None)
+    check("null part column", [a["null_part"] for a in answers[-2:]], [False, True])
+
+    car = "KIA VENGA MK1 2012 1.4 PETROL - "
+    rows = [  # (run photo, uploaded name, agent2 line, finished line or None)
+        ("001.jpg", "IMG_0101.JPG", line("001.jpg", "KIA VENGA HEATER CONTROL PANEL 97250-1P150EQ", 1, "97250-1P150EQ"),
+         car + "Heater Control Panel 972501P150EQ"),        # a look-alike swapped in: wrong number
+        ("002.jpg", "IMG_0102.JPG", line("002.jpg", "KIA VENGA HEADLIGHT SWITCH 933701P900ED", 2, "933701P900ED"),
+         car + "Headlamp Headlight Switch 933701P900ED"),   # a 2-letter colour code after the number: right
+        ("003.jpg", "IMG_0103.JPG", line("003.jpg", "KIA RIO ABS SENSOR 95680-2K000", 3, "95680"),
+         car + "Front Abs Sensor"),                         # no number on the line: missing
+        ("004.jpg", "IMG_0104.JPG", line("004.jpg", "KIA VENGA POSITIVE BATTERY WIRING LOOM", 4),
+         car + "Positive Battery Wiring Loom 918501P021"),  # a null part line ending with its number: right
+        ("005.jpg", "IMG_0105.JPG", line("005.jpg", "KIA VENGA SEAT BELT BUCKLE", 5),
+         car + "Seat Belt Buckle"),                         # no number to list, none on the line: right
+        ("006.jpg", "IMG_0106.JPG", line("006.jpg", "KIA VENGA FUSE BOX LID", 6),
+         car + "Fuse Box Lid KD4566750"),                   # a number on a part with none to list: extra
+        ("007.jpg", "IMG_0107.JPG", line("007.jpg", "KIA VENGA CLIMATE CONTROL PANEL 93700-1P950", 7, "93700-1P950"),
+         car + "Climate Control Panel 937001P950"),         # right number, wrong part
+        ("008.jpg", "IMG_0108.JPG", failed("008.jpg", R.FAIL_NF), None),   # FAILED: no line, not priced
+        ("009.jpg", "IMG_0109.JPG", line("009.jpg", "KIA VENGA WIRING LOOM", 9), car + "Wiring Loom"),  # no number given
+        ("010.jpg", "IMG_0999.JPG", line("010.jpg", "KIA VENGA BADGE", 10), car + "Badge"),  # no answer key row
+    ]
+    run = make_run("kia-venga-mk1-2012-333/KVENGA-1-20261214-090000", [(r[0], r[1]) for r in rows],
+                   [r[2] for r in rows], {r[0]: {} for r in rows})
+    a3 = [f"{fin} | 19.99 | 9886 | https://www.ebay.co.uk/itm/1 | {name}" for name, _, _, fin in rows if fin]
+    a3.insert(7, "FAILED - Null part ID failed (fallback below) - no listing | | | | 008.jpg")
+    a3.insert(8, f"↳ {car}Hazard Switch 937901P900 | 21.99 | 9886 | https://www.ebay.co.uk/itm/8 | 008.jpg")
+    (run / "results" / "agent3_results.txt").write_text("\n".join(a3) + "\n")
+
+    got = {r["photo"]: r for r in S.score_rows(answers, [run])}
+    want = {  # photo: (row, priced, part, number)
+        "IMG_0101.JPG": ("not right", True, "right", "wrong"),
+        "IMG_0102.JPG": ("right", True, "right", "right"),
+        "IMG_0103.JPG": ("not right", True, "right", "missing"),
+        "IMG_0104.JPG": ("right", True, "right", "right"),
+        "IMG_0105.JPG": ("right", True, "right", "right"),
+        "IMG_0106.JPG": ("not right", True, "right", "extra"),
+        "IMG_0107.JPG": ("not right", True, "wrong", "right"),
+        "IMG_0108.JPG": ("not right", False, "no line", ""),
+        "IMG_0109.JPG": ("right", True, "right", ""),
+    }
+    for photo, w in want.items():
+        r = got.get(photo, {})
+        check(f"--all {photo}", (r.get("result"), r.get("priced"), r.get("part"), r.get("number")), w)
+    check("--all: a photo with no answer is listed, not scored", got.get("IMG_0999.JPG", {}).get("result"), "no answer")
+    other_cars = [dict(answers[2], car="HONDA CR-V 2008"), dict(answers[2], car="MAZDA CX-5 2013")]
+    guessed = {r["photo"]: r for r in S.score_rows(other_cars, [run])}["IMG_0103.JPG"]
+    check("--all: a photo answered for other cars only says which it was scored as", guessed.get("note"),
+          "answered for more than one car: scored as HONDA CR-V 2008")
+    check("--all: in the runs' order", [r["photo"] for r in S.score_rows(answers, [run])][:3],
+          ["IMG_0101.JPG", "IMG_0102.JPG", "IMG_0103.JPG"])
+
+    text = S.rows_summary(got.values())
+    check("--all summary: rows right", "4 of 9 rows right" in text, True)
+    check("--all summary: numbers", "Numbers right: 4 of 7 (wrong 1, missing 1, extra 1)" in text, True)
+    check("--all summary: parts", "Right part: 7; wrong part: 1" in text, True)
+    check("--all summary: rows right as a share", "4 of 9 rows right (44%)" in text, True)
+    check("--all summary: no line, split", "no line (FAILED): 1 (fallback with look-alikes 1, a service down" in text, True)
+    check("--all summary: no answer", "1 photos with no answer key row" in text, True)
+
+    # the null part score (no --all) scores only the answer key's null part rows
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        S.main([str(key), str(run)])
+    check("null part score: only null part rows", out.getvalue().count("| IMG_01"), 1)
+
+
+def line_number_checks():
+    check("number at the end", S.line_number("KIA VENGA 2012 - Front Abs Sensor 956801P000"), "956801P000")
+    check("no number", S.line_number("KIA VENGA 2012 - Seat Belt Stalk Buckle"), None)
+    check("a car word is not a number", S.line_number("HONDA CR-V MK3 2008 2.2 DIESEL - Horn"), None)
+    check("short codes count", S.line_number("HONDA CR-V - General Purpose Relay G8HLH71"), "G8HLH71")
+    check("5 digits count (and are wrong for a longer right number)",
+          S.line_number("KIA VENGA - Front Abs Sensor 95680"), "95680")
+    check("a year range is not a number", S.line_number("KIA VENGA - Fuse Box Lid 2010-2015"), None)
+    check("a tyre size is not a number", S.line_number("MAZDA 6 - Alloy Wheel 205/55R16"), None)
 
 
 if __name__ == "__main__":
     answer_key_file_checks()
     words_checks()
     score_checks()
+    whole_run_checks()
+    line_number_checks()
     if FAILS:
         print("\n".join(FAILS))
         sys.exit(f"null part scoring checks: {len(FAILS)} failed")
