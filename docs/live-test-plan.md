@@ -184,7 +184,7 @@ Update [GLOSSARY.md](../GLOSSARY.md) and [docs/how-bear-works.md](how-bear-works
 - [ ] **Step 1c:** Owner hand-checks additional folders in ~20-part chunks to reach 150–200 `working` parts (5–6+ cars) + pick the 30–40 part **Tier 1 Fast check** subset
 - [ ] **Step 1d:** Owner hand-checks 80–100 `exam` parts (2–3 separate cars, kept untouched)
 - [x] **Step 2:** Walk through [GLOSSARY.md](../GLOSSARY.md) and every `/run` step with owner; update `GLOSSARY.md` (PR `#208`)
-- [ ] **Step 3a:** Review/merge PR `#200` and add the tiered head-to-head live runner + scorecard + spend cap
+- [x] **Step 3a:** Review/merge PR `#200` and add the tiered head-to-head live runner + scorecard + spend cap (`run_steps/side_by_side.py`, [side-by-side-runs.md](side-by-side-runs.md))
 - [ ] **Step 3b:** Run baseline comparison: today's `discord-bear` vs before `#134` (title layouts) and before `#177` (null part ID)
 - [ ] **Step 4:** Prune parked PRs and work through failure buckets one at a time, proved on Tier 1 (~10–15p) then Tier 2 before merge
 - [ ] **Step 5:** Pass the held-out Tier 3 exam set at target accuracy, then unfreeze other work

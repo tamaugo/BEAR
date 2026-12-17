@@ -1,9 +1,9 @@
 """Scores a run (or several) against an answer key: on null parts, how often a filled line is right; with
---all, every row of the runs: right part, right number, priced.
+--all, every row of the runs: priced, right part, right number, clean title, and the cost per part.
 
 Not a /run step: a tool run by hand, read-only and free. It reads each run's notes
 (`results/agent2_results.md`, `results/agent3_results.txt`, `results/trace.json`,
-`results/possible_matches.json`) and `photos.tsv`, and changes nothing. It doesn't open results.xlsx: each spreadsheet line is made from agent2_results.md,
+`results/possible_matches.json`), `photos.tsv` and `spend.jsonl`, and changes nothing. It doesn't open results.xlsx: each spreadsheet line is made from agent2_results.md,
 and the eBay title there still has the car and generation words the rule needs (the sheet's cleaned
 name has them taken out).
 
@@ -24,11 +24,18 @@ Only the answer key's null part rows (Null part: yes) are scored.
 
 With --all, every photo in the runs is scored against its answer key row:
   priced    the photo has a line with a price (not FAILED; the shaded look-alike lines don't count)
-  part      right or wrong (the listing, judged as above), or no line
+  part      right or wrong (the listing, judged as above), or no line. A hand-checked row with no right
+            listings or right words is judged by its part name instead: right when the line's part name has
+            every word of the answer's (and/the/of/for/with left out), else "name differs"
   number    the number at the end of its finished line (agent3_results.txt, what goes in results.xlsx):
             right, wrong, missing (none on the line), or extra (the part has no number to list, the line has one);
             blank when there is no line or the answer key gives no right number
-A row is right when it is priced, its part is right and its number is right (or not scored).
+  title     clean, or what is wrong with it: over eBay's 80 characters, or a label left in (ENGINE CODE)
+A row is right when it is priced, its part is right, its number is right (or not scored) and its title is clean.
+The cost per part is the model credit in each run's spend.jsonl (none for a run without one).
+
+The answer key is a Markdown table (docs/null-part-answer-key.md) or the hand-checked answers, one JSON
+object a line (docs/hand-checked-answers.jsonl; skipped photos are left out).
 
 usage:
   python3 run_steps/score_null_parts.py [--all] <answer key> <run folder> [<run folder> ...]
@@ -44,6 +51,9 @@ NULL_REASONS = ("Could Not Produce Clear Part Number", "No eBay Listing Found")
 COLUMNS = ["photo", "car", "part", "right number", "right listings", "right words", "wrong words", "null part",
            "confirmed"]
 TARGET = 95   # per cent of filled lines right
+TITLE_LIMIT = 80   # eBay's limit on a listing title
+LABELS = ("ENGINE CODE", "COLOR CODE", "COLOUR CODE", "PAINT CODE")   # car-card labels that don't belong in a title
+FILLER = {"AND", "THE", "OF", "FOR", "WITH", "A"}   # left out when comparing part names
 
 
 def load_answer_key(path):
@@ -51,6 +61,8 @@ def load_answer_key(path):
     null_part, confirmed}], from the table whose header is COLUMNS (other tables and code blocks are skipped).
     right_numbers is None when the row gives none, [] when the part has no number to list ("none").
     Raises ValueError for a row that says nothing about what is right (it couldn't be scored)."""
+    if str(path).endswith(".jsonl"):
+        return load_hand_checked(path)
     rows, header, in_code, seen = [], None, False, False
     for raw in Path(path).read_text().splitlines():
         line = raw.strip()
@@ -81,6 +93,32 @@ def load_answer_key(path):
         rows.append(a)
     if not seen:
         raise ValueError(f"no table with the answer key's columns: {' | '.join(COLUMNS)}")
+    return rows
+
+
+def load_hand_checked(path):
+    """The hand-checked answers (one JSON object a line, written by review_parts/), as load_answer_key's rows,
+    plus photo_sha256, price, set and fast_check. Skipped photos are left out. Right listings and right
+    words are optional: without them the part is judged by its part name."""
+    rows = []
+    for line in Path(path).read_text().splitlines():
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        if r.get("skipped"):
+            continue
+        numbers = str(r.get("part_number") or "").strip()
+        words = r.get("right_words") or []
+        rows.append({
+            "photo": r["photo"], "photo_sha256": r.get("photo_sha256"), "car": r.get("car", ""),
+            "part": r.get("part_name", ""),
+            "right_numbers": None if not numbers else [] if numbers.lower() == "none"
+            else [_norm(n) for n in numbers.split(",") if _norm(n)],
+            "right_listings": [str(x) for x in r.get("right_listings") or []],
+            "right_words": [g.split() for g in (words.split(";") if isinstance(words, str) else words) if g.strip()],
+            "wrong_words": [str(w).strip() for w in r.get("wrong_words") or [] if str(w).strip()],
+            "null_part": bool(r.get("null_part")), "confirmed": r.get("confirmed") == "yes",
+            "price": r.get("price", ""), "set": r.get("set", "working"), "fast_check": bool(r.get("fast_check"))})
     return rows
 
 
@@ -294,6 +332,51 @@ def number_result(answer, line):
                           for r in rights) else "wrong"
 
 
+def _forms(word):
+    """The word, and the word without a plural ending (SWITCHES gives SWITCHE and SWITCH; HOSES gives HOSE)."""
+    out = {word}
+    if len(word) >= 4 and word.endswith("S"):
+        out |= {word[:-1], word[:-2] if word.endswith("ES") else word[:-1]}
+    return out
+
+
+def name_right(answer_name, line):
+    """Does the finished line's part name have every word of the hand-checked part name? Plural endings
+    don't matter, and a word of 4 or more letters also matches its longer forms. The car half of the line
+    (before " - ") and its part number don't count."""
+    half = line.rsplit(" - ", 1)[-1]
+    n = line_number(line)
+    if n:
+        half = half.rsplit(" ", 1)[0]
+    have = {f for w in re.findall(r"[A-Z0-9]+", half.upper()) for f in _forms(w)}
+    want = [_forms(w) for w in re.findall(r"[A-Z0-9]+", answer_name.upper()) if w not in FILLER]
+    return bool(want) and all(any(h in forms or any(len(w) >= 4 and h.startswith(w) for w in forms)
+                                  for h in have) for forms in want)
+
+
+def title_result(line):
+    """clean, or what is wrong with the finished line's title: over eBay's 80 characters, or a car-card label
+    left in. "" when there is no line."""
+    if not line:
+        return ""
+    if len(line) > TITLE_LIMIT:
+        return f"over {TITLE_LIMIT} ({len(line)})"
+    label = next((x for x in LABELS if x in line.upper()), None)
+    return f"label left in ({label})" if label else "clean"
+
+
+def run_cost(run_paths):
+    """(model credit in dollars, True when every run has a spend.jsonl) for the runs given."""
+    total, every = 0.0, True
+    for path in run_paths:
+        ledger = _run_folders(path)[0] / "spend.jsonl"
+        if not ledger.exists():
+            every = False
+            continue
+        total += sum(json.loads(l).get("cost") or 0 for l in ledger.read_text().splitlines() if l.strip())
+    return total, every
+
+
 def score_rows(answers, run_paths):
     """--all: one result for each photo in the runs, in the runs' order (see the module's notes)."""
     by_photo = {}
@@ -319,17 +402,22 @@ def score_rows(answers, run_paths):
             priced = bool(price) and not line.startswith("FAILED")
             line = line if priced else ""
             number = number_result(a, line)
+            if line and not a["right_listings"] and not a["right_words"]:
+                r["result"] = "right" if name_right(a["part"], line) else "name differs"
             if r["result"] in ("fallback", "error"):
                 r["unpriced"] = r["result"]
-            r.update(part=r["result"] if r["result"] in ("right", "wrong") else "no line", priced=priced,
-                     number=number, line=line, answer=a["part"], confirmed=a["confirmed"])
-            r["result"] = "right" if priced and r["part"] == "right" and number in ("right", "") else "not right"
+            title = title_result(line)
+            r.update(part=r["result"] if r["result"] in ("right", "wrong", "name differs") else "no line",
+                     priced=priced, number=number, title=title, line=line, answer=a["part"],
+                     null_part=a["null_part"], right_numbers=a["right_numbers"], confirmed=a["confirmed"])
+            r["result"] = ("right" if priced and r["part"] == "right" and number in ("right", "") and title == "clean"
+                           else "not right")
             out.append(r)
     return out
 
 
-def rows_summary(results):
-    """--all: a short summary (Markdown), then one line per photo."""
+def rows_summary(results, cost=None):
+    """--all: a short summary (Markdown), then one line per photo. cost: (dollars, every run had a call log)."""
     results = list(results)
     scored = [r for r in results if r["result"] != "no answer"]
     n = lambda key, value: sum(r.get(key) == value for r in scored)
@@ -341,20 +429,27 @@ def rows_summary(results):
            f"- Priced: {n('priced', True)} ({pc(n('priced', True))}); no line (FAILED): {n('part', 'no line')} "
            f"(fallback with look-alikes {n('unpriced', 'fallback')}, a service down or photo unreadable "
            f"{n('unpriced', 'error')})",
-           f"- Right part: {n('part', 'right')}; wrong part: {n('part', 'wrong')}",
+           f"- Right part: {n('part', 'right')}; wrong part: {n('part', 'wrong')}; "
+           f"part name differs from the hand-checked one: {n('part', 'name differs')}",
            f"- Numbers right: {n('number', 'right')} of {len(numbers)} (wrong {n('number', 'wrong')}, "
-           f"missing {n('number', 'missing')}, extra {n('number', 'extra')})"]
+           f"missing {n('number', 'missing')}, extra {n('number', 'extra')})",
+           f"- Clean titles: {n('title', 'clean')} of {sum(bool(r.get('title')) for r in scored)}"]
+    if cost is not None and results:
+        dollars, every = cost
+        out.append(f"- Model credit: ${dollars:.4f}, ${dollars / len(results):.5f} a part"
+                   + ("" if every else " (some runs have no spend.jsonl: not counted)"))
     if len(scored) < len(results):
         out.append(f"- {len(results) - len(scored)} photos with no answer key row (not scored)")
     unconfirmed = sum(not r["confirmed"] for r in scored)
     if unconfirmed:
         out.append(f"- {unconfirmed} answer{'s' if unconfirmed != 1 else ''} not yet confirmed by the owner")
-    out += ["", "| Photo | Part | Row | Priced | Part right | Number | BEAR's line |", "|---|---|---|---|---|---|---|"]
+    out += ["", "| Photo | Part | Row | Priced | Part right | Number | Title | BEAR's line |",
+            "|---|---|---|---|---|---|---|---|"]
     for r in results:
         priced = {True: "yes", False: "no"}.get(r.get("priced"), "")
         detail = (r.get("line") or r.get("why") or "") + (f" ({r['note']})" if r.get("note") else "")
         out.append(f"| {r['photo']} | {r.get('answer', '')} | {r['result']} | {priced} | {r.get('part', '')} | "
-                   f"{r.get('number', '')} | {detail.replace('|', ' ')} |")
+                   f"{r.get('number', '')} | {r.get('title', '')} | {detail.replace('|', ' ')} |")
     return "\n".join(out)
 
 
@@ -365,7 +460,7 @@ def main(argv):
         sys.exit(__doc__)
     answers = load_answer_key(argv[0])
     if whole:
-        print(rows_summary(score_rows(answers, argv[1:])))
+        print(rows_summary(score_rows(answers, argv[1:]), run_cost(argv[1:])))
     else:
         print(summary(score([a for a in answers if a["null_part"]], argv[1:])))
 
