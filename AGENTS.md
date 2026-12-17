@@ -100,7 +100,7 @@ explain things in plain English.
 | `docs/jev-api.md` | How Jev's answers look, and its smoke test | Live |
 | `docs/null-part-answer-key.md` | The answer key: the right answer for each test photo (null parts, and every part of three whole folders), its layout, how to score a run and how to rerun the whole test | Live (testing) |
 | `docs/live-test-plan.md` | Step-by-step plan for the human-verified live test set, glossary review, head-to-head scoring and getting back to 98% accuracy | Live (testing) |
-| `docs/hand-checked-answer-key.md` | Human-verified whole-folder test answers created by hand with the Mac review app (`docs/hand-checked-answers.jsonl` holds the full records and photo hashes) | Live (testing) |
+| `docs/hand-checked-answer-key.md` | The live test set's answer key: every part checked by a person, from the Mac review app, the boss's listing sheet and the null part answer key (`docs/hand-checked-answers.jsonl` holds the full records and photo hashes) | Live (testing) |
 | `docs/agents/` | How agent skills use the issue tracker, labels and glossary | Live |
 | `docs/history/` | Earlier plans, research and checks, dated; may be out of date | History |
 | `docs/adr/` | Decisions that are hard to undo, and why they were made | Live |
