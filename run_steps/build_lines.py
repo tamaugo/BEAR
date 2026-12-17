@@ -33,7 +33,6 @@ OTHER_TITLES = 10                 # other sellers' titles sent with each part, f
 CLEAN_PROMPT = """You clean eBay listing titles into short part names for a UK car breaker's spreadsheet.
 For each item, return ONLY the words that say what the component is. Remove:
 - vehicle words: make, model, trim, generation (MK1, FACELIFT, FL, PRE FL), years/year ranges, engine size, fuel, power, body style (ESTATE, SALOON, CRDI, STYLE, BLUE DRIVE)
-- every paint or colour description, including the colour of a relay
 - every part number, SKU, seller code, stray symbols
 - seller noise: GENUINE, OEM, FREE POSTAGE, condition words
 - SIDE words: Left, Right, Driver Side, Passenger Side, Near Side, Off Side, N/S, O/S, NS, OS, LH, RH.
@@ -222,13 +221,25 @@ COLOUR = re.compile(r"\b(?:(?:dark|light)\s+)?(?:black|white|grey|gray|silver|re
                     r"gold|violet|turquoise|maroon|burgundy|navy|cream|ivory|tan|teal|bronze|charcoal(?!\s+(?:canister|filter)))\b", re.I)
 
 
+def wrong_colour(trace, f):
+    """Whether the listing a priced row came from names a colour the part in its photo isn't (the photo's
+    name check, pick_and_price.checked_listing)."""
+    entry = trace.get(f[0]) or {}
+    source = entry if f[1] else entry.get("no_number") or entry.get("null_part_id") or {}
+    return bool((source.get("pick") or {}).get("wrong_colour"))
+
+
+def without_colour(name):
+    """The name with its colours left out ("Blue Relay" is "Relay"); unchanged if nothing else is left."""
+    left = " ".join(re.sub(r"(?<!\S)[/,-]+(?!\S)", " ", COLOUR.sub(" ", name)).split())
+    return left or name
+
+
 def tidy_name(name, pn):
     """The model's part name in the approved layout ("Fog Light"), or None if it can't be used.
     The code adds the part number after the name, so a copy the model left in is removed."""
     if not isinstance(name, str):
         return None
-    name = COLOUR.sub(" ", name)
-    name = re.sub(r"(?<!\S)[/,-]+(?!\S)", " ", name)
     pnn = c.norm(pn)
     words = [w for w in name.replace("|", " ").split() if not (len(c.norm(w)) >= 4 and c.norm(w) in pnn)]
     name = " ".join(w[:1].upper() + w[1:].lower() for w in words)
@@ -382,19 +393,13 @@ def main(run_dir, vehicle):
     rows = [f for f in map(parse_row, (run / "agent2_results.md").read_text().splitlines()) if f]
     priced = {f"i{k}": f for k, f in enumerate(rows) if f[1] != "FAILED"}
     trace = _read_trace(run)
-    # Keep the listing and its price together in the run notes. Only the name comes from the photo.
-    for key, fields in list(priced.items()):
-        entry = trace.get(fields[0]) or {}
-        source = entry if fields[1] else entry.get("no_number") or entry.get("null_part_id") or {}
-        photo_name = (source.get("pick") or {}).get("photo_name")
-        if photo_name:
-            priced[key] = [*fields[:2], photo_name, *fields[3:]]
     seen = market_titles(run, trace)
     others = {k: seen.get(f[0], []) for k, f in priced.items()}
     model = start_model()
     print(f"Cleaning part names ({label(model)}) ...", file=sys.stderr, flush=True)
     try:
         names = clean_names(priced, model, others=others)
+        names.update({k: without_colour(names[k]) for k, f in priced.items() if wrong_colour(trace, f)})
         kinds = part_kinds(priced, names, model)
     except NamesFailed as e:
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None

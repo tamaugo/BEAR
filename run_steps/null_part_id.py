@@ -280,8 +280,7 @@ def build_test_tab(run_dir, a2_rows, a3_lines, part_names, trace):
         np = trace[img]["null_part_id"]
         if np.get("outcome") == "priced" and isinstance(np.get("listing"), dict):
             key = f"np{k}"
-            title = (np.get("pick") or {}).get("photo_name") or np["listing"].get("title")
-            to_name[key] = [img, "", title or ""]
+            to_name[key] = [img, "", np["listing"].get("title") or ""]
             others[key] = np.get("market_titles") or []
     cleaned = {}
     if to_name:

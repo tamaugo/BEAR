@@ -863,9 +863,6 @@ async def name_and_null_part_id_checks():
               (1, "null_part_id", "Door Mirror", 29.99, "33649"))
         check("name cleaning uses partid_name tag", clean_tags[-1], "partid_name")
 
-        null_part_id.identify = lambda *args, **kw: dict(spy_identify(*args, **kw), pick={"photo_name": "Wiper Motor"})
-        check("null part card uses the name from the photo", N.find_for_null("p.jpg", CAR, {})["name"], "Wiper Motor")
-
         # Null part ID returning fallback returns fallback_matches.
         null_part_id.identify = lambda *a, **kw: {
             "outcome": "fallback", "reason": "not sure", "described_as": "trim",

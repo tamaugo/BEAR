@@ -674,32 +674,40 @@ def step_name_checks():
 def listing_name_checks():
     from unittest.mock import patch
     import row_notes
-    first = item(1, "Headlight", 23)
+    first = item(1, "Headlight Blue", 23)
     last = item(2, "Dashboard vent", 35)
     scored = [(first, 1), (item(3, "Pair of vents", 10), 0.1), (last, 0.8)]
-    for status, matches, expected in [("yes", [1], first), ("unsure", [], first),
-                                       ("no", [2], last), ("no", [], first)]:
-        reply = {"first": status, "matches": matches}
+    for status, matches, colours, expected in [("yes", [1], [], first), ("unsure", [], [1], first),
+                                               ("no", [2], [2], last), ("no", [], [], None), ("broken", [], [], first)]:
+        reply = {"first": status, "matches": matches, "wrong_colour": colours} if status != "broken" else "not an answer"
         with patch.object(c, "img_data_uri", return_value="image"), \
-             patch.object(c, "chat", side_effect=[(json.dumps(reply), {}), ("Air Vent", {})]) as chat:
+             patch.object(c, "chat", return_value=(json.dumps(reply), {})) as chat:
             chosen, pick = R.pick_and_price.checked_listing(scored, "12345", "Kia", "photo.jpg")
         prompt = chat.call_args_list[0].args[1][0]["content"][0]["text"]
         check("last title included and vetoed title excluded", ("Dashboard vent" in prompt, "Pair of vents" in prompt),
               (True, False))
-        check("matched listing", chosen, expected)
-        check("price belongs to the chosen listing", pick["sell_price"], 34.99 if chosen is last else 22.99)
-        fallback = status == "no" and not matches
-        check("ask separately only when there is no match", chat.call_count, 2 if fallback else 1)
-        if fallback:
-            check("rejected titles stay out of photo naming", "Headlight" in str(chat.call_args), False)
-        check("use photo only after exhausting matches", pick.get("photo_name"), "Air Vent" if fallback else None)
-        notes = row_notes.note("photo.jpg", "12345", {}, {"pick": pick})
-        check("record the name decision separately", bool(notes["happened"]), status != "yes")
+        check(f"{status} {matches}: listing used", chosen, expected)
+        check(f"{status} {matches}: one photo call", chat.call_count, 1)
+        if chosen:
+            check("price belongs to the chosen listing", pick["sell_price"], 34.99 if chosen is last else 22.99)
+        check(f"{status} {matches}: wrong colour of the listing used", bool(pick.get("wrong_colour")), bool(colours))
+        notes = row_notes.note("photo.jpg", "" if chosen is None else "12345", {}, {"no_number": {"pick": pick}}
+                               if chosen is None else {"pick": pick})
+        check(f"{status} {matches}: the name decision is in the row notes", bool(notes["happened"]), status != "yes")
+    tr = {"gate": {"tried": []}, "type_check": [], "veto_all": [], "no_name_match": []}
+    with patch.object(R.pick_and_price, "type_check", return_value=(True, {"ok": True})), \
+         patch.object(R.retry_hard_reads, "visual_gate", return_value=True), \
+         patch.object(R.pick_and_price, "listing_match", return_value=[]), \
+         patch.object(R.pick_and_price, "checked_listing", return_value=(None, {"name_check": "none fit"})):
+        R.check_number({}, {"text": "12345", "listings": []}, "Kia", "photo.jpg", tr)
+    check("no fitting name: not a listing check veto", (tr["no_name_match"], tr["veto_all"]), (["12345"], []))
+    check("no fitting name: in the row notes", row_notes.note("photo.jpg", "", {}, tr)["happened"],
+          ["no listing's name matched the photo for 12345"])
 
 
 if __name__ == "__main__":
     listing_name_checks()
-    R.pick_and_price.check_names = lambda *args: {"first": "yes", "matches": [1]}
+    R.pick_and_price.check_names = lambda *args: {"first": "yes", "matches": [1], "wrong_colour": []}
     step_name_checks()
     mode_checks()
     outcome_and_switch_checks()

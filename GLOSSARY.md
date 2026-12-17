@@ -55,6 +55,7 @@ A `/run` goes through these steps, in this order. Call them by these names (see 
 | **The photo reader** | The AI that does the photo read (Gemini). In old code and in FAILED rows it's still called "Agent 1". |
 | **Part-type check** | Jev: do this number's listings all sell one kind of part, or a mix? |
 | **Photo check** (gate) | An AI compares the photo with the listings: is it that kind of part? |
+| **Name check** | An AI compares the photo with the listing titles before one becomes the part's name: it keeps the listing, picks another that matches, or uses none (the part is not priced from a listing for another part). It also says when a listing names a colour the part isn't, so the name leaves it out. |
 | **Listing check** (veto) | Jev throws out wrong listings (pairs, sets, bigger assemblies). If it throws out all of them, the number is rejected. |
 | **Price rule** | The most common price across the listings, rounded up to the next x.99, never below 19.99. |
 | **Name model** | The cheap model that turns a listing title into a short part name, and says the **kind of part** in a separate call (`BEAR_NAME_MODEL`). |

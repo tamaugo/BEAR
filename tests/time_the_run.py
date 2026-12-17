@@ -122,7 +122,7 @@ class World:
             return json.dumps(self.reading(photo)), {}
         if tag in ("listing_name_check", "null_part_id_name_check"):
             self.clock.wait("photo check")
-            return json.dumps({"first": "yes", "matches": [1]}), {}
+            return json.dumps({"first": "yes", "matches": [1], "wrong_colour": []}), {}
         if tag == "visual_gate":
             self.clock.wait("photo check")
             return "YES", {}
