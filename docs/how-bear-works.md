@@ -31,8 +31,8 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    Before a listing's title becomes the part's name, Gemini 3.5 Flash checks the eligible listing titles against the
    part photo together (the **name check**). If the chosen title clearly describes a different component, BEAR
    picks again from the listings that match and uses that listing's price and link. If none fit, the number is
-   not used (for a null part: null part ID's fallback), so a line is never priced from a listing for another
-   part. When the photo can't tell, or its answer can't be read, the listing is kept. A colour in the name stays
+   not used (a null part gets null part ID's orange fallback; with null part ID `off`, its FAILED row), so a line
+   is never priced from a listing for another part. When the photo can't tell, or its answer can't be read, the listing is kept. A colour in the name stays
    when it is the part's colour in the photo, and is left out when the listing names another colour (a green
    relay listed as a Blue Relay is named Relay). What the name check did goes in row_notes.json.
 6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call, all sent at the same time),
