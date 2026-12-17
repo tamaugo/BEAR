@@ -320,6 +320,8 @@ def hand_checked_checks():
     car = "MAZDA 6 MK2 2008 - "
     check("name: every word there", S.name_right("Light Control Module Relay", car + "Light Control Module Relay GS1G67890A"), True)
     check("name: plural endings don't matter", S.name_right("Steering Wheel Button Switches", car + "Steering Wheel Button Switch"), True)
+    check("name: -es plurals", (S.name_right("Coolant Hose", car + "Coolant Hoses"), S.name_right("Brake Pipes", car + "Brake Pipe")),
+          (True, True))
     check("name: a missing word is a different name", S.name_right("White Fuel Filler Flap", car + "Fuel Filler Flap"), False)
     check("name: the car half doesn't count", S.name_right("Mazda Relay", "MAZDA 6 - Light Relay"), False)
     check("title: clean", S.title_result(car + "Fuel Cap"), "clean")

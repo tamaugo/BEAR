@@ -332,12 +332,12 @@ def number_result(answer, line):
                           for r in rights) else "wrong"
 
 
-def _stem(word):
-    """A word without a plural ending, so SWITCHES matches SWITCH and SENSORS matches SENSOR."""
-    for end in ("ES", "S"):
-        if len(word) >= 5 and word.endswith(end):
-            return word[:-len(end)]
-    return word
+def _forms(word):
+    """The word, and the word without a plural ending (SWITCHES gives SWITCHE and SWITCH; HOSES gives HOSE)."""
+    out = {word}
+    if len(word) >= 4 and word.endswith("S"):
+        out |= {word[:-1], word[:-2] if word.endswith("ES") else word[:-1]}
+    return out
 
 
 def name_right(answer_name, line):
@@ -348,9 +348,10 @@ def name_right(answer_name, line):
     n = line_number(line)
     if n:
         half = half.rsplit(" ", 1)[0]
-    have = {_stem(w) for w in re.findall(r"[A-Z0-9]+", half.upper())}
-    want = [_stem(w) for w in re.findall(r"[A-Z0-9]+", answer_name.upper()) if w not in FILLER]
-    return bool(want) and all(any(h == w or (len(w) >= 4 and h.startswith(w)) for h in have) for w in want)
+    have = {f for w in re.findall(r"[A-Z0-9]+", half.upper()) for f in _forms(w)}
+    want = [_forms(w) for w in re.findall(r"[A-Z0-9]+", answer_name.upper()) if w not in FILLER]
+    return bool(want) and all(any(h in forms or any(len(w) >= 4 and h.startswith(w) for w in forms)
+                                  for h in have) for forms in want)
 
 
 def title_result(line):

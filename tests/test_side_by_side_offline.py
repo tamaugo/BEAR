@@ -144,6 +144,7 @@ def run_checks(key, shas):
     common = ["--before", "before", "--photos", str(TMP / "photos"), "--key", str(key), "--out", str(out)]
     os.environ.update({k: "test" for k in B.KEYS})
 
+    check("exam parts need --milestone", "add --milestone" in main_out(*common, "--after", "after", "--parts", "exam"), True)
     text = main_out(*common, "--after", "after")
     check("without --go: the estimate", "Estimated model credit: about" in text, True)
     check("without --go: nothing run", (out / "code").exists(), False)
@@ -159,7 +160,7 @@ def run_checks(key, shas):
     check("scorecard: right number", "| Right number | 100% | 75% |" in card, True)
     check("scorecard: fixed part listed", "### Fixed (1)" in card and "Fuse Relay Box Module |" in card, True)
     check("scorecard: worse part listed", "### Got worse (1)" in card and "(look-alike swap)" in card, True)
-    check("scorecard: causes", "| not priced (FAILED row or fallback) | 1 | 0 |" in card, True)
+    check("scorecard: causes", "| not priced: right number never read | 1 | 0 |" in card, True)
     check("scorecard: cost per part", "| Cost per part | 0.15p | 0.15p |" in card, True)
     check("scorecard saved", len(list((out / day / "working").glob("scorecard-*.md"))), 1)
 
@@ -169,6 +170,20 @@ def run_checks(key, shas):
     check("the day's saved baseline is reused, not run again", (before_code / "runs.count").read_text(), runs_before)
 
 
+def cut_short_checks():
+    """A run that hits the spend cap (or a bad key) is never kept as finished, so it is never a saved baseline."""
+    code = TMP / "capped-code"
+    (code / "run_steps").mkdir(parents=True)
+    (code / "run_steps" / "run.py").write_text(
+        "import sys; from pathlib import Path\n"
+        "Path(sys.argv[3], 'agent2_results.md').write_text('001.jpg | FAILED | Agent 2 | Spend Limit Reached\\n')\n")
+    photos = TMP / "capped-photos"
+    photos.mkdir()
+    run = TMP / "capped-run" / "run"
+    check("a capped run is not finished", B.run_folder(code, photos, CAR, run, 0.01), False)
+    check("a capped run is not kept as done", B.is_done(run), False)
+
+
 def score_checks(key):
     check("cause: a number one or two letters off is a look-alike swap",
           B.cause({"priced": True, "number": "wrong", "right_numbers": ["GS1D66420"], "line": "X - Switch GS1D66470"}),
@@ -176,6 +191,9 @@ def score_checks(key):
     check("cause: right number read but not used",
           B.cause({"priced": True, "number": "missing", "right_numbers": ["GS1D66420"], "line": "X - Switch",
                    "right_read": True}), "right number read, another used")
+    check("cause: not priced, split by why", [B.cause(dict(r, priced=False)) for r in (
+        {"unpriced": "error", "right_numbers": ["A"]}, {"right_numbers": []}, {"right_numbers": ["A"], "right_read": True})],
+        ["not priced: a service was down", "not priced: null part", "not priced: right number read"])
     check("cause: never read", B.cause({"priced": True, "number": "missing", "right_numbers": ["GS1D66420"],
                                         "line": "X - Switch"}), "wrong read")
     check("cause: wrong listing on a null part", B.cause({"priced": True, "number": "right", "part": "wrong",
@@ -188,6 +206,7 @@ if __name__ == "__main__":
     k, shas = setup()
     picking_checks(k)
     run_checks(k, shas)
+    cut_short_checks()
     score_checks(k)
     if FAILS:
         print("\n".join(FAILS))

@@ -15,9 +15,9 @@ Saved and reused, so a comparison costs as little as it can without changing the
 The cost per part is also given as if no saved read had been reused, so two versions compare fairly.
 
 Test parts (--parts) come from the hand-checked answers (docs/hand-checked-answers.jsonl), confirmed only:
-  fast     the fast check: working parts marked "fast_check": true (Tier 1, ~30-40 parts)
-  working  every working part (Tier 2)
-  exam     the held-out exam parts (Tier 3): only ever run on their own, for a milestone check
+  fast     the fast check: working parts marked "fast_check": true (30-40 parts, while working on a fix)
+  working  every working part (before a change is merged)
+  exam     the held-out exam parts: only ever run on their own, for a milestone check
 The part photos are found under --photos by their photo_sha256 (two folders' IMG_0001.JPG never mix).
 
 usage:
@@ -34,9 +34,12 @@ sys.path.insert(0, str(ROOT / "run_steps"))
 import score_null_parts as S  # noqa: E402
 
 POUNDS_PER_DOLLAR = 0.77      # the live test plan's rate (20p for $0.26); the spend log is in dollars
-COST_PER_PART = 0.0036        # dollars: 73 parts of the three test folders cost $0.263 (PR #200's run)
+COST_PER_PART = 0.0036        # dollars, for the estimate: the three test folders' 73 parts cost $0.263
 KEYS = ("OPENROUTER_API_KEY", "EBAY_APP_ID", "EBAY_CERT_ID")
 PHOTO_EXT = (".jpg", ".jpeg", ".png", ".webp")
+SIDES = ("before", "after")
+# A run that ends with one of these didn't get through every part: it is never kept as finished.
+CUT_SHORT = ("Spend Limit Reached", "spend cap reached", "OpenRouter HTTP 401", "OpenRouter HTTP 402")
 
 
 def pick_parts(answers, parts):
@@ -118,7 +121,9 @@ def run_dir(saved, car):
 
 
 def is_done(run):
-    return (run / "done.json").exists()
+    """Did this run get through every part (see run_folder)?"""
+    f = run / "done.json"
+    return f.exists() and json.loads(f.read_text()).get("finished") is True
 
 
 def spent(run):
@@ -138,8 +143,12 @@ def run_folder(code, photos, car, run, cap_left):
     with (run / "run.log").open("w") as log:
         done = subprocess.run([sys.executable, "run_steps/run.py", str(photos.resolve()), car,
                                str((run / "results").resolve())], cwd=code, env=env, stdout=log, stderr=log)
-    (run / "done.json").write_text(json.dumps({"seconds": round(time.time() - t0, 1), "exit": done.returncode}))
-    return done.returncode
+    a2 = run / "results" / "agent2_results.md"
+    said = (run / "run.log").read_text(errors="replace") + (a2.read_text(errors="replace") if a2.exists() else "")
+    finished = done.returncode == 0 and not any(x in said for x in CUT_SHORT)
+    (run / "done.json").write_text(json.dumps({"seconds": round(time.time() - t0, 1), "exit": done.returncode,
+                                               "finished": finished}))
+    return finished
 
 
 def reused_read_cost(run, cache):
@@ -170,15 +179,20 @@ def score_version(answers, saved, cars, cache):
             rows[(car, r["photo"])] = r
     dollars = sum(spent(r) for r in runs)
     return rows, {"parts": len(rows), "dollars": dollars,
-                  "full": dollars + sum(reused_read_cost(r, cache) for r in runs),
+                  "without_reuse": dollars + sum(reused_read_cost(r, cache) for r in runs),
+                  "service_down": sum(r.get("unpriced") == "error" for r in rows.values()),
                   "seconds": sum(json.loads((r / "done.json").read_text())["seconds"] for r in runs)}
 
 
 def cause(r):
     """The first thing that went wrong with a row that is not right, in the order the /run steps go."""
-    if not r.get("priced"):
-        return "not priced (FAILED row or fallback)"
     n, rights, line = r.get("number"), r.get("right_numbers") or [], r.get("line") or ""
+    if not r.get("priced"):
+        if r.get("unpriced") == "error":
+            return "not priced: a service was down"
+        if not rights:
+            return "not priced: null part"
+        return "not priced: right number read" if r.get("right_read") else "not priced: right number never read"
     if n == "extra":
         return "number on a null part"
     if n in ("wrong", "missing"):
@@ -207,7 +221,7 @@ def _time(seconds):
     return f"{int(seconds // 60)}m {int(seconds % 60):02d}s"
 
 
-def scorecard(before, after, labels, parts_name, day):
+def scorecard(before, after, labels, parts_name, day, n_parts):
     """The plain-English scorecard (Markdown). before/after: (rows by photo, totals)."""
     (b, bt), (a, at) = before, after
     keys = [k for k in a if k in b]
@@ -219,20 +233,27 @@ def scorecard(before, after, labels, parts_name, day):
         return f"| {name} | {pc(b)} | {pc(a)} |"
 
     out = [f"## Side-by-side: {labels[0]} -> {labels[1]}", "",
-           f"{day}, {parts_name} test parts, {len(keys)} parts scored on both.", "",
+           f"{day}, {parts_name} test parts: {len(keys)} of {n_parts} scored on both.", "",
            "| | Before | After |", "|---|---|---|",
            line("**Fully right**", lambda r: r["result"] == "right"),
            line("Priced", lambda r: r.get("priced")),
            line("Right part", lambda r: r.get("part") == "right"),
            line("Right number", lambda r: r.get("number") == "right", lambda r: r.get("number")),
            line("Clean title", lambda r: r.get("title") == "clean", lambda r: r.get("title")),
-           f"| Cost per part | {_pence(bt['full'] / max(1, bt['parts']))} | {_pence(at['full'] / max(1, at['parts']))} |",
+           f"| Cost per part | {_pence(bt['without_reuse'] / max(1, bt['parts']))} | "
+           f"{_pence(at['without_reuse'] / max(1, at['parts']))} |",
            f"| Run time | {_time(bt['seconds'])} | {_time(at['seconds'])} |", "",
            f"Cost per part is as if no saved read had been reused. Spent today: before {_pence(bt['dollars'])}, "
-           f"after {_pence(at['dollars'])} in all (${bt['dollars']:.4f} and ${at['dollars']:.4f}).", ""]
+           f"after {_pence(at['dollars'])} in all (${bt['dollars']:.4f} and ${at['dollars']:.4f}).",
+           f"Parts lost to a service being down (eBay, Jev, a model; not BEAR's fault): before {bt['service_down']}, "
+           f"after {at['service_down']}.",
+           "Run time: the version run second reuses the first one's saved reads and eBay searches, so it runs faster.",
+           ""]
     fixed = [k for k in keys if b[k]["result"] != "right" and a[k]["result"] == "right"]
     worse = [k for k in keys if b[k]["result"] == "right" and a[k]["result"] != "right"]
-    for title, ks in ((f"### Fixed ({len(fixed)})", fixed), (f"### Got worse ({len(worse)})", worse)):
+    changed = [k for k in keys if b[k]["result"] != "right" and a[k]["result"] != "right" and _said(b[k]) != _said(a[k])]
+    for title, ks in ((f"### Fixed ({len(fixed)})", fixed), (f"### Got worse ({len(worse)})", worse),
+                      (f"### Changed, not right either time ({len(changed)})", changed)):
         out += [title, ""]
         if not ks:
             out += ["None.", ""]
@@ -267,7 +288,10 @@ def main(argv=None):
     p.add_argument("--key", type=Path, default=ROOT / "docs" / "hand-checked-answers.jsonl")
     p.add_argument("--out", type=Path, default=ROOT / "runs" / "side-by-side")
     p.add_argument("--go", action="store_true", help="run it (without, only the plan and cost estimate)")
+    p.add_argument("--milestone", action="store_true", help="needed with --parts exam")
     args = p.parse_args(argv)
+    if args.parts == "exam" and not args.milestone:
+        sys.exit("The exam parts are only run at a milestone (the working parts at 95%, then 98%): add --milestone.")
 
     answers = pick_parts(S.load_answer_key(args.key), args.parts)
     if not answers:
@@ -290,7 +314,7 @@ def main(argv=None):
     for i, (ref, commit) in enumerate(versions):
         todo = sum(n_parts[car] for j, car in to_run if j == i)
         state = f"run now: {todo} parts" if todo else "saved today: reused, nothing to spend"
-        print(f"  {('before', 'after')[i]:6}  {ref} ({commit[:12]})  {state}")
+        print(f"  {SIDES[i]:6}  {ref} ({commit[:12]})  {state}")
     if missing:
         print(f"  {len(missing)} part photo(s) not found under {args.photos}, left out: "
               + ", ".join(a["photo"] for a in missing))
@@ -313,17 +337,18 @@ def main(argv=None):
         code = args.out / "code" / versions[i][1][:12]
         export_code(versions[i][1], code, cache)
         run = run_dir(saved[i], car)
-        print(f"Running {('before', 'after')[i]} on {car} ({n_parts[car]} parts) ...", flush=True)
-        code_exit = run_folder(code, layout[car], car, run, left)
+        print(f"Running {SIDES[i]} on {car} ({n_parts[car]} parts) ...", flush=True)
+        finished = run_folder(code, layout[car], car, run, left)
         total += spent(run)
-        if code_exit:
-            print(f"  run.py ended with an error ({code_exit}): see {run / 'run.log'}")
+        if not finished:
+            print(f"  It didn't get through every part (spend cap, credit, a key or a crash): see {run / 'run.log'}. "
+                  "This car is left out of the scorecard and run again next time.")
     done = [car for car in cars if all(is_done(run_dir(s, car)) for s in saved)]
     if not done:
         sys.exit("No car was run by both versions: nothing to compare.")
     scored = [score_version(answers, s, done, cache) for s in saved]
     labels = [f"{ref} ({c[:12]})" for ref, c in versions]
-    text = scorecard(scored[0], scored[1], labels, args.parts, day)
+    text = scorecard(scored[0], scored[1], labels, args.parts, day, len(answers))
     out = base / f"scorecard-{versions[0][1][:12]}-{versions[1][1][:12]}.md"
     out.write_text(text)
     print(text + f"\nSaved: {out}")
