@@ -36,6 +36,11 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    before reporting (BEAR-N01 to N03).
 7. The card in the channel ends green with the spreadsheet, or red with what to do.
 
+**Row order.** The spreadsheet's rows follow the part photos. On the website, and inside a zip posted in Discord,
+that is the order the photos were taken (the time the camera saves in each), whatever their file names; photos with
+no time saved go last (in a Discord zip, in the order the zip stores them; on the website, in upload order). Photos
+posted straight into a Discord channel keep the order they were posted.
+
 **Titles.** Each priced line starts with the part's own eBay title, laid out for its kind of part
 (`run_steps/listing_title.py`):
 
@@ -43,7 +48,7 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 |---|---|---|
 | Engine (engine, gearbox, fuel, intake, exhaust, cooling, engine electrics) | make, model, generation, year, engine size and fuel, gearbox, engine code - part name, part number | KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 |
 | Suspension (brakes, suspension, steering) | the engine layout | KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Brake Caliper 581901P000 |
-| Interior (inside the car, and every part that is not engine, suspension or painted bodywork: lights, mirror glass, locks ...) | make, model, generation, year, engine size and fuel - part name, part number | KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ |
+| Interior (inside the car, and every part that is not engine, suspension or painted bodywork: lights, mirror glass, locks ...) | make, model, generation, year, engine size and fuel - part name, part number | KIA VENGA MK1 2012 1.4 PETROL - Dashboard Vent 974901P000EQ |
 | Exterior (body panels and parts painted in the car's colour) | make, model, generation, year, facelift, spec, colour - part name, part number | KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000 |
 
 Every title has the year, and every part that has a part number has it in its title. The car's words are in capitals; the part name is written Like This.
@@ -73,7 +78,8 @@ posted or offered for download. It has one entry per part photo: the photo, the 
 happened (an empty list when there is nothing to say):
 `{"photo": "006.jpeg", "number": "93700-1P950", "happened": ["photo check said no to 93700-1P950"]}`. It says when
 the read number had no eBay listing, when the part-type check or photo check said no or the listing check rejected
-every listing (and for which number), and when the row uses a different number from the one read.
+every listing (and for which number), when the read number isn't used and the part goes to null part ID or no-number
+pricing as a null part (and whether that priced it), and when the row uses a different number from the one read.
 
 **eBay titles** can be at most 80 characters. What matters most in a title is the make, model, year, part number and
 part name: those are never dropped. Everything else is extra, kept when it fits. A title over 80 is shortened by
@@ -89,8 +95,8 @@ it is (`BEAR_NO_NUMBER=off` in `.env` switches this off): the photo read's descr
 the channel's car + that part (listings for another model, generation, year range, fuel or engine size are
 dropped: a Focus Mk2 part for a Mk3, a 2.2 diesel throttle body for a 2.5 petrol), Jev (looking at the photo)
 keeps only listings of that kind of part, and BEAR's usual price rule. Fewer than 3 kept: eBay's search by photo adds listings that name this car and that Jev says
-are the same kind of part, and even 1 or 2 checked listings are priced. The side the yard wrote on the part
-(NF, OR ...) goes first in the name; the line has no number and links the listing the price came from. Nothing
+are the same kind of part, and even 1 or 2 checked listings are priced. The name has no side or position words
+(the listing may be for another side of the same part); the line has no number and links the listing the price came from. Nothing
 kept at all leaves the FAILED row. `run_steps/price_without_number.py`; about 0.03p for each part that gets there.
 `trace.json` in each run says what every check did for each part (`brand_dropped`, `type_check`, `gate`,
 `veto_all`, `to_stage4`, `no_number`).

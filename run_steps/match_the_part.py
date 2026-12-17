@@ -15,9 +15,6 @@ KEEP_FROM = 0.5     # Jev's yes-probability for a listing to count as this kind 
 CAP = 60            # listings sent to Jev in one call
 SEARCH_LIMIT = 100  # eBay results per text search
 
-SIDES = {"NSF": "Near Side Front", "OSF": "Off Side Front", "NSR": "Near Side Rear", "OSR": "Off Side Rear",
-         "NS": "Near Side", "OS": "Off Side"}
-MARKER = re.compile(r"^(N|O)S?(F|R)?$")   # NF, NSF, OR, OSR, NS, OS ... as the yard writes them
 TWO_WORD_MAKES = {"LAND", "ALFA", "ASTON", "ROLLS"}
 STOP_WORDS = re.compile(r"^(MK\d*|\d{4}|\d\.\d|\d{2,4}CC|SALOON|SEDAN|HATCHBACK|ESTATE|DIESEL|PETROL)$")
 FILLER = {"a", "an", "the", "of", "car", "used", "assembly", "unit", "complete", "genuine", "oem", "part"}
@@ -28,15 +25,6 @@ YEARS = re.compile(r"(?<![\w.])((?:19|20)?\d{2})\s?(?:-|to)\s?((?:19|20)?\d{2})(
 DIESEL = re.compile(r"\b(DIESEL|TDCI|TDI|CRDI|HDI|DCI|CDTI|D4D|SKYACTIV-D|BLUEHDI|DID)\b")
 PETROL = re.compile(r"\b(PETROL|ECOBOOST|VTEC|TSI|TFSI|GDI|SKYACTIV-G|VVT-?I)\b")
 SIZE = re.compile(r"(?<![\d.])([0-6]\.\d)(?![\d.])")
-
-
-def side_marker(s1):
-    """The side the yard wrote on the part (NF -> NSF, OR -> OSR, NS -> NS), or None."""
-    for x in (s1 or {}).get("candidates") or []:
-        m = MARKER.match(c.norm(x.get("text") or ""))
-        if m:
-            return f"{m.group(1)}S{m.group(2) or ''}"
-    return None
 
 
 def car_words(vehicle):
@@ -73,15 +61,13 @@ def part_queries(desc, vehicle=""):
 
 
 def name_part(photo_path, s1, vehicle, tag):
-    """(part description, side): BEAR_NO_NUMBER_NAMER's model when set, else the photo read's description.
+    """The part description: BEAR_NO_NUMBER_NAMER's model when set, else the photo read's description.
     tag is the cost-log name for this call, so each step's spend stays under its own name."""
     model = (os.environ.get("BEAR_NO_NUMBER_NAMER") or "").strip()
-    side = side_marker(s1)
     if not model or not photo_path:
-        return (s1 or {}).get("part_description"), side
-    prompt = ("This used car part has no part number. Car: " + vehicle + ". The yard may write the side on "
-              "the part: NF/OF/NR/OR = near/off side front/rear. Reply with JSON only: {\"part\": \"what UK eBay "
-              "sellers call this part, 2-5 words, no car, no side\", \"side\": \"NSF|OSF|NSR|OSR|NS|OS|NONE\"}")
+        return (s1 or {}).get("part_description")
+    prompt = ("This used car part has no part number. Car: " + vehicle + ". Reply with JSON only: "
+              "{\"part\": \"what UK eBay sellers call this part, 2-5 words, no car, no side\"}")
     txt, _ = c.chat(model, [{"role": "user", "content": [
         {"type": "text", "text": prompt},
         {"type": "image_url", "image_url": {"url": c.img_data_uri(photo_path, 1024)}}]}],
@@ -89,9 +75,8 @@ def name_part(photo_path, s1, vehicle, tag):
     try:
         d = json.loads(re.search(r"\{.*\}", txt, re.S).group(0))
     except (AttributeError, ValueError):
-        return (s1 or {}).get("part_description"), side
-    s = str(d.get("side") or "").upper()
-    return d.get("part") or (s1 or {}).get("part_description"), side or (s if s in SIDES else None)
+        return (s1 or {}).get("part_description")
+    return d.get("part") or (s1 or {}).get("part_description")
 
 
 def names_part(title, words):

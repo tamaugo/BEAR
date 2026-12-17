@@ -216,7 +216,7 @@ def outcome_and_switch_checks():
         check("on: link is a kept handle listing",
               f[5] in {"https://www.ebay.co.uk/itm/1", "https://www.ebay.co.uk/itm/2", "https://www.ebay.co.uk/itm/3"},
               True)
-        check("on: side recorded", tr["null_part_id"]["side"], "NSF")
+        check("on: no side recorded", "side" in tr["null_part_id"], False)
         check("on: pair vetoed and wrong gen/model dropped", (tr["null_part_id"]["of"], tr["null_part_id"]["kept"]), (4, 3))
         check("on: cost recorded on null part", tr["null_part_id"]["cost_usd"] > 0, True)
         check("on: every Jev call tagged null_part_id_*",
@@ -350,11 +350,10 @@ def spreadsheet_test_mode_checks():
     (run / "trace.json").write_text(json.dumps({
         "001.jpg": {},
         "002.jpg": {
-            "no_number": {"side": "NSF", "cost_usd": 0.0004},
+            "no_number": {"cost_usd": 0.0004},
             "null_part_id": {
                 "outcome": "priced",
                 "reason": "priced from 3 checked listings (text)",
-                "side": "NSF",
                 "listing": {
                     "id": "2",
                     "title": "MAZDA 6 MK2 OUTER DOOR HANDLE GENUINE",
@@ -445,10 +444,10 @@ def spreadsheet_test_mode_checks():
     check("test tab: photos in order", [test_rows[r][0]["A"] for r in (2, 3, 4)], ["002.jpg", "003.jpg", "005.jpg"])
     check("test tab row 2: today priced",
           (test_rows[2][0]["B"], test_rows[2][0]["C"], test_rows[2][0]["D"], test_rows[2][0]["E"]),
-          ("Near Side Front Exterior Door Handle", "24.99", "https://www.ebay.co.uk/itm/1", "0.0004"))
-    check("test tab row 2: null part ID priced with cleaned name + side",
+          ("Exterior Door Handle", "24.99", "https://www.ebay.co.uk/itm/1", "0.0004"))
+    check("test tab row 2: null part ID priced with cleaned name, no side",
           (test_rows[2][0]["F"], test_rows[2][0]["G"], test_rows[2][0]["H"], test_rows[2][0]["I"]),
-          ("Near Side Front Exterior Door Handle", "24.99", "https://www.ebay.co.uk/itm/2", "0.0006"))
+          ("Exterior Door Handle", "24.99", "https://www.ebay.co.uk/itm/2", "0.0006"))
     check("test tab: both links are clickable hyperlinks",
           (test_links.get("D2"), test_links.get("H2")),
           ("https://www.ebay.co.uk/itm/1", "https://www.ebay.co.uk/itm/2"))
@@ -487,7 +486,6 @@ def spreadsheet_on_mode_checks():
                 "outcome": "priced",
                 "reason": "priced from 3 checked listings (text)",
                 "described_as": "exterior door handle",
-                "side": "NSF",
                 "judged": [["1", "MAZDA 6 FRONT LEFT EXTERIOR DOOR HANDLE", 0.9]],
                 "cost_usd": 0.0005,
             },
@@ -568,9 +566,9 @@ def spreadsheet_on_mode_checks():
     # agent3_results.txt has the shading ticket's fallback wording and passes final_check
     a3_lines = (res_dir / "agent3_results.txt").read_text().splitlines()
     by_img = {l.split("|")[-1].strip(): l for l in a3_lines if l.strip()}
-    check("on mode: null part priced line has side first",
+    check("on mode: null part priced line has no side",
           by_img["002.jpg"],
-          "MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Near Side Front Exterior Door Handle | 24.99 | 33716 | "
+          "MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Exterior Door Handle | 24.99 | 33716 | "
           "https://www.ebay.co.uk/itm/1 | 002.jpg")
     check("on mode: fallback row reads as in shading ticket",
           by_img["003.jpg"],
@@ -602,11 +600,11 @@ def spreadsheet_on_mode_checks():
     # score_null_parts scores a BEAR_NULL_PART_ID=on run properly
     key = TMP / "key.md"
     key.write_text(
-        "| Photo | Car | Part | Right listings | Right words | Wrong words | Confirmed |\n"
-        "|---|---|---|---|---|---|---|\n"
-        "| IMG_2.JPG | MAZDA 6 MK2 2008 | door handle | | door handle | MK3 | yes |\n"
-        "| IMG_3.JPG | MAZDA 6 MK2 2008 | door lock | 501 | door lock | | yes |\n"
-        "| IMG_5.JPG | MAZDA 6 MK2 2008 | mirror | | mirror | | yes |\n"
+        "| Photo | Car | Part | Right number | Right listings | Right words | Wrong words | Null part | Confirmed |\n"
+        "|---|---|---|---|---|---|---|---|---|\n"
+        "| IMG_2.JPG | MAZDA 6 MK2 2008 | door handle | | | door handle | MK3 | yes | yes |\n"
+        "| IMG_3.JPG | MAZDA 6 MK2 2008 | door lock | | 501 | door lock | | yes | yes |\n"
+        "| IMG_5.JPG | MAZDA 6 MK2 2008 | mirror | | | mirror | | yes | yes |\n"
     )
     scored = {r["photo"]: r for r in S.score(S.load_answer_key(key), [run])}
     check("score on-mode right", (scored["IMG_2.JPG"]["result"], scored["IMG_2.JPG"]["priced_by"]), ("right", "null part ID"))

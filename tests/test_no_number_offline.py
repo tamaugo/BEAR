@@ -4,7 +4,7 @@ eBay, Jev and the photo search are faked.
 
 A part with no number is priced from eBay listings of the same kind of part
 for the channel's car; which side or position the listing is for does not matter ("a door handle is a
-door handle"); the side the yard wrote on the part goes first in the name ("Near Side Front Door Handle");
+door handle"); no side or position word is in the name, even when the yard wrote a side on the part;
 the listing the price came from is the link. A part whose numbers were all rejected
 is treated the same way, and when the text search keeps fewer than 3 listings, eBay's search by photo
 (this car, same kind of part) adds to them and even 1 or 2 checked listings are priced; nothing kept at
@@ -76,10 +76,6 @@ fake_search.queries = []
 
 
 def unit_checks():
-    check("side NF", price_without_number.side_marker({"candidates": [{"text": "NF"}]}), "NSF")
-    check("side OR", price_without_number.side_marker({"candidates": [{"text": "O R"}]}), "OSR")
-    check("side NS", price_without_number.side_marker({"candidates": [{"text": "NS"}, {"text": "NF"}]}), "NS")
-    check("no side", price_without_number.side_marker({"candidates": [{"text": "GS1D"}]}), None)
     check("car", price_without_number.car_words("MAZDA CX-5 MK1 2014 2.2 DIESEL"), "MAZDA CX-5")
     check("car slash", price_without_number.car_words("MITSUBISHI SHOGUN/PAJERO GLS 1998 2.8 DIESEL"), "MITSUBISHI SHOGUN")
     check("car two-word make", price_without_number.car_words("LAND ROVER DISCOVERY 3 2006"), "LAND ROVER DISCOVERY")
@@ -96,7 +92,8 @@ def unit_checks():
     check("plural", price_without_number.names_part("MAZDA CX-5 TOW HOOKS", "towing eye hook"), True)
     check("name, side first", a.no_number_name("Rear Door Handle", "NSF"), "Near Side Front Door Handle")
     check("name, no side", a.no_number_name("Towing Eye", None), "Towing Eye")
-    check("name, only position words", a.no_number_name("Front", "OS"), "Off Side Front")
+    check("name, only position words is kept", a.no_number_name("Front"), "Front")
+    check("name, no location drops position words", a.no_number_name("Near Side Rear Door Handle"), "Door Handle")
     check("name, Front keeps Left", a.no_number_name("Front Left Door Handle", "FRONT"), "Front Left Door Handle")
     check("name, Front replaces Rear but keeps Left", a.no_number_name("Rear Light Left", "FRONT"), "Front Light Left")
     check("name, Front keeps Right", a.no_number_name("Headlight Right", "FRONT"), "Front Headlight Right")
@@ -149,7 +146,7 @@ def pipeline_checks():
         check("priced: BEAR's price rule", f[4], f"{price_without_number.pick_and_price.sell_price(price_without_number.pick_and_price.consensus_price([24.0, 24.5, 23.9, 12.0])):.2f}")
         check("priced: link is a kept listing", f[5] in {"https://www.ebay.co.uk/itm/1", "https://www.ebay.co.uk/itm/2",
                                                      "https://www.ebay.co.uk/itm/3", "https://www.ebay.co.uk/itm/6"}, True)
-        check("priced: side from the yard marker", tr["no_number"]["side"], "NSF")
+        check("priced: no side taken from the yard marker", "side" in tr["no_number"], False)
         check("priced: search is car + part", fake_search.queries[-1], "MAZDA 6 exterior door handle")
         check("priced: pair and other part vetoed", tr["no_number"]["kept"], 4)
         check("priced: other model and generation never reach Jev", tr["no_number"]["of"], 6)
@@ -250,11 +247,9 @@ def sheet_checks():
           "002.jpg |  | MAZDA 6 FRONT LEFT EXTERIOR DOOR HANDLE | 33716 | 24.99 | https://www.ebay.co.uk/itm/1",
           f"003.jpg | {R.FAIL1}"]
     (run / "agent2_results.md").write_text("\n".join(a2) + "\n")
-    (run / "trace.json").write_text(json.dumps({"002.jpg": {"no_number": {"side": "NSF"}}, "001.jpg": {}}))
-    check("sides from trace", a.no_number_sides(run), {"002.jpg": "NSF"})
     f = a.parse_row(a2[1])
-    line = a.part_line(a.listing_title.car_details(V), f, a.no_number_name("Exterior Door Handle", "NSF"), "interior")
-    check("finished line", line, f"{CAR} - Near Side Front Exterior Door Handle | 24.99 | 33716 | "
+    line = a.part_line(a.listing_title.car_details(V), f, a.no_number_name("Exterior Door Handle"), "interior")
+    check("finished line", line, f"{CAR} - Exterior Door Handle | 24.99 | 33716 | "
                                  "https://www.ebay.co.uk/itm/1 | 002.jpg")
     out = [a.part_line(a.listing_title.car_details(V), a.parse_row(a2[0]), "Fuel Injector", "engine"), line,
            f"FAILED - Agent 1 - Could Not Produce Clear Part Number | | | | 003.jpg"]
@@ -278,8 +273,8 @@ def sheet_checks():
 
 def card_location_checks():
     """A place picked on a #part-id card (locations.json) goes at the start of the part's name, numbered
-    or not, in place of the listing's own position words and of a side the yard wrote. Without one the
-    name is as before; anything that isn't a side code is ignored."""
+    or not, in place of the listing's own position words. Without one a numbered part keeps its name and a
+    null part's has no position words; anything that isn't a location code is ignored."""
     run = TMP / "card-locations"
     run.mkdir()
     a2 = ["001.jpg | 9657144580 | FORD REAR LEFT DOOR HANDLE | 33553 | 44.99 | https://www.ebay.co.uk/itm/10",
@@ -287,9 +282,9 @@ def card_location_checks():
           "003.jpg | 1K0615601 | VW BRAKE CALIPER | 33564 | 30.99 | https://www.ebay.co.uk/itm/2",
           "004.jpg | 8E0955711 | AUDI REAR WIPER MOTOR | 33657 | 29.99 | https://www.ebay.co.uk/itm/3",
           "005.jpg |  | FORD REAR BUMPER | 33640 | 79.99 | https://www.ebay.co.uk/itm/4",
-          "006.jpg | 8K0941030 | AUDI HEADLIGHT RIGHT | 33710 | 89.99 | https://www.ebay.co.uk/itm/5"]
+          "006.jpg | 8K0941030 | AUDI HEADLIGHT RIGHT | 33710 | 89.99 | https://www.ebay.co.uk/itm/5",
+          "007.jpg |  | MAZDA 6 FRONT LEFT DOOR HANDLE | 33716 | 24.99 | https://www.ebay.co.uk/itm/6"]
     (run / "agent2_results.md").write_text("\n".join(a2) + "\n")
-    (run / "trace.json").write_text(json.dumps({"002.jpg": {"no_number": {"side": "NSF"}}}))
     (run / "locations.json").write_text(json.dumps(
         {"001.jpg": "NSF", "002.jpg": "OSR", "003.jpg": "middle", "004.jpg": "REAR", "005.jpg": "FRONT",
          "006.jpg": "FRONT"}))
@@ -297,7 +292,8 @@ def card_location_checks():
           {"001.jpg": "NSF", "002.jpg": "OSR", "004.jpg": "REAR", "005.jpg": "FRONT", "006.jpg": "FRONT"})
     check("no locations file", a.card_locations(TMP), {})
     names = {"i0": "Rear Left Door Handle", "i1": "Front Left Exterior Door Handle", "i2": "Front Brake Caliper",
-             "i3": "Rear Wiper Motor", "i4": "Rear Bumper", "i5": "Headlight Right"}
+             "i3": "Rear Wiper Motor", "i4": "Rear Bumper", "i5": "Headlight Right",
+             "i6": "Near Side Front Door Handle"}
     kinds = {"i4": "exterior"}
     was = a.clean_names, a.start_model, a.part_kinds
     a.clean_names, a.start_model = (lambda rows, model=None, others=None: {k: names[k] for k in rows}), (lambda: "m")
@@ -308,7 +304,7 @@ def card_location_checks():
         a.clean_names, a.start_model, a.part_kinds = was
     lines = text.splitlines()
     check("numbered part: card's place first", lines[0].split(" | ")[0], f"{CAR} - Near Side Front Door Handle 9657144580")
-    check("no-number part: card's place beats the yard's", lines[1].split(" | ")[0],
+    check("no-number part: card's place", lines[1].split(" | ")[0],
           f"{CAR} - Off Side Rear Exterior Door Handle")
     check("no place picked: name as before", lines[2].split(" | ")[0], f"{CAR} - Front Brake Caliper 1K0615601")
     check("rear card place: Rear first, not doubled", lines[3].split(" | ")[0], f"{CAR} - Rear Wiper Motor 8E0955711")
@@ -316,6 +312,7 @@ def card_location_checks():
           "MAZDA 6 SEDAN MK2 2008 - Front Bumper")
     check("front card place on numbered part: keeps Right", lines[5].split(" | ")[0],
           f"{CAR} - Front Headlight Right 8K0941030")
+    check("no-number part, no place picked: no side or position", lines[6].split(" | ")[0], f"{CAR} - Door Handle")
 
 
 def fallback_checks():
@@ -337,7 +334,7 @@ def fallback_checks():
     a2_text = "\n".join(a2) + "\n"
     (run / "agent2_results.md").write_text(a2_text)
     (run / "trace.json").write_text(json.dumps({
-        "002.jpg": {"no_number": {"side": "NSF"}},
+        "002.jpg": {"no_number": {}},
         "003.jpg": {"no_number": {"not_sure": "no listing for this car is this kind of part"}},
         "004.jpg": {"no_number": {"not_sure": "no listing picked"}},
         "005.jpg": {},
@@ -487,7 +484,7 @@ def one_copy_checks():
     would pass these checks on its own and then drift. Jev's kind-of-part question stays separate:
     null part ID's is stricter."""
     import null_part_id as NP
-    shared = ("side_marker", "car_words", "part_queries", "names_part", "names_car", "fits_car",
+    shared = ("car_words", "part_queries", "names_part", "names_car", "fits_car",
               "search", "marks", "judged_listings", "_photo_b64", "_id", "ask_name")
     for name in shared:
         check(f"{name} is the one copy in match_the_part.py", getattr(price_without_number, name) is getattr(NP, name), True)

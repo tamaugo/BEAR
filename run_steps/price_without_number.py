@@ -8,16 +8,15 @@ A part whose own number can't be found is treated exactly like a part with no nu
 How it prices, using what BEAR already has (pilot 2026-11-17 on 17 part photos):
   1. what the part is: the photo read's own part_description (already paid for; right on about 29 of 33
      no-number photos), or a naming model if BEAR_NO_NUMBER_NAMER names one (about 0.14p a part)
-  2. the side: a yard marker the photo read read off the part (NF, OF, NR, OR, NS, OS ...), for the name only
-  3. eBay UK text search for "<make> <model> <part>": the car comes from the channel, so every
+  2. eBay UK text search for "<make> <model> <part>": the car comes from the channel, so every
      listing is already for this car. Photo-similarity search was tried and lost: it found parts
      that look alike off other cars (1 of 17 right).
-  4. titles that don't name the part are dropped (free), then Jev, looking at the photo, vetoes listings that are not this kind of part (or are a pair, set or
+  3. titles that don't name the part are dropped (free), then Jev, looking at the photo, vetoes listings that are not this kind of part (or are a pair, set or
      bigger assembly). Side and car are NOT judged: the owner's rule is that a door handle is a door
      handle when the car is the same.
-  5. at least MIN_KEPT listings left: BEAR's own price rule (used first, most common x.99 price,
+  4. at least MIN_KEPT listings left: BEAR's own price rule (used first, most common x.99 price,
      floor 19.99) and the listing it came from is the link in the sheet.
-  6. fewer than MIN_KEPT: eBay's search by photo, keeping only listings whose
+  5. fewer than MIN_KEPT: eBay's search by photo, keeping only listings whose
      title names this car and that Jev, looking at the photo, says are the same kind of part. Whatever
      the two searches kept together is priced, even 1 or 2 listings. Nothing kept at all: the row stays
      FAILED with the eBay look-alike hints under it, as before.
@@ -34,8 +33,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c, pick_and_price, jev_client as j, possible_matches  # noqa: E402
 from match_the_part import (  # noqa: E402
-    CAP, KEEP_FROM, MIN_KEPT, SIDES, _id, _photo_b64, car_words, fits_car, judged_listings, marks,
-    name_part as ask_name, names_car, names_part, part_queries, search, side_marker,
+    CAP, KEEP_FROM, MIN_KEPT, _id, _photo_b64, car_words, fits_car, judged_listings, marks,
+    name_part as ask_name, names_car, names_part, part_queries, search,
 )
 
 
@@ -45,12 +44,12 @@ def enabled():
 
 
 def name_part(photo_path, s1, vehicle):
-    """(part description, side). The call log records this call as no_number_name."""
+    """The part description. The call log records this call as no_number_name."""
     return ask_name(photo_path, s1, vehicle, "no_number_name")
 
 
 def photo_search(photo_path, car, desc, skip, vehicle=""):
-    """Step 6: eBay's search by photo, only listings naming this car (and its generation) that Jev (with
+    """Step 5: eBay's search by photo, only listings naming this car (and its generation) that Jev (with
     the photo) says are the same kind of part. skip: listing ids already judged. Returns (kept, trace)."""
     found = possible_matches.search_by_image(photo_path)
     for_car = [it for it in found if names_car(it.get("title"), car) and fits_car(it.get("title"), vehicle)
@@ -87,8 +86,8 @@ def price(name, s1, vehicle, photo_path=None):
     """(agent-2 line or None, trace). None = not sure: the caller keeps the FAILED row."""
     tr = {}
     car = car_words(vehicle)
-    desc, side = name_part(photo_path, s1, vehicle)
-    tr.update(car=car, described_as=desc, side=side)
+    desc = name_part(photo_path, s1, vehicle)
+    tr.update(car=car, described_as=desc)
     if not car or not desc:
         tr["not_sure"] = "car or part unknown"
         return None, tr

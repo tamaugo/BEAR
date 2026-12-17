@@ -231,7 +231,7 @@ async def main():
     check("no error posted", ERRORS.sent, [])
     check("finished run leaves no restart note", list(B.RUNNING_DIR.glob("*.json")), [])
 
-    # A zip of photos counts as its photos, at its place in the folder, in name order inside it.
+    # A zip of photos counts as its photos, at its place in the folder.
     # The zip stays in Discord and a copy stays on the server (zips/); nothing is deleted.
     ch = Channel(15)
     ch.add(ME, fo.marker("Q190"))
@@ -246,7 +246,7 @@ async def main():
           ["001.jpg", "002.jpg", "003.jpg", "004.webp"])
     check("zip: photos.tsv says which zip and photo",
           [l.split("\t")[:2] for l in (run_dir / "photos.tsv").read_text().splitlines()],
-          [["001.jpg", "IMG_1.jpg"], ["002.jpg", "door.zip/b/2.jpg"], ["003.jpg", "door.zip/b/10.jpg"],
+          [["001.jpg", "IMG_1.jpg"], ["002.jpg", "door.zip/b/10.jpg"], ["003.jpg", "door.zip/b/2.jpg"],
            ["004.webp", "IMG_9.webp"]])
     check("zip: zips kept on the server", sorted(p.name for p in (run_dir / "zips").iterdir()),
           ["01-door.zip", "02-empty.zip"])

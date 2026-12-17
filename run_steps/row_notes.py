@@ -12,7 +12,7 @@ import ebay_and_ai as c, check_on_ebay
 def read_json(path):
     try:
         return json.loads(path.read_text())
-    except (OSError, ValueError):   # test mode saves no photo reads or run notes
+    except (OSError, ValueError):   # test mode saves no photo reads
         return {}
 
 
@@ -29,13 +29,19 @@ def note(photo, used, read, trace):
     happened += [f"photo check said no to {text}" for text, ok in (trace.get("gate") or {}).get("tried") or []
                  if not ok]
     happened += [f"listing check rejected every listing for {text}" for text in trace.get("veto_all") or []]
+    null = trace.get("null_part_id") or {}
+    how = ("null part ID" if null.get("mode") == "on" else   # in test mode its answer is only the second tab
+           "no-number pricing" if trace.get("to_stage4") else None)
+    if number and how and used in ("", "FAILED"):
+        happened.append(f"{number} not used to price the part: " + (
+            f"priced as a null part by {how}" if not used else f"a null part, but {how} didn't price it"))
     if number and used not in ("", "FAILED") and c.norm(used) != c.norm(number):
         happened.append(f"{used} used in place of {number}")
     return {"photo": photo, "number": number, "happened": happened}
 
 
-def write(run, rows):
-    """run: the run folder; rows: build_lines.parse_row's fields, one per photo."""
-    reads, trace = read_json(run / "stage1.json"), read_json(run / "trace.json")
+def write(run, rows, trace):
+    """run: the run folder; rows: build_lines.parse_row's fields, one per photo; trace: the run notes."""
+    reads = read_json(run / "stage1.json")
     notes = [note(f[0], f[1], reads.get(f[0]) or {}, trace.get(f[0]) or {}) for f in rows]
     (run / "row_notes.json").write_text(json.dumps(notes, indent=1))

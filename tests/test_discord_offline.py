@@ -81,7 +81,7 @@ check("BEAR and the bot read the same photo types", fo.PHOTO_EXT, __import__("eb
 check("zip picked with the photos", [a.filename for _, a in fo.part_photos([label, msg(files=["parts.zip"])])],
       ["IMG_4821.JPG", "parts.zip"])
 raises("bot's own zip isn't a folder upload", lambda: fo.part_photos([msg(BOT, files=["SKU-1.zip"])]), "BEAR-D03")
-import tempfile, zipfile  # noqa: E402
+import io, tempfile, zipfile  # noqa: E402
 ztmp = Path(tempfile.mkdtemp(prefix="bear-zip-test-"))
 
 
@@ -95,7 +95,22 @@ def make_zip(name, members):
 
 good = make_zip("good.zip", ["10.jpg", "2.jpg", "pics/1.JPG", "__MACOSX/._2.jpg", "._3.jpg", ".DS_Store",
                              "notes.txt", "pics/"])
-check("zip photos in name order, clutter skipped", fo.zip_photos(good, "good.zip"), ["2.jpg", "10.jpg", "pics/1.JPG"])
+check("zip photos with no time taken as stored, clutter skipped", fo.zip_photos(good, "good.zip"), ["10.jpg", "2.jpg", "pics/1.JPG"])
+from PIL import ExifTags, Image  # noqa: E402
+
+
+def taken_at(second):
+    exif, out = Image.Exif(), io.BytesIO()
+    exif.get_ifd(ExifTags.IFD.Exif)[ExifTags.Base.DateTimeOriginal] = f"2026:12:07 15:00:{second:02d}"
+    Image.new("RGB", (8, 8)).save(out, "JPEG", exif=exif)
+    return out.getvalue()
+
+
+with zipfile.ZipFile(ztmp / "kia.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for name, second in (("NULL IMG_4672.jpg", 40), ("NULL IMG_4395.jpg", 20), ("PN IMG_4392.jpg", 10), ("PN IMG_4404.jpg", 30)):
+        z.writestr(name, taken_at(second))
+check("zip photos in the order they were taken, whatever their names", fo.zip_photos(ztmp / "kia.zip", "kia.zip"),
+      ["PN IMG_4392.jpg", "NULL IMG_4395.jpg", "PN IMG_4404.jpg", "NULL IMG_4672.jpg"])
 check("zip with no photos", fo.zip_photos(make_zip("none.zip", ["a.txt"]), "none.zip"), [])
 raises("HEIC inside a zip", lambda: fo.zip_photos(make_zip("h.zip", ["1.jpg", "2.HEIC"]), "h.zip"), "BEAR-D05")
 (ztmp / "bad.zip").write_bytes(b"not a zip")
