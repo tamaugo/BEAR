@@ -14,9 +14,9 @@ label is written to the changes table, so it can be seen and undone.
 usage: python3 parts_database/parts_db.py import <sheet.xlsx>    read a listing sheet in (safe to repeat)
        python3 parts_database/parts_db.py photos                 look for new photos
 """
-import hashlib, io, os, re, shutil, sqlite3, sys, zipfile
+import hashlib, io, os, re, shutil, sqlite3, sys, threading, uuid, zipfile
 import xml.etree.ElementTree as ET
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -28,12 +28,15 @@ NUMBER_ON_PHOTO = ("not looked", "readable", "hard to read", "no number")
 PHOTO_LABELS = ("not looked", "useful", "not needed")
 YES_NO = ("no", "yes")
 
-# What can be changed, and the only values allowed where there is a fixed list.
-EDITABLE = {
+# Every box a change can be written down for, and the only values allowed where there is a fixed list.
+BOXES = {
     "parts": {"title": None, "car": None, "part_name": None, "part_number": None, "price": None, "folder": None,
               "shelf": None, "use_for": USE_FOR, "number_on_photo": NUMBER_ON_PHOTO, "checked": YES_NO, "notes": None},
     "photos": {"label": PHOTO_LABELS, "part_id": None, "is_main": YES_NO},
 }
+OTHER_CARS = "Other cars"     # in photos/: folders whose car the sheets can't say
+LONGEST_NAME = 255            # bytes, the most a file or folder name can have
+BACKING_UP = threading.Lock()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS parts (
@@ -69,7 +72,8 @@ CREATE TABLE IF NOT EXISTS changes (
   row_id INTEGER NOT NULL,
   field TEXT NOT NULL,
   old TEXT, new TEXT,
-  undone INTEGER NOT NULL DEFAULT 0);
+  undone INTEGER NOT NULL DEFAULT 0,
+  batch INTEGER);                      -- the first change of several made by one press, undone together
 CREATE INDEX IF NOT EXISTS photos_by_part ON photos(part_id);
 """
 
@@ -95,9 +99,11 @@ def connect(where):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(SCHEMA)
-    if "is_main" not in [r["name"] for r in db.execute("PRAGMA table_info(photos)")]:   # made before main photos
-        try:
-            db.execute("ALTER TABLE photos ADD COLUMN is_main TEXT NOT NULL DEFAULT 'no'")
+    for table, column, kind in (("photos", "is_main", "TEXT NOT NULL DEFAULT 'no'"), ("changes", "batch", "INTEGER")):
+        if column in [r["name"] for r in db.execute(f"PRAGMA table_info({table})")]:
+            continue
+        try:       # a database made before this column
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         except sqlite3.OperationalError as e:
             if "duplicate column" not in str(e):   # another request added it first
                 raise
@@ -108,13 +114,14 @@ def back_up(where):
     """Keep one copy of the database per day, made before that day's first change."""
     where = Path(where)
     target = where / "backups" / f"parts {datetime.now():%Y-%m-%d}.db"
-    if not (where / "parts.db").exists() or target.exists():
-        return
-    target.parent.mkdir(parents=True, exist_ok=True)
-    half = target.with_suffix(".part")
-    with closing(sqlite3.connect(where / "parts.db")) as src, closing(sqlite3.connect(half)) as dst:
-        src.backup(dst)
-    half.replace(target)
+    with BACKING_UP:      # several photos can be uploading at once
+        if not (where / "parts.db").exists() or target.exists():
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        half = target.with_suffix(".part")
+        with closing(sqlite3.connect(where / "parts.db")) as src, closing(sqlite3.connect(half)) as dst:
+            src.backup(dst)
+        half.replace(target)
 
 
 # ---- reading a listing sheet ----
@@ -231,8 +238,7 @@ def find_photos(db, where):
     new = []
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root)
-        hidden = any(part.startswith(".") for part in rel.parts)
-        if not hidden and p.suffix.lower() in PHOTO_TYPES and rel.as_posix() not in known and p.is_file():
+        if not p.name.startswith(".") and p.suffix.lower() in PHOTO_TYPES and rel.as_posix() not in known and p.is_file():
             new.append(p)
     return add_photos(db, root, new)
 
@@ -260,25 +266,30 @@ def same_folder(sheet_folder, photo_folder, car, photo_path, codes):
     if len(a) > 1 and len(b) > 1:
         return all(x == y for x, y in zip(a, b))
     top = photo_path.split("/")[0].upper()
+    if len(b) == 1 and top == OTHER_CARS.upper():   # just "Q206", and more than one car has a Q206: offer them all
+        return True
     return (len(b) > 1 and car in codes.get(b[1], ())) or top in (car.replace("/", "-").upper(), photo_folder.upper())
 
 
 def car_folder(db, folder):
     """The folder in photos/ a new photo folder belongs in: its car's, or "Other cars" when the sheet can't say."""
     words = folder_words(folder)
-    cars = {car for sheet_folder, car in db.execute("SELECT DISTINCT folder, car FROM parts WHERE folder != ''")
-            if len(words) > 1 and folder_words(sheet_folder) == words}
-    if not cars and len(words) > 1:
-        cars = car_codes(db).get(words[1], set())
-    return cars.pop().replace("/", "-") if len(cars) == 1 else "Other cars"
+    named = [(folder_words(f), car) for f, car in db.execute("SELECT DISTINCT folder, car FROM parts WHERE folder != ''")]
+    if len(words) == 1:
+        cars = {car for w, car in named if w[0] == words[0]}
+    else:
+        cars = {car for w, car in named if w == words} or car_codes(db).get(words[1], set()) if words else set()
+    return next(iter(cars)).replace("/", "-") if len(cars) == 1 else OTHER_CARS
 
 
 def save_photo(db, where, name, body):
     """Keep one uploaded photo. `name` is its path from the folder that was picked: "Q179 KVENGA-1 13-12/IMG_1.JPG".
     Returns "new" or "already here". A different photo with a name that is taken is kept as "IMG_1 (2).JPG"."""
-    steps = [s.strip() for s in name.replace("\\", "/").split("/")]
-    if any(not s or s.startswith(".") or re.search(r"[\x00-\x1f]", s) for s in steps):
+    steps = name.split("/")
+    if any(s in ("", ".", "..") for s in steps) or steps[-1].startswith("."):
         raise Problem("That file name can't be used")
+    if any(len(s.encode()) > LONGEST_NAME - 10 for s in steps):     # room for " (2)"
+        raise Problem("That name is too long for a file")
     if Path(steps[-1]).suffix.lower() not in PHOTO_TYPES:
         raise Problem("That isn't a photo")
     if len(steps) < 2:
@@ -289,25 +300,26 @@ def save_photo(db, where, name, body):
     steps = steps[start:]
     root = Path(where) / "photos"
     top = next((p.parent for p in root.glob(f"*/{glob_safe(steps[0])}") if p.is_dir()), root / car_folder(db, steps[0]))
-    target = top.joinpath(*steps)
-    sha, n, plain = hashlib.sha256(body).hexdigest(), 1, target
+    target = plain = top.joinpath(*steps)
     target.parent.mkdir(parents=True, exist_ok=True)
-    while True:
-        try:
-            with target.open("xb") as f:      # "x": never writes over a photo that is there
-                f.write(body)
-            break
-        except FileExistsError:
-            if hashlib.sha256(target.read_bytes()).hexdigest() == sha:
-                add_photos(db, root, [target])
-                return "already here"
-            n += 1
-            target = plain.with_name(f"{plain.stem} ({n}){plain.suffix}")
-        except OSError:
-            target.unlink(missing_ok=True)    # a half-written photo
-            raise
+    half = target.with_name(f".{uuid.uuid4().hex}.part")      # so a photo is in its folder whole or not at all
+    try:
+        half.write_bytes(body)
+        n, result = 1, "new"
+        while True:
+            try:
+                os.link(half, target)     # refused if the name is taken, so no photo is written over
+                break
+            except FileExistsError:
+                if target.read_bytes() == body:
+                    result = "already here"
+                    break
+                n += 1
+                target = plain.with_name(f"{plain.stem} ({n}){plain.suffix}")
+    finally:
+        half.unlink(missing_ok=True)
     add_photos(db, root, [target])
-    return "new"
+    return result
 
 
 def glob_safe(name):
@@ -327,18 +339,24 @@ def add_photos(db, root, paths):
 
 # ---- changes ----
 
+@contextmanager
+def one_press(db):
+    """Everything inside is saved together or not at all, and undone together."""
+    with db:
+        db.execute("BEGIN IMMEDIATE")      # no other request can change anything until this is done
+        before = db.execute("SELECT COALESCE(MAX(id), 0) FROM changes").fetchone()[0]
+        yield before
+        db.execute("UPDATE changes SET batch = (SELECT MIN(id) FROM changes WHERE id > ?) WHERE id > ?", (before, before))
+
+
 def change(db, kind, row_id, field, value):
     """Change one box of one part or photo, and write down what it was."""
-    if field not in EDITABLE.get(kind, {}):
+    if field not in BOXES.get(kind, {}):
         raise Problem(f"{field} can't be changed")
-    allowed = EDITABLE[kind][field]
+    allowed = BOXES[kind][field]
     if field == "part_id":
-        if value in ("", None):
-            value = None
-        elif not str(value).isdigit() or not db.execute("SELECT 1 FROM parts WHERE id = ?", (int(value),)).fetchone():
+        if value is not None and not db.execute("SELECT 1 FROM parts WHERE id = ?", (value,)).fetchone():
             raise Problem("No such part")
-        else:
-            value = int(value)
     else:
         value = " ".join(str(value if value is not None else "").split())
         if allowed and value not in allowed:
@@ -355,63 +373,75 @@ def change(db, kind, row_id, field, value):
                (now(), kind, row_id, field, row["was"], value))
 
 
-def change_many(db, kind, ids, field, value):
-    """The same change to several rows: all of them, or none if one is refused."""
+def change_parts(db, ids, field, value):
+    """The same change to several parts: all of them, or none if one is refused. Each can be undone on its own."""
     with db:
         for row_id in ids:
-            change(db, kind, row_id, field, value)
+            change(db, "parts", row_id, field, value)
 
 
 def photos_of(db, part_ids, photo_id):
-    """The photos a match can have changed: this one, and every photo of these parts."""
+    """The photos a press can have changed: this one, and every photo of these parts."""
     marks = ",".join("?" * len(part_ids))
     return [dict(r) for r in db.execute(f"SELECT * FROM photos WHERE id = ? OR part_id IN ({marks}) ORDER BY path",
                                         (photo_id, *part_ids))]
 
 
+def photo_row(db, photo_id):
+    photo = db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
+    if photo is None:
+        raise Problem("That photo isn't in the database")
+    return photo
+
+
+def keep_one_main(db, part_id, wanted=None):
+    """Every part with photos has exactly one main photo: `wanted`, or the one it has, or else its first."""
+    photos = db.execute("SELECT id, is_main FROM photos WHERE part_id = ? ORDER BY path", (part_id,)).fetchall()
+    if not photos:
+        return
+    main = wanted or next((p["id"] for p in photos if p["is_main"] == "yes"), photos[0]["id"])
+    change(db, "photos", main, "is_main", "yes")
+    for p in photos:
+        if p["id"] != main:
+            change(db, "photos", p["id"], "is_main", "no")
+
+
 def match(db, photo_id, part_id):
     """Say which part a photo shows, or None to take it off its part. A part's first photo becomes its main photo.
     Returns the photos that may have changed."""
-    with db:
-        photo = db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
-        if photo is None:
-            raise Problem("That photo isn't in the database")
-        first = part_id is not None and not db.execute(
-            "SELECT 1 FROM photos WHERE part_id = ? AND id != ?", (part_id, photo_id)).fetchone()
+    with one_press(db):
+        photo = photo_row(db, photo_id)
         if photo["part_id"] != part_id:
             change(db, "photos", photo_id, "part_id", part_id)
-            change(db, "photos", photo_id, "is_main", "yes" if first else "no")
+            change(db, "photos", photo_id, "is_main", "no")
         change(db, "photos", photo_id, "label", "useful" if part_id is not None else "not looked")
-    return photos_of(db, [p for p in (photo["part_id"], part_id) if p is not None], photo_id)
+        parts = [p for p in (photo["part_id"], part_id) if p is not None]
+        for part in parts:
+            keep_one_main(db, part)
+    return photos_of(db, parts, photo_id)
 
 
 def make_main(db, photo_id):
     """Make this the photo of its part that BEAR is given. The part's other photos stay with it."""
-    with db:
-        photo = db.execute("SELECT part_id FROM photos WHERE id = ?", (photo_id,)).fetchone()
-        if photo is None or photo["part_id"] is None:
+    with one_press(db):
+        part_id = photo_row(db, photo_id)["part_id"]
+        if part_id is None:
             raise Problem("Match the photo to a line first")
-        for (other,) in db.execute("SELECT id FROM photos WHERE part_id = ? AND is_main = 'yes' AND id != ?",
-                                   (photo["part_id"], photo_id)).fetchall():
-            change(db, "photos", other, "is_main", "no")
-        change(db, "photos", photo_id, "is_main", "yes")
-    return photos_of(db, [photo["part_id"]], photo_id)
+        keep_one_main(db, part_id, photo_id)
+    return photos_of(db, [part_id], photo_id)
 
 
-def main_photos(photos):
-    """{part id: its main photo}. A part whose main photo was taken off it uses its first one."""
-    found = {}
-    for p in photos:
-        if p["part_id"] is not None and (p["part_id"] not in found or
-                                         (p["is_main"] == "yes" and found[p["part_id"]]["is_main"] != "yes")):
-            found[p["part_id"]] = p
-    return found
+def label_photo(db, photo_id, label):
+    with one_press(db):
+        if label == "not needed" and photo_row(db, photo_id)["part_id"] is not None:
+            raise Problem("That photo is matched to a line. Take it off the line first")
+        change(db, "photos", photo_id, "label", label)
+    return photos_of(db, [], photo_id)
 
 
 def main_photos_zip(db, where, folder):
     """The main photo of every line matched in this folder, as a zip the BEAR website takes."""
-    photos = [dict(r) for r in db.execute("SELECT * FROM photos ORDER BY path")]
-    chosen = sorted((p for p in main_photos(photos).values() if p["folder"] == folder), key=lambda p: p["path"])
+    chosen = db.execute("SELECT path FROM photos WHERE folder = ? AND is_main = 'yes' ORDER BY path", (folder,)).fetchall()
     if not chosen:
         raise Problem("No line has a photo from this folder yet")
     out, used = io.BytesIO(), set()
@@ -430,16 +460,26 @@ def main_photos_zip(db, where, folder):
 
 
 def undo(db, change_id):
-    """Put one change back. Refused if that box has been changed again since."""
-    with db:
+    """Put one press back. Refused if a box it changed has been changed again since."""
+    with one_press(db) as before:
         c = db.execute("SELECT * FROM changes WHERE id = ? AND undone = 0", (change_id,)).fetchone()
         if c is None:
             raise Problem("That change was already undone")
-        row = db.execute(f"SELECT {c['field']} AS is_now FROM {c['kind']} WHERE id = ?", (c["row_id"],)).fetchone()
-        if str(row["is_now"]) != str(c["new"]):
-            raise Problem("That box has been changed again since. Undo the newer change first")
-        change(db, c["kind"], c["row_id"], c["field"], c["old"])
-        db.execute("UPDATE changes SET undone = 1 WHERE id = ? OR id = (SELECT MAX(id) FROM changes)", (change_id,))
+        together = db.execute("SELECT * FROM changes WHERE id = ? OR batch = ? ORDER BY id DESC",
+                              (change_id, c["batch"])).fetchall()
+        touched = set()        # parts whose photos changed
+        for c in together:
+            row = db.execute(f"SELECT * FROM {c['kind']} WHERE id = ?", (c["row_id"],)).fetchone()
+            if str(row[c["field"]]) != str(c["new"]):
+                raise Problem("That box has been changed again since. Undo the newer change first")
+            old = int(c["old"]) if c["field"] == "part_id" and c["old"] is not None else c["old"]
+            change(db, c["kind"], c["row_id"], c["field"], old)
+            if c["kind"] == "photos":
+                touched |= {row["part_id"], photo_row(db, c["row_id"])["part_id"]} - {None}
+            db.execute("UPDATE changes SET undone = 1 WHERE id = ?", (c["id"],))
+        for part in touched:
+            keep_one_main(db, part)
+        db.execute("UPDATE changes SET undone = 1 WHERE id > ?", (before,))
 
 
 def everything(db):
@@ -453,7 +493,8 @@ def everything(db):
     for part in parts:
         part["photo_folders"] = [f for f, path in folders.items()
                                  if same_folder(part["folder"], f, part["car"], path, codes)]
-    changes = [dict(r) for r in db.execute("SELECT * FROM changes ORDER BY id DESC LIMIT 200")]
+    changes = [dict(r) for r in db.execute("SELECT * FROM changes WHERE batch IS NULL OR batch = id"
+                                             " ORDER BY id DESC LIMIT 200")]
     return {"parts": parts, "photos": photos, "changes": changes,
             "choices": {"use_for": USE_FOR, "number_on_photo": NUMBER_ON_PHOTO, "label": PHOTO_LABELS}}
 

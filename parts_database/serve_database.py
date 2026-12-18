@@ -7,7 +7,7 @@ site open in the same browser can't.
 
 usage: python3 parts_database/serve_database.py
 """
-import csv, io, json, sys
+import csv, io, json, sqlite3, sys
 from contextlib import closing
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -115,13 +115,11 @@ class Handler(BaseHTTPRequestHandler):
                     part = None if body["part"] is None else int(body["part"])
                     return self.send(200, {"photos": pdb.match(db, int(body["photo"]), part)})
                 if self.path == "/api/label":
-                    photo = int(body["photo"])
-                    pdb.change_many(db, "photos", [photo], "label", body["label"])
-                    return self.send(200, {"photos": pdb.photos_of(db, [], photo)})
+                    return self.send(200, {"photos": pdb.label_photo(db, int(body["photo"]), body["label"])})
                 if self.path == "/api/main":
                     return self.send(200, {"photos": pdb.make_main(db, int(body["photo"]))})
                 if self.path == "/api/change":
-                    pdb.change_many(db, body["kind"], [int(i) for i in body["ids"]], body["field"], body["value"])
+                    pdb.change_parts(db, [int(i) for i in body["ids"]], body["field"], body["value"])
                     return self.send(200, {"ok": True})
                 if self.path == "/api/undo":
                     pdb.undo(db, int(body["id"]))
@@ -133,6 +131,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send(400, {"error": str(e)})
         except (ValueError, KeyError, TypeError):
             self.send(400, {"error": "That request wasn't understood"})
+        except (OSError, sqlite3.Error) as e:     # a full disk, or the database busy for too long
+            print(f"{self.path} failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            self.send(500, {"error": f"That couldn't be saved ({type(e).__name__})"})
 
     def log_message(self, *args):
         pass

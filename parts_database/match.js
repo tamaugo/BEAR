@@ -1,21 +1,15 @@
 // The Match photos tab: a folder's photos on the left, one of them large in the middle, its lines on the right.
 // page.html loads this first; D (everything in the database), $, el, options, post, save, problem, load and totals are there.
-const M = { folder: null, photo: null, line: null, waiting: Promise.resolve(), uploading: false };
+const matching = { folder: null, photo: null, line: null, waiting: Promise.resolve(), uploading: false };
 
-// {part id: its main photo}; a part with no main photo uses its first (the same rule as main_photos in parts_db.py)
-function mainPhotos() {
-  const found = {};
-  for (const p of D.photos) {
-    if (p.part_id && (!found[p.part_id] || (p.is_main === 'yes' && found[p.part_id].is_main !== 'yes'))) found[p.part_id] = p;
-  }
-  return found;
-}
+// {part id: its main photo}
+const mainPhotos = () => Object.fromEntries(D.photos.filter(p => p.is_main === 'yes').map(p => [p.part_id, p]));
 
 const photoName = p => p.path.split('/').pop();
-const folderPhotos = () => D.photos.filter(p => p.folder === M.folder);
-const folderLines = () => D.parts.filter(p => p.photo_folders.includes(M.folder));
-const photoNow = () => D.photos.find(p => p.id === M.photo);
-const lineNow = () => D.parts.find(p => p.id === M.line);
+const folderPhotos = () => D.photos.filter(p => p.folder === matching.folder);
+const folderLines = () => D.parts.filter(p => p.photo_folders.includes(matching.folder));
+const photoNow = () => D.photos.find(p => p.id === matching.photo);
+const lineNow = () => D.parts.find(p => p.id === matching.line);
 
 function folderSays(name, main) {
   const lines = D.parts.filter(p => p.photo_folders.includes(name));
@@ -35,12 +29,12 @@ function drawMatch() {
   const names = [...new Set(D.photos.map(p => p.folder))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   $('#m-empty').hidden = names.length > 0;
   document.querySelector('.panes').hidden = !names.length;
-  if (!names.includes(M.folder)) M.folder = names[0] ?? null;
+  if (!names.includes(matching.folder)) matching.folder = names[0] ?? null;
   const withPhoto = mainPhotos();
   options($('#m-folder'), names.map(n => [folderSays(n, withPhoto), n]));
-  $('#m-folder').value = M.folder ?? '';
+  $('#m-folder').value = matching.folder ?? '';
   const photos = folderPhotos();
-  if (!photos.some(p => p.id === M.photo)) M.photo = photos[0]?.id ?? null;
+  if (!photos.some(p => p.id === matching.photo)) matching.photo = photos[0]?.id ?? null;
   drawStrip();
   drawLines();
   showPhoto();
@@ -48,7 +42,7 @@ function drawMatch() {
 
 function drawStrip() {
   $('#strip').replaceChildren(...folderPhotos().map(p => {
-    const b = el('button', { className: 'thumb', onclick: () => { M.photo = p.id; showPhoto(); b.blur(); } },
+    const b = el('button', { className: 'thumb', onclick: () => { matching.photo = p.id; showPhoto(); b.blur(); } },
       el('img', { src: '/api/photo?id=' + p.id, loading: 'lazy', alt: '' }), photoName(p), el('span', { className: 'tag' }));
     b.dataset.id = p.id;
     return b;
@@ -61,14 +55,14 @@ function markStrip() {
   for (const b of $('#strip').children) {
     const p = D.photos.find(x => x.id === +b.dataset.id), part = p.part_id && D.parts.find(x => x.id === p.part_id);
     b.classList.toggle('no', p.label === 'not needed');
-    b.setAttribute('aria-current', p.id === M.photo);
+    b.setAttribute('aria-current', p.id === matching.photo);
     b.querySelector('.tag').textContent = part ? (main[part.id] === p ? 'Main: ' : '') + part.part_name : p.label === 'not needed' ? 'not needed' : '';
   }
 }
 
 function drawLines() {
   const main = mainPhotos(), list = linesShown(), lines = folderLines();
-  if (!list.some(p => p.id === M.line)) M.line = (list.find(p => !main[p.id]) ?? list[0])?.id ?? null;
+  if (!list.some(p => p.id === matching.line)) matching.line = (list.find(p => !main[p.id]) ?? list[0])?.id ?? null;
   $('#m-lines').replaceChildren(...list.map(p => {
     const n = D.photos.filter(x => x.part_id === p.id).length;
     const b = el('button', { className: 'line', onclick: () => { pickLine(p.id); b.blur(); } },
@@ -76,7 +70,7 @@ function drawLines() {
         el('span', { className: 'dim', textContent: [p.price && '£' + p.price, $('#m-all').checked ? p.car + ' ' + p.folder : '', n > 1 ? n + ' photos' : ''].filter(Boolean).join(', ') })),
       main[p.id] ? el('img', { src: '/api/photo?id=' + main[p.id].id, alt: 'Main photo' }) : el('span', { className: 'none', textContent: 'no photo' }));
     b.dataset.id = p.id;
-    b.setAttribute('aria-current', p.id === M.line);
+    b.setAttribute('aria-current', p.id === matching.line);
     return b;
   }));
   if (!list.length) {
@@ -84,23 +78,23 @@ function drawLines() {
       ? 'No line matches that search.' : 'No line in the sheet names this folder. Tick "Show lines from every folder" and search for the part.' }));
   }
   const done = lines.filter(p => main[p.id]).length;
-  if (!M.uploading) {
+  if (!matching.uploading) {
     $('#m-count').textContent = done + ' of ' + lines.length + ' lines have a photo, ' + folderPhotos().filter(p => p.label === 'not looked').length + ' photos to look at';
     $('#m-fill').style.width = (lines.length ? done / lines.length * 100 : 0) + '%';
   }
-  for (const o of $('#m-folder').options) if (o.value === M.folder) o.textContent = folderSays(M.folder, main);
+  for (const o of $('#m-folder').options) if (o.value === matching.folder) o.textContent = folderSays(matching.folder, main);
   const any = folderPhotos().some(p => main[p.part_id] === p);
-  any ? $('#m-zip').href = '/api/main-photos.zip?folder=' + encodeURIComponent(M.folder) : $('#m-zip').removeAttribute('href');
+  any ? $('#m-zip').href = '/api/main-photos.zip?folder=' + encodeURIComponent(matching.folder) : $('#m-zip').removeAttribute('href');
   $('#m-zip').style.opacity = any ? '' : .45;
 }
 
 function pickLine(id) {
-  M.line = id;
+  matching.line = id;
   for (const b of $('#m-lines').querySelectorAll('.line')) {
     b.setAttribute('aria-current', +b.dataset.id === id);
     if (+b.dataset.id === id) b.scrollIntoView({ block: 'nearest' });
   }
-  saySo();
+  showWhatItShows();
 }
 
 function showPhoto() {
@@ -113,10 +107,10 @@ function showPhoto() {
   if (next) new Image().src = '/api/photo?big=1&id=' + next.id;   // ready before it is asked for
   markStrip();
   $('#strip').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  saySo();
+  showWhatItShows();
 }
 
-function saySo() {
+function showWhatItShows() {
   const p = photoNow(), line = lineNow();
   if (!p) return;
   const its = p.part_id && D.parts.find(x => x.id === p.part_id), here = !!its && its === line;
@@ -132,39 +126,39 @@ function saySo() {
 
 // Changes are sent one after the other, so quick key presses can't overtake each other.
 function send(url, body) {
-  M.waiting = M.waiting.then(async () => {
+  matching.waiting = matching.waiting.then(async () => {
     const r = await post(url, body);
     if (!r) return;
     const fresh = new Map(r.photos.map(p => [p.id, p]));
     D.photos = D.photos.map(p => fresh.get(p.id) ?? p);
     markStrip();
     drawLines();
-    saySo();
+    showWhatItShows();
     totals();
   });
 }
 
 function step(by) {
-  const list = folderPhotos(), to = list[list.findIndex(p => p.id === M.photo) + by];
-  if (to) { M.photo = to.id; showPhoto(); }
+  const list = folderPhotos(), to = list[list.findIndex(p => p.id === matching.photo) + by];
+  if (to) { matching.photo = to.id; showPhoto(); }
 }
 
 function stepLine(by) {
-  const list = linesShown(), to = list[list.findIndex(p => p.id === M.line) + by];
+  const list = linesShown(), to = list[list.findIndex(p => p.id === matching.line) + by];
   if (to) pickLine(to.id);
 }
 
 function nextEmptyLine() {
-  const list = linesShown(), main = mainPhotos(), at = list.findIndex(p => p.id === M.line);
+  const list = linesShown(), main = mainPhotos(), at = list.findIndex(p => p.id === matching.line);
   const to = [...list.slice(at + 1), ...list.slice(0, at)].find(p => !main[p.id]);
   to ? pickLine(to.id) : problem('Every line shown has a photo');
 }
 
 function matchNow() {
   const p = photoNow();
-  if (!p || !M.line) return;
-  const off = p.part_id === M.line;
-  send('/api/match', { photo: p.id, part: off ? null : M.line });
+  if (!p || !matching.line) return;
+  const off = p.part_id === matching.line;
+  send('/api/match', { photo: p.id, part: off ? null : matching.line });
   if (!off) step(1);
 }
 
@@ -180,10 +174,10 @@ function notNeeded() {
 // ---- adding folders ----
 
 async function addFolders(files) {   // [{name: "folder/sub/photo.jpg", file}]
-  const photos = files.filter(f => /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name) && !f.name.split('/').some(s => s.startsWith('.')));
+  const photos = files.filter(f => /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name) && !f.name.split('/').pop().startsWith('.'));
   if (!photos.length) return problem('No photos found in that folder');
-  if (M.uploading) return problem('Photos are still being added. Wait for them to finish');
-  M.uploading = true;
+  if (matching.uploading) return problem('Photos are still being added. Wait for them to finish');
+  matching.uploading = true;
   const count = { new: 0, 'already here': 0 }, failed = [], queue = [...photos];
   const worker = async () => {
     for (let f; (f = queue.shift());) {
@@ -199,7 +193,7 @@ async function addFolders(files) {   // [{name: "folder/sub/photo.jpg", file}]
     }
   };
   await Promise.all([worker(), worker(), worker()]);
-  M.uploading = false;
+  matching.uploading = false;
   await load();
   $('#m-count').textContent = count.new + ' photos added' + (count['already here'] ? ', ' + count['already here'] + ' were already here' : '') + (failed.length ? ', ' + failed.length + ' failed' : '');
   if (failed.length) problem('Not added, add the folder again to retry: ' + failed.slice(0, 5).join(', ') + (failed.length > 5 ? ' and ' + (failed.length - 5) + ' more' : ''));
@@ -217,11 +211,11 @@ async function dropped(items) {
 }
 
 function startMatch() {
-  $('#m-folder').onchange = e => { M.folder = e.target.value; M.photo = M.line = null; e.target.blur(); drawMatch(); };
-  $('#m-search').oninput = $('#m-all').onchange = () => { drawLines(); saySo(); };
+  $('#m-folder').onchange = e => { matching.folder = e.target.value; matching.photo = matching.line = null; e.target.blur(); drawMatch(); };
+  $('#m-search').oninput = $('#m-all').onchange = () => { drawLines(); showWhatItShows(); };
   $('#m-match').onclick = matchNow;
   $('#m-no').onclick = notNeeded;
-  $('#m-main').onclick = () => photoNow()?.part_id && send('/api/main', { photo: M.photo });
+  $('#m-main').onclick = () => photoNow()?.part_id && send('/api/main', { photo: matching.photo });
   $('#m-big').onclick = () => { $('#big img').src = $('#m-big').src; $('#big').showModal(); };
   $('#m-open').onclick = () => $('#m-pick').click();
   $('#m-pick').onchange = e => { addFolders([...e.target.files].map(f => ({ name: f.webkitRelativePath || f.name, file: f }))); e.target.value = ''; };
@@ -244,5 +238,5 @@ function startMatch() {
     const items = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry()).filter(Boolean);
     try { addFolders(await dropped(items)); } catch (err) { problem('Could not read that folder: ' + err.message); }
   });
-  window.addEventListener('beforeunload', e => { if (M.uploading) e.preventDefault(); });
+  window.addEventListener('beforeunload', e => { if (matching.uploading) e.preventDefault(); });
 }

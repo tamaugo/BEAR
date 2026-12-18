@@ -4,6 +4,7 @@
 usage: python3 tests/test_parts_database_offline.py
 """
 import io, json, sys, tempfile, threading, urllib.error, urllib.request, zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -60,6 +61,7 @@ def title_checks():
         (("Q191 HCRV3-2 26-11", "Q191 MCX5MK1-1 26-11", "HONDA CR-V", "MAZDA CX-5/Q191 MCX5MK1-1 26-11/a.jpg"), False),
         (("", "Q212", "AUDI A6", "AUDI A6/Q212/a.jpg"), False),
         (("Q181 MCX5MK1-1", "Q181 MCX5MK1-1 13-11", "MAZDA CX-5", "MAZDA CX-5/x/a.jpg"), True),
+        (("Q206", "Q206", "MAZDA CX-5", "Other cars/Q206/a.jpg"), True),
         (("Q201", "Q201 TS 11-11", "VOLKSWAGEN T-CROSS", "Other cars/Q201 TS 11-11/a.jpg"), True),
         (("Q201", "Q201 TS 11-11", "MAZDA CX-5", "Other cars/Q201 TS 11-11/a.jpg"), False),
     ]:
@@ -76,7 +78,7 @@ def database_checks(where):
         13: {"B": "KIA VENGA MK1 2012 - Seat Buckle", "C": "20.99", "E": "Q179 KVENGA-1 13-12"}})
     db = pdb.connect(where)
     check("first import", pdb.import_sheet(db, where, sheet), (2, 0))
-    pdb.change_many(db, "parts", [1], "part_name", " Hazard  Warning Switch ")
+    pdb.change_parts(db, [1], "part_name", " Hazard  Warning Switch ")
     check("import again keeps edits", pdb.import_sheet(db, where, sheet), (0, 2))
     name = lambda: db.execute("SELECT part_name FROM parts WHERE id = 1").fetchone()[0]  # noqa: E731
     check("edited, spaces tidied", name(), "Hazard Warning Switch")
@@ -86,13 +88,13 @@ def database_checks(where):
     pdb.undo(db, 1)
     check("undone", name(), "Hazard Switch")
     refused("undo twice", lambda: pdb.undo(db, 1))
-    pdb.change_many(db, "parts", [1], "notes", "a")
+    pdb.change_parts(db, [1], "notes", "a")
     older = db.execute("SELECT MAX(id) FROM changes").fetchone()[0]
-    pdb.change_many(db, "parts", [1], "notes", "b")
+    pdb.change_parts(db, [1], "notes", "b")
     refused("undo under a newer change", lambda: pdb.undo(db, older))
-    refused("made-up use", lambda: pdb.change_many(db, "parts", [1], "use_for", "whatever"))
-    refused("a box that isn't editable", lambda: pdb.change_many(db, "parts", [1], "id", "9"))
-    refused("one bad row", lambda: pdb.change_many(db, "parts", [2, 999], "use_for", "exam"))
+    refused("made-up use", lambda: pdb.change_parts(db, [1], "use_for", "whatever"))
+    refused("a box that isn't editable", lambda: pdb.change_parts(db, [1], "id", "9"))
+    refused("one bad row", lambda: pdb.change_parts(db, [2, 999], "use_for", "exam"))
     check("one bad row changes none", db.execute("SELECT use_for FROM parts WHERE id = 2").fetchone()[0], "not decided")
 
     from PIL import Image
@@ -103,9 +105,11 @@ def database_checks(where):
     before = photo.read_bytes()
     check("photo found", pdb.find_photos(db, where), 1)
     check("found once", pdb.find_photos(db, where), 0)
-    refused("no such part", lambda: pdb.change_many(db, "photos", [1], "part_id", 999))
-    pdb.change_many(db, "photos", [1], "part_id", 2)
-    pdb.change_many(db, "photos", [1], "label", "not needed")
+    refused("no such part", lambda: pdb.match(db, 1, 999))
+    pdb.match(db, 1, 2)
+    refused("not needed while it is matched", lambda: pdb.label_photo(db, 1, "not needed"))
+    pdb.match(db, 1, None)
+    pdb.label_photo(db, 1, "not needed")
     check("photo untouched", photo.read_bytes(), before)
     all_ = pdb.everything(db)
     check("photo's folder", all_["photos"][0]["folder"], "Q179 KVENGA-1 13-12")
@@ -134,9 +138,15 @@ def match_checks(db, where):
     check("first one untouched", (root / "KIA VENGA" / "Q300 KVENGA-1 14-12" / "IMG_5.JPG").read_bytes(), jpeg("blue"))
     save("Q301 FORD-1 14-12/IMG_9.JPG", jpeg("blue"))
     check("a car the sheet doesn't have", (root / "Other cars" / "Q301 FORD-1 14-12" / "IMG_9.JPG").is_file(), True)
-    for bad in ("../x/a.jpg", "Q1/../../a.jpg", "/etc/a.jpg", "Q1/a.txt", "a.jpg", "Q1/.a.jpg", "Q1\\..\\a.jpg"):
+    for bad in ("../x/a.jpg", "Q1/../../a.jpg", "/etc/a.jpg", "Q1/a.txt", "a.jpg", "Q1/.a.jpg", "Q1/" + "x" * 260 + ".jpg"):
         refused(f"upload {bad}", lambda: save(bad, b"x"))
     refused("an empty photo", lambda: save("Q1/a.jpg", b""))
+
+    save("Q303 ODD \\ name /IMG_1.JPG", jpeg("red"))
+    check("a folder's name is kept exactly", (root / "Other cars" / "Q303 ODD \\ name " / "IMG_1.JPG").is_file(), True)
+    save("Q179/IMG_1.JPG", jpeg("pink"))
+    check("only a Q number, one car has it", (root / "KIA VENGA" / "Q179" / "IMG_1.JPG").is_file(), True)
+    check("nothing half-written is left", [p for p in root.rglob(".*") if p.suffix == ".part"], [])
 
     one, two = (r[0] for r in db.execute("SELECT id FROM photos WHERE folder LIKE 'Q300%' ORDER BY id"))
     get = lambda i: tuple(db.execute("SELECT part_id, is_main, label FROM photos WHERE id = ?", (i,)).fetchone())  # noqa: E731
@@ -152,8 +162,20 @@ def match_checks(db, where):
     pdb.match(db, two, None)
     check("taken off", get(two), (None, "no", "not looked"))
     check("the photo left stands in", names(), ["IMG_5.JPG"])
+    check("and is saved as main", get(one)[1], "yes")
+    pdb.match(db, two, 1)
+    check("a later match doesn't take over", (get(one)[1], get(two)[1]), ("yes", "no"))
+    latest = lambda: db.execute("SELECT MAX(batch) FROM changes WHERE undone = 0").fetchone()[0]  # noqa: E731
+    pdb.match(db, one, 2)
+    check("moved to another line", (get(one), get(two)), ((2, "yes", "useful"), (1, "yes", "useful")))
+    pdb.undo(db, latest())
+    check("one undo puts the whole press back", (get(one), get(two)), ((1, "yes", "useful"), (1, "no", "useful")))
+    pdb.make_main(db, two)
+    pdb.undo(db, latest())
+    check("choosing a main photo is undone too", (get(one)[1], get(two)[1]), ("yes", "no"))
     refused("match to no such part", lambda: pdb.match(db, two, 999))
-    pdb.match(db, one, None)
+    for i in (one, two):
+        pdb.match(db, i, None)
     refused("an empty zip", names)
     for i in (one, two):
         db.execute("DELETE FROM photos WHERE id = ?", (i,))
@@ -163,6 +185,7 @@ def match_checks(db, where):
 def old_database_check(where):
     db = pdb.connect(where)
     db.execute("ALTER TABLE photos DROP COLUMN is_main")
+    db.execute("ALTER TABLE changes DROP COLUMN batch")
     db.close()
     db = pdb.connect(where)
     check("an older database gets main photos", "is_main" in [r["name"] for r in db.execute("PRAGMA table_info(photos)")], True)
@@ -185,7 +208,7 @@ def server_checks(where):
     own = {"X-BEAR": "1"}
     check("page", call("/")[0], 200)
     check("data", len(json.loads(call("/api/data")[1])["parts"]), 2)
-    edit = {"kind": "parts", "ids": [1], "field": "use_for", "value": "testing"}
+    edit = {"ids": [1], "field": "use_for", "value": "testing"}
     check("another site can't change it", call("/api/change", edit)[0], 403)
     check("the page can", call("/api/change", edit, own)[0], 200)
     check("a refused change", call("/api/change", {**edit, "value": "x"}, own)[0], 400)
@@ -202,6 +225,16 @@ def server_checks(where):
         check(f"{page} asks for the full photo the way the server reads it", b"?big&" in call(page)[1], False)
     check("no such photo", call("/api/photo?id=../x")[0], 404)
     check("match.js", call("/match.js")[0], 200)
+    for old in (where / "backups").iterdir():
+        old.unlink()
+
+    def upload(n):
+        req = urllib.request.Request(base + "/api/upload", b"photo %d" % n, {**own, "X-Photo-Name": f"Q400/{n}.jpg"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())["result"]
+
+    with ThreadPoolExecutor(8) as pool:
+        check("photos uploaded at once, before the day's backup", list(pool.map(upload, range(40))), ["new"] * 40)
     match = lambda body: json.loads(call("/api/match", body, own)[1])["photos"][0]["part_id"]  # noqa: E731
     check("match over the page", match({"photo": 1, "part": 1}), 1)
     check("zip over the page", call("/api/main-photos.zip?folder=Q179%20KVENGA-1%2013-12")[1][:2], b"PK")
