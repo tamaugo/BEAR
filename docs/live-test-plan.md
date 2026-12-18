@@ -185,11 +185,27 @@ Update [GLOSSARY.md](../GLOSSARY.md) and [docs/how-bear-works.md](how-bear-works
 - [ ] **Step 1d:** Owner hand-checks 80–100 `exam` parts (2–3 separate cars, kept untouched)
 - [x] **Step 2:** Walk through [GLOSSARY.md](../GLOSSARY.md) and every `/run` step with owner; update `GLOSSARY.md` (PR `#208`)
 - [x] **Step 3a:** Review/merge PR `#200` and add the tiered head-to-head live runner + scorecard + spend cap (`run_steps/side_by_side.py`, [side-by-side-runs.md](side-by-side-runs.md))
-- [ ] **Step 3b:** Run baseline comparison: today's `discord-bear` vs before `#134` (title layouts) and before `#177` (null part ID)
+- [x] **Step 3b:** Run baseline comparison: today's `discord-bear` vs before `#134` (title layouts) and before `#177` (null part ID) (results under "Scoreboard" below)
 - [ ] **Step 4:** Prune parked PRs and work through failure buckets one at a time, proved on Tier 1 (~10–15p) then Tier 2 before merge
 - [ ] **Step 5:** Pass the held-out Tier 3 exam set at target accuracy, then unfreeze other work
 
 ---
+
+## Scoreboard
+
+Side-by-side runs on the working test parts (`run_steps/side_by_side.py`, [side-by-side-runs.md](side-by-side-runs.md)), demo eBay key.
+
+**First baseline, 17 Dec 2026:** 115 of the 119 working parts (4 photos weren't on the dev box: IMG_3104, IMG_3122, IMG_0176, IMG_0188), 9 cars. Model credit for all three runs: $1.04.
+
+| Version | Fully right | Priced | Right part | Right number | Clean title | Cost per part |
+|---|---|---|---|---|---|---|
+| Before `#134` (title layouts), `a481266` | 42% | 96% | 70% | 80% | 78% | 0.24p |
+| Before `#177` (null part ID on by default), `6120149` | 59% | 96% | 72% | 80% | 100% | 0.25p |
+| `discord-bear`, `34917cd` | **58%** | 94% | 71% | 80% | 100% | 0.25p |
+
+- **The title layouts (`#134`) didn't lower accuracy:** 19 parts went from not right to right, all but two through their titles (18 titles were over 80 characters), and none got worse.
+- **Null part ID on by default (`#177`) changed almost nothing:** one part got worse (014.JPEG, a bumper bracket, now unpriced), none were fixed.
+- **Neither change is behind the low accuracy:** right part and right number are about the same in all three versions. What is still wrong on `discord-bear`, biggest first: bad part name 14, wrong read 9, null part ID guess 7, right number read but another used 5, look-alike swap 3, wrong eBay listing 3, not priced 7. The part name check is strict (`Seat Heating Switch Button` counts as wrong for `Heated Seat Switch`), so some bad part names are wording only.
 
 ## Rules for any agent picking this up
 
