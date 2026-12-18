@@ -108,7 +108,7 @@ def price(name, s1, vehicle, photo_path=None):
         if not kept:
             tr["not_sure"] = "no listing for this car is this kind of part"
             return None, tr
-    item, pinfo = pick_and_price.pick_listing(kept, "", vehicle)
+    item, pinfo = pick_and_price.checked_listing(kept, "", vehicle, photo_path)
     tr["market_titles"] = pinfo.pop("market_titles", [])[:30]
     tr["pick"] = pinfo
     if not item:

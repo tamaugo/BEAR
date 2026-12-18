@@ -39,6 +39,7 @@ CASES = [  # (model's name, part number, expected tidy name or None = BEAR stops
     ("Headlamp Cap 1061 KFA04", "LP 1061 KFA04", "Headlamp Cap"),
     ("Srs & Ecu Module", "959103Z300", "Srs & Ecu Module"),
     ("Relay | Omron", "MB627895", "Relay Omron"),
+    ("Black Door Handle", "", "Black Door Handle"),               # a colour that matches the photo stays
     ("", "MB627895", None),
     ("MB627895", "MB627895", None),                              # nothing left but the number
     ("Relay 25252701", "MB686443", None),                        # a different long number
@@ -48,8 +49,22 @@ CASES = [  # (model's name, part number, expected tidy name or None = BEAR stops
 ]
 
 
+WITHOUT_COLOUR = [  # a name whose listing's colour isn't the part's colour in the photo
+    ("Blue Relay", "Relay"),
+    ("Light Brown Relay", "Relay"),
+    ("Blue/Green Door Handle", "Door Handle"),
+    ("Charcoal Canister", "Charcoal Canister"),
+    ("Adblue Pump", "Adblue Pump"),
+]
+
+
 def main():
     bad = 0
+    for name, want in WITHOUT_COLOUR:
+        got = a.without_colour(name)
+        if got != want:
+            bad += 1
+            print(f"FAIL without_colour({name!r}) = {got!r}, want {want!r}")
     for name, pn, want in CASES:
         got = a.tidy_name(name, pn)
         if got != want:
@@ -610,6 +625,17 @@ def row_notes_checks():
             return run, {n: z.read(n) for n in z.namelist()}
     try:
         run, with_notes = build("row-notes")
+        trace["004.jpg"] = {"pick": {"wrong_colour": True}}
+        trace["005.jpg"]["null_part_id"]["pick"] = {"wrong_colour": False}
+        original_clean = a.clean_names
+        a.clean_names = lambda rows, *x, **k: {key: {"i3": "Blue Wheel Switch", "i4": "Black Cable Lead"}.get(key, "Part")
+                                               for key in rows}
+        colour_run, _ = build("listing-colours")
+        lines = (colour_run / "agent3_results.txt").read_text()
+        check("a colour the photo doesn't show is left out", "- Wheel Switch 967001P000 | 19.99" in lines, True)
+        check("a colour the photo shows stays", "Black Cable Lead | 19.99" in lines, True)
+        del trace["004.jpg"], trace["005.jpg"]["null_part_id"]["pick"]
+        a.clean_names = original_clean
         a.row_notes.write = lambda *x: None
         _, without_notes = build("no-row-notes")
 
