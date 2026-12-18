@@ -9,7 +9,7 @@ Everything is in `~/bear-parts/` on the dev box, outside git because the photos 
 
 | Where | What |
 |---|---|
-| `photos/<car>/<folder>/` | The part photos, exactly as uploaded, such as `photos/KIA VENGA/Q179 KVENGA-1 13-12/`. Put new folders here |
+| `photos/<car>/<folder>/` | The part photos, exactly as uploaded, such as `photos/KIA VENGA/Q179 KVENGA-1 13-12/`. A folder whose car isn't in any sheet goes under `Other cars/` |
 | `spreadsheets/` | A copy of every listing sheet that was read in |
 | `parts.db` | The database |
 | `backups/` | A copy of the database for each day it was changed |
@@ -27,9 +27,31 @@ It needs Pillow (`requirements.txt`) to show photos. Set `BEAR_PARTS_HOME` to ke
 
 - **Parts:** search and filter; change any box and it saves straight away; tick several parts to change them together;
   **Download for Excel** saves every part.
-- **Photos:** press **Look for new photos** after adding folders, then mark each photo useful or not needed and say
-  which part it is. The parts offered are the ones the sheet says came from that folder.
+- **Match photos:** says which photos show which line (see below).
 - **Changes:** what was changed, when, what it was before, and **Undo**.
+
+## Matching photos to lines
+
+1. **Add folders:** drag folders of part photos onto the page (several at once is fine). Adding a folder again only adds
+   what is missing. Folders copied straight into `photos/` are found with **Look for new photos**.
+2. Pick a folder at the top. Its photos are on the left, the chosen one is large in the middle, and the lines the sheet
+   says came from that folder are on the right. For the rest, tick **Show lines from every folder**, search,
+   and press Enter to go back to the keys. Once matched, a line shows with that folder.
+3. Pick a line, go through the photos and press **X** on each one that shows it.
+
+| Key | What it does |
+|---|---|
+| ↑ ↓ | Previous or next photo |
+| ← → | Previous or next line |
+| X (or ⌘X) | Match the photo to the line and go to the next photo; on a photo already matched to that line, take it off |
+| M | Make it the line's **main photo** |
+| N | Not needed |
+| Enter | Next line with no photo |
+| O, S | Add folders, download the main photos |
+
+A line can have many photos but one **main photo**: the one BEAR is given, since BEAR prices a part from one photo. The
+first photo matched is the main one until another is chosen. **Download main photos** saves a folder's main photos as a
+zip, which the BEAR website takes as it is.
 
 ## What the boxes mean
 
@@ -46,7 +68,9 @@ It needs Pillow (`requirements.txt`) to show photos. Set `BEAR_PARTS_HOME` to ke
 - **The part number comes from the end of the title** by fixed rules, no AI. The title itself is kept as written;
   changing the part name or number doesn't rewrite it.
 - **The sheet often gives only "Q212" for a folder**, and two cars can share a Q number, so a part is matched to a folder
-  by its Q number and its car's folder in `photos/`.
+  by its Q number and the car code in the photo folder's name (`MCX5MK1-1`), or its car's folder in `photos/`.
+- **HEIC photos are refused**, because the BEAR website can't open them. Save them as JPG first.
+- **An uploaded photo never replaces another.** A different photo with the same name is kept as `IMG_1 (2).JPG`.
 - **It doesn't feed the scorer.** Side-by-side runs still read `docs/hand-checked-answers.jsonl`.
 
 Test: `python3 tests/test_parts_database_offline.py`.
