@@ -174,9 +174,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
         return f"{name} | {FAIL_UN}", tr
     ebay_errors = [f"{v['text']}: {v['error']}" for v in verified if v.get("error")]
     live = pick_and_price.drop_substring_readings(verified)
-    # Rescue unless a PRIMARY-role reading is strongly listed. Secondary junk like "10 10 3"
-    # (150 substring hits) must not suppress the rescue (IMG_3931, pt2).
-    if not any(len(v["listings"]) >= retry_hard_reads.STRONG and v["cand"].get("role") == "primary" for v in live):
+    if retry_hard_reads.try_look_alikes(verified):
         # hard read: try confusable-character / revision-suffix rescues
         with c.log_as(step="hard-read retry"):
             rescued = retry_hard_reads.rescue(s1, make, ebay_errors)

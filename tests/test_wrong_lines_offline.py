@@ -13,6 +13,8 @@ data, so this is free and needs no network. Checked:
   The part-type check rejects only numbers whose listings are a mix of parts; whether the part is a
   different one from what the photo read says is left to the photo check (live test, 28 Nov 2026).
   4. the run notes says what each check did (brand_dropped, veto_all, gate, type_check, to_stage4).
+Also: the hard-read retry tries look-alikes only when the number read off the part has no eBay listing
+(the 14 Dec Kia and 1 Dec Mazda readings, from their run notes).
 
 usage: python3 tests/test_wrong_lines_offline.py
 """
@@ -113,7 +115,27 @@ def same_part_line(line):
     return [f[0], f[1], f[2].replace("|", " "), f[-2], f[-1]] if len(f) >= 5 and f[1] != "FAILED" else f
 
 
+def look_alikes_only_when_unlisted():
+    """Readings and listing counts from the run notes of the 14 Dec Kia and 1 Dec Mazda folders."""
+    def read(*readings):
+        return [{"text": text, "cand": {"role": role}, "listings": [{}] * n} for text, role, n in readings]
+    for what, verified, want in [
+        ("Mazda 156700-2560, 18 listings, also joined with AJ51",
+         read(("156700-2560", "primary", 18), ("AJ51 156700-2560", "joined", 3)), False),
+        ("Kia 97250-1P160EQ, 11 listings without its trim letters",
+         read(("97250-1P160", "secondary", 11), ("97250-1P160EQ", "primary", 0)), False),
+        ("Kia 91860-1P211, 2 listings", read(("91860-1P211", "primary", 2)), False),
+        ("Kia 96700-1P000, no listing", read(("96700-1P000", "primary", 0), ("YNRM00", "secondary", 0)), True),
+        ("secondary junk never stops the retry", read(("0165-18", "primary", 0), ("10 10 3", "secondary", 150)), True),
+        ("a short secondary is not the number without its trim letters",
+         read(("97250", "secondary", 40), ("97250-1P160EQ", "primary", 0)), True),
+        ("a cut-off reading is not the number read", read(("9643895", "secondary", 5), ("9643895780", "primary", 0)), True),
+    ]:
+        check(f"look-alikes tried: {what}", R.retry_hard_reads.try_look_alikes(verified), want)
+
+
 def main():
+    look_alikes_only_when_unlisted()
     from PIL import Image
     for case in DATA:
         Image.new("RGB", (32, 32)).save(TMP / case["photo"])
