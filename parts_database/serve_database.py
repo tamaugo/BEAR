@@ -60,7 +60,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def failed(self, e):
+        """A full disk, or the database busy for too long: say so, on the page and in the log."""
+        print(f"{self.path} failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        self.send(500, {"error": f"That didn't work ({type(e).__name__}). Try again"})
+
     def do_GET(self):
+        try:
+            self.answer()
+        except (BrokenPipeError, ConnectionResetError):      # the page moved on before the photo arrived
+            pass
+        except (OSError, sqlite3.Error) as e:
+            self.failed(e)
+
+    def answer(self):
         url = urlparse(self.path)
         if url.path == "/":
             return self.send(200, (HERE / "page.html").read_bytes(), "text/html; charset=utf-8")
@@ -131,9 +144,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(400, {"error": str(e)})
         except (ValueError, KeyError, TypeError):
             self.send(400, {"error": "That request wasn't understood"})
-        except (OSError, sqlite3.Error) as e:     # a full disk, or the database busy for too long
-            print(f"{self.path} failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-            self.send(500, {"error": f"That couldn't be saved ({type(e).__name__})"})
+        except (OSError, sqlite3.Error) as e:
+            self.failed(e)
 
     def log_message(self, *args):
         pass

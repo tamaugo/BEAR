@@ -35,7 +35,8 @@ It needs Pillow (`requirements.txt`) to show photos. Set `BEAR_PARTS_HOME` to ke
 1. **Add folders:** drag folders of part photos onto the page (several at once is fine). Adding a folder again only adds
    what is missing. Folders copied straight into `photos/` are found with **Look for new photos**.
 2. Pick a folder at the top. Its photos are on the left, the chosen one is large in the middle, and the lines the sheet
-   says came from that folder are on the right. For the rest, tick **Show lines from every folder** and search.
+   says came from that folder are on the right. For the rest, tick **Show lines from every folder**, search,
+   and press Enter to go back to the keys. Once matched, a line shows with that folder.
 3. Pick a line, go through the photos and press **X** on each one that shows it.
 
 | Key | What it does |
@@ -68,6 +69,7 @@ zip, which the BEAR website takes as it is.
   changing the part name or number doesn't rewrite it.
 - **The sheet often gives only "Q212" for a folder**, and two cars can share a Q number, so a part is matched to a folder
   by its Q number and the car code in the photo folder's name (`MCX5MK1-1`), or its car's folder in `photos/`.
+- **HEIC photos are refused**, because the BEAR website can't open them. Save them as JPG first.
 - **An uploaded photo never replaces another.** A different photo with the same name is kept as `IMG_1 (2).JPG`.
 - **It doesn't feed the scorer.** Side-by-side runs still read `docs/hand-checked-answers.jsonl`.
 

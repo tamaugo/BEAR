@@ -7,12 +7,19 @@ const mainPhotos = () => Object.fromEntries(D.photos.filter(p => p.is_main === '
 
 const photoName = p => p.path.split('/').pop();
 const folderPhotos = () => D.photos.filter(p => p.folder === matching.folder);
-const folderLines = () => D.parts.filter(p => p.photo_folders.includes(matching.folder));
+const folderLines = () => linesOf(matching.folder);
+
+// The lines the sheet says came from a folder, and any other line matched to one of its photos.
+function linesOf(folder) {
+  const matched = new Set(D.photos.filter(p => p.folder === folder).map(p => p.part_id));
+  return D.parts.filter(p => p.photo_folders.includes(folder) || matched.has(p.id));
+}
+
 const photoNow = () => D.photos.find(p => p.id === matching.photo);
 const lineNow = () => D.parts.find(p => p.id === matching.line);
 
 function folderSays(name, main) {
-  const lines = D.parts.filter(p => p.photo_folders.includes(name));
+  const lines = linesOf(name);
   return name + ': ' + lines.filter(p => main[p.id]).length + ' of ' + lines.length + ' lines';
 }
 
@@ -213,6 +220,8 @@ async function dropped(items) {
 function startMatch() {
   $('#m-folder').onchange = e => { matching.folder = e.target.value; matching.photo = matching.line = null; e.target.blur(); drawMatch(); };
   $('#m-search').oninput = $('#m-all').onchange = () => { drawLines(); showWhatItShows(); };
+  $('#m-search').onkeydown = e => { if (e.key === 'Enter') { e.stopPropagation(); e.target.blur(); } };   // then the keys work again
+  $('#m-all').addEventListener('change', e => e.target.blur());
   $('#m-match').onclick = matchNow;
   $('#m-no').onclick = notNeeded;
   $('#m-main').onclick = () => photoNow()?.part_id && send('/api/main', { photo: matching.photo });

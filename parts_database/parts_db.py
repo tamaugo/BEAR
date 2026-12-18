@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 DEFAULT_HOME = Path.home() / "bear-parts"
-PHOTO_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
+PHOTO_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
 
 USE_FOR = ("not decided", "testing", "exam", "keep only")
 NUMBER_ON_PHOTO = ("not looked", "readable", "hard to read", "no number")
@@ -107,6 +107,11 @@ def connect(where):
         except sqlite3.OperationalError as e:
             if "duplicate column" not in str(e):   # another request added it first
                 raise
+            continue
+        if column == "is_main":      # photos matched before there were main photos: each part's first one
+            with db:
+                db.execute("UPDATE photos SET is_main = 'yes' WHERE id IN (SELECT id FROM"
+                           " (SELECT id, MIN(path) FROM photos WHERE part_id IS NOT NULL GROUP BY part_id))")
     return db
 
 
@@ -266,7 +271,7 @@ def same_folder(sheet_folder, photo_folder, car, photo_path, codes):
     if len(a) > 1 and len(b) > 1:
         return all(x == y for x, y in zip(a, b))
     top = photo_path.split("/")[0].upper()
-    if len(b) == 1 and top == OTHER_CARS.upper():   # just "Q206", and more than one car has a Q206: offer them all
+    if top == OTHER_CARS.upper() and (len(b) == 1 or b[1] not in codes):   # the photo folder can't say which car either
         return True
     return (len(b) > 1 and car in codes.get(b[1], ())) or top in (car.replace("/", "-").upper(), photo_folder.upper())
 
@@ -290,6 +295,8 @@ def save_photo(db, where, name, body):
         raise Problem("That file name can't be used")
     if any(len(s.encode()) > LONGEST_NAME - 10 for s in steps):     # room for " (2)"
         raise Problem("That name is too long for a file")
+    if Path(steps[-1]).suffix.lower() in (".heic", ".heif"):     # neither this page nor the BEAR website can open one
+        raise Problem("HEIC photos can't be used. Save it as a JPG first")
     if Path(steps[-1]).suffix.lower() not in PHOTO_TYPES:
         raise Problem("That isn't a photo")
     if len(steps) < 2:

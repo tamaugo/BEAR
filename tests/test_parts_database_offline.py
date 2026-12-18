@@ -63,6 +63,7 @@ def title_checks():
         (("Q181 MCX5MK1-1", "Q181 MCX5MK1-1 13-11", "MAZDA CX-5", "MAZDA CX-5/x/a.jpg"), True),
         (("Q206", "Q206", "MAZDA CX-5", "Other cars/Q206/a.jpg"), True),
         (("Q201", "Q201 TS 11-11", "VOLKSWAGEN T-CROSS", "Other cars/Q201 TS 11-11/a.jpg"), True),
+        (("Q201", "Q201 NEW-1 11-11", "VOLKSWAGEN T-CROSS", "Other cars/Q201 NEW-1 11-11/a.jpg"), True),
         (("Q201", "Q201 TS 11-11", "MAZDA CX-5", "Other cars/Q201 TS 11-11/a.jpg"), False),
     ]:
         codes = {"TS": {"BMW 1 SERIES", "VOLKSWAGEN T-CROSS"}}
@@ -138,7 +139,7 @@ def match_checks(db, where):
     check("first one untouched", (root / "KIA VENGA" / "Q300 KVENGA-1 14-12" / "IMG_5.JPG").read_bytes(), jpeg("blue"))
     save("Q301 FORD-1 14-12/IMG_9.JPG", jpeg("blue"))
     check("a car the sheet doesn't have", (root / "Other cars" / "Q301 FORD-1 14-12" / "IMG_9.JPG").is_file(), True)
-    for bad in ("../x/a.jpg", "Q1/../../a.jpg", "/etc/a.jpg", "Q1/a.txt", "a.jpg", "Q1/.a.jpg", "Q1/" + "x" * 260 + ".jpg"):
+    for bad in ("../x/a.jpg", "Q1/../../a.jpg", "/etc/a.jpg", "Q1/a.txt", "Q1/a.heic", "a.jpg", "Q1/.a.jpg", "Q1/" + "x" * 260 + ".jpg"):
         refused(f"upload {bad}", lambda: save(bad, b"x"))
     refused("an empty photo", lambda: save("Q1/a.jpg", b""))
 
@@ -184,11 +185,14 @@ def match_checks(db, where):
 
 def old_database_check(where):
     db = pdb.connect(where)
+    pdb.match(db, 1, 2)
     db.execute("ALTER TABLE photos DROP COLUMN is_main")
     db.execute("ALTER TABLE changes DROP COLUMN batch")
     db.close()
     db = pdb.connect(where)
     check("an older database gets main photos", "is_main" in [r["name"] for r in db.execute("PRAGMA table_info(photos)")], True)
+    check("and a photo matched before is its line's main one",
+          db.execute("SELECT is_main FROM photos WHERE id = 1").fetchone()[0], "yes")
     db.close()
 
 
