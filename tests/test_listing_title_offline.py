@@ -18,6 +18,7 @@ import listing_title as T  # noqa: E402
 import build_lines as a  # noqa: E402
 import ebay_and_ai as c  # noqa: E402
 import null_part_id  # noqa: E402
+import possible_matches  # noqa: E402
 from final_check import run_validator  # noqa: E402
 import folders as fo  # noqa: E402
 
@@ -354,6 +355,93 @@ def build_checks():
           1)
 
 
+def look_alike_checks():
+    """Fallback look-alikes (null_part_id.apply_fallbacks and possible_matches.main) lay out their
+    titles through listing_title.py by kind of part, stripping labels like GEARBOX / COLOR CODE /
+    ENGINE CODE and staying within eBay's 80-character limit."""
+    car_topic = ("KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL GEARBOX "
+                 "COLOR CODE: SILVER (9S) ENGINE CODE: G4FA")
+
+    # 1. null_part_id.apply_fallbacks: exterior, interior, and engine look-alikes
+    run_np = TMP / "look-alikes-np"
+    run_np.mkdir()
+    (run_np / "agent3_results.txt").write_text(
+        "FAILED - Null part ID failed (fallback below) - no listing for this car is this kind of part | | | | 001.jpg\n"
+    )
+    (run_np / "trace.json").write_text(json.dumps({
+        "001.jpg": {
+            "null_part_id": {
+                "outcome": "fallback",
+                "reason": "no listing for this car is this kind of part",
+                "fallback_listings": [
+                    {"title": "KIA VENGA WING MIRROR SILVER", "price": 49.00, "category": "262161",
+                     "url": "https://www.ebay.co.uk/itm/1"},
+                    {"title": "KIA VENGA STEERING WHEEL MULTIFUNCTIONAL SWITCH", "price": 33.00, "category": "50459",
+                     "url": "https://www.ebay.co.uk/itm/2"},
+                    {"title": "KIA VENGA AIR INTAKE PIPE", "price": 24.00, "category": "33553",
+                     "url": "https://www.ebay.co.uk/itm/3"},
+                ],
+            }
+        }
+    }))
+    was = a.clean_names, a.start_model, a.part_kinds
+    a.start_model = lambda: "m"
+    a.clean_names = lambda rows, model=None, others=None, tag=None: {
+        "h0": "Wing Mirror",
+        "h1": "Steering Wheel Multifunctional Switch",
+        "h2": "Air Intake Pipe",
+    }
+    a.part_kinds = lambda rows, names, model=None, tag=None: {
+        "h0": "exterior",
+        "h1": "interior",
+        "h2": "engine",
+    }
+    try:
+        added = null_part_id.apply_fallbacks(run_np, car_topic)
+    finally:
+        a.clean_names, a.start_model, a.part_kinds = was
+    check("null_part_id look-alikes: 3 added", added, 3)
+    lines = (run_np / "results_sheet.txt").read_text().splitlines()
+    titles = [l.split(" | ")[0].removeprefix("\u21b3 ") for l in lines]
+    check("null_part_id look-alikes: exterior layout drops GEARBOX/COLOR CODE/ENGINE CODE",
+          titles[0], "KIA VENGA MK1 2012 SILVER 9S - Wing Mirror")
+    check("null_part_id look-alikes: interior layout stays under 80 chars",
+          titles[1], "KIA VENGA MK1 2012 1.4 PETROL - Steering Wheel Multifunctional Switch")
+    check("null_part_id look-alikes: engine layout keeps gearbox and engine code cleanly",
+          titles[2], "KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL GEARBOX G4FA - Air Intake Pipe")
+    check("null_part_id look-alikes: all within 80 chars", [len(t) <= 80 for t in titles], [True, True, True])
+    check("null_part_id look-alikes: no COLOR CODE or ENGINE CODE labels",
+          any("COLOR CODE" in t or "ENGINE CODE" in t for t in titles), False)
+
+    # 2. possible_matches.main: same layout formatting, and NamesFailed in part_kinds falls back cleanly
+    run_pm = TMP / "look-alikes-pm"
+    run_pm.mkdir()
+    (run_pm / "agent3_results.txt").write_text("FAILED - Agent 2 - No eBay Listing Found | | | | 001.jpg\n")
+    (run_pm / "agent2_results.md").write_text("001.jpg | FAILED | Agent 2 | No eBay Listing Found\n")
+    saved_sbi = possible_matches.search_by_image
+    possible_matches.search_by_image = lambda path, limit=50: [
+        {"title": "KIA VENGA WING MIRROR", "price": {"value": "49.00"}, "condition": "Used",
+         "itemWebUrl": "https://www.ebay.co.uk/itm/1", "leafCategoryIds": ["262161"]},
+    ]
+    was = a.clean_names, a.start_model, a.part_kinds
+    a.start_model = lambda: "m"
+    a.clean_names = lambda rows, model=None, others=None, tag=None: {"h0": "Wing Mirror"}
+    a.part_kinds = lambda rows, names, model=None, tag=None: {"h0": "exterior"}
+    try:
+        added_pm = possible_matches.main(run_pm, TMP, car_topic)
+        pm_title = (run_pm / "results_sheet.txt").read_text().splitlines()[0].split(" | ")[0].removeprefix("\u21b3 ")
+        a.part_kinds = lambda rows, names, model=None, tag=None: (_ for _ in ()).throw(a.NamesFailed("kinds down"))
+        added_fail = possible_matches.main(run_pm, TMP, car_topic)
+        fail_line = (run_pm / "results_sheet.txt").read_text().splitlines()[0]
+    finally:
+        possible_matches.search_by_image = saved_sbi
+        a.clean_names, a.start_model, a.part_kinds = was
+    check("possible_matches look-alike: exterior layout", (added_pm, pm_title),
+          (1, "KIA VENGA MK1 2012 SILVER 9S - Wing Mirror"))
+    check("possible_matches look-alike: part_kinds failure keeps the look-alike, car as typed - name",
+          (added_fail, fail_line.split(" | ")[0]), (1, "\u21b3 " + car_topic + " - Wing Mirror"))
+
+
 def test_mode_checks():
     """Test mode (BEAR_SIM) makes the titles with no credits: the kind of part is faked too."""
     out = TMP / "sim"
@@ -374,6 +462,7 @@ if __name__ == "__main__":
     car_checks()
     kind_checks()
     build_checks()
+    look_alike_checks()
     test_mode_checks()
     if FAILS:
         print("\n".join(FAILS))

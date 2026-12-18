@@ -252,6 +252,8 @@ def audit_checks():
             if kw.get("tag") == "title_language":
                 return json.dumps({"not_english": []}), {}
             items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
+            if kw.get("tag") == "part_kinds":
+                return json.dumps({"kinds": {k: "interior" for k in items}}), {}
             return json.dumps({"names": {k: "Fog Light" for k in items}}), {}
         c.chat = fake_chat
         check("names still made at the cap", a.clean_names({"i0": FOG_OSF}), {"i0": "Fog Light"})

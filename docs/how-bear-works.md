@@ -66,8 +66,10 @@ isn't sure a part is painted bodywork, it doesn't call it exterior. The kind of 
 part (`part_kinds` in the call log).
 
 FAILED rows keep their wording. Parts priced with no part number (no-number pricing, null part ID) get a title like
-any other part, ending at the name. Possible matches (the orange look-alike lines) still start with the car exactly
-as typed, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
+any other part, ending at the name. Possible matches (the orange look-alike lines) use the same title layouts and
+80-character limit, ending at the name, so a chosen suggestion is already clean (one more kind-of-part
+call for the folder's look-alikes, `null_part_id_part_kinds` or `part_kinds` in the call log; if that call fails, a
+look-alike is written as the car exactly as typed, then the name, so it is never lost). A #part-id `/sheet` builds its lines with
 the same steps, so its titles follow the same layouts.
 
 **Notes about a row** (`run_steps/row_notes.py`): a row holds listing data only, so what BEAR has to say about
