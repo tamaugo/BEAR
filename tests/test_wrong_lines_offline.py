@@ -13,6 +13,7 @@ data, so this is free and needs no network. Checked:
   The part-type check rejects only numbers whose listings are a mix of parts; whether the part is a
   different one from what the photo read says is left to the photo check (live test, 28 Nov 2026).
   4. the run notes says what each check did (brand_dropped, veto_all, gate, type_check, to_stage4).
+Also: a Kia dash vent's number printed over two label lines ("84775" over "1P0001S") is searched as one.
 
 usage: python3 tests/test_wrong_lines_offline.py
 """
@@ -113,7 +114,24 @@ def same_part_line(line):
     return [f[0], f[1], f[2].replace("|", " "), f[-2], f[-1]] if len(f) >= 5 and f[1] != "FAILED" else f
 
 
+def two_line_number():
+    """"1P0001S" ends in the vent's colour letters, which no seller lists, so the joined number is
+    also searched without them, dash between the two lines. The first line alone is a fragment of it and drops out."""
+    s1 = {"candidates": [{"text": "84775", "role": "secondary"}, {"text": "1P0001S", "role": "primary"},
+                         {"text": "160112", "role": "secondary"}, {"text": "A000014", "role": "secondary"}]}
+    listing = {"itemId": "1", "title": "KIA VENGA AIR VENT DASH HEATER 84775-1P000 SILVER"}
+    saved, c.ebay_search_raw = c.ebay_search_raw, lambda q, **k: [listing]
+    try:
+        live = R.pick_and_price.drop_substring_readings(R.check_on_ebay.verify(s1, "KIA"))
+    finally:
+        c.ebay_search_raw = saved
+    check("two-line number: searched as one", [v["text"] for v in live], ["84775-1P000"])
+    check("other joined codes keep their ends", "160112A000" in
+          [t for t, _ in R.check_on_ebay.expand_candidates(s1)], False)
+
+
 def main():
+    two_line_number()
     from PIL import Image
     for case in DATA:
         Image.new("RGB", (32, 32)).save(TMP / case["photo"])
