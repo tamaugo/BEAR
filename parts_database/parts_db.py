@@ -14,7 +14,7 @@ label is written to the changes table, so it can be seen and undone.
 usage: python3 parts_database/parts_db.py import <sheet.xlsx>    read a listing sheet in (safe to repeat)
        python3 parts_database/parts_db.py photos                 look for new photos
 """
-import hashlib, os, re, shutil, sqlite3, sys, zipfile
+import hashlib, io, os, re, shutil, sqlite3, sys, zipfile
 import xml.etree.ElementTree as ET
 from contextlib import closing
 from datetime import datetime
@@ -32,7 +32,7 @@ YES_NO = ("no", "yes")
 EDITABLE = {
     "parts": {"title": None, "car": None, "part_name": None, "part_number": None, "price": None, "folder": None,
               "shelf": None, "use_for": USE_FOR, "number_on_photo": NUMBER_ON_PHOTO, "checked": YES_NO, "notes": None},
-    "photos": {"label": PHOTO_LABELS, "part_id": None},
+    "photos": {"label": PHOTO_LABELS, "part_id": None, "is_main": YES_NO},
 }
 
 SCHEMA = """
@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS photos (
   sha256 TEXT NOT NULL,                -- the photo's fingerprint: the same photo twice has the same one
   label TEXT NOT NULL DEFAULT 'not looked',
   part_id INTEGER REFERENCES parts(id),
-  added_at TEXT NOT NULL);
+  added_at TEXT NOT NULL,
+  is_main TEXT NOT NULL DEFAULT 'no');  -- the one photo of its part that BEAR is given
 CREATE TABLE IF NOT EXISTS changes (
   id INTEGER PRIMARY KEY,
   changed_at TEXT NOT NULL,
@@ -94,6 +95,12 @@ def connect(where):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(SCHEMA)
+    if "is_main" not in [r["name"] for r in db.execute("PRAGMA table_info(photos)")]:   # made before main photos
+        try:
+            db.execute("ALTER TABLE photos ADD COLUMN is_main TEXT NOT NULL DEFAULT 'no'")
+        except sqlite3.OperationalError as e:
+            if "duplicate column" not in str(e):   # another request added it first
+                raise
     return db
 
 
@@ -225,26 +232,97 @@ def find_photos(db, where):
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root)
         hidden = any(part.startswith(".") for part in rel.parts)
-        if hidden or p.suffix.lower() not in PHOTO_TYPES or rel.as_posix() in known or not p.is_file():
-            continue
-        with p.open("rb") as f:
-            new.append((rel.as_posix(), folder_of(rel), hashlib.file_digest(f, "sha256").hexdigest(), now()))
-    with db:
-        db.executemany("INSERT OR IGNORE INTO photos (path, folder, sha256, added_at) VALUES (?,?,?,?)", new)
-    return len(new)
+        if not hidden and p.suffix.lower() in PHOTO_TYPES and rel.as_posix() not in known and p.is_file():
+            new.append(p)
+    return add_photos(db, root, new)
 
 
-def same_folder(sheet_folder, photo_folder, car, photo_path):
-    """Could this part's photos be in that folder? The sheet often says only "Q212", and two cars can share a Q number."""
-    def words(s):
-        return [w for w in s.upper().split() if w != "DONE"]
-    a, b = words(sheet_folder), words(photo_folder)
+def folder_words(name):
+    return [w for w in name.upper().split() if w != "DONE"]
+
+
+def car_codes(db):
+    """{car code: the cars it is used for}, from the sheet's full folder names: "KVENGA-1" is {"KIA VENGA"}."""
+    codes = {}
+    for folder, car in db.execute("SELECT DISTINCT folder, car FROM parts"):
+        words = folder_words(folder)
+        if len(words) > 1:
+            codes.setdefault(words[1], set()).add(car)
+    return codes
+
+
+def same_folder(sheet_folder, photo_folder, car, photo_path, codes):
+    """Could this part's photos be in that folder? The sheet often leaves out the date ("Q181 MCX5MK1-1") or gives
+    only "Q212", and two cars can share a Q number: then the car code, or the car's folder in photos/, decides."""
+    a, b = folder_words(sheet_folder), folder_words(photo_folder)
     if not a or not b or a[0] != b[0]:
         return False
     if len(a) > 1 and len(b) > 1:
-        return a == b
+        return all(x == y for x, y in zip(a, b))
     top = photo_path.split("/")[0].upper()
-    return top == car.replace("/", "-").upper() or top == photo_folder.upper()
+    return (len(b) > 1 and car in codes.get(b[1], ())) or top in (car.replace("/", "-").upper(), photo_folder.upper())
+
+
+def car_folder(db, folder):
+    """The folder in photos/ a new photo folder belongs in: its car's, or "Other cars" when the sheet can't say."""
+    words = folder_words(folder)
+    cars = {car for sheet_folder, car in db.execute("SELECT DISTINCT folder, car FROM parts WHERE folder != ''")
+            if len(words) > 1 and folder_words(sheet_folder) == words}
+    if not cars and len(words) > 1:
+        cars = car_codes(db).get(words[1], set())
+    return cars.pop().replace("/", "-") if len(cars) == 1 else "Other cars"
+
+
+def save_photo(db, where, name, body):
+    """Keep one uploaded photo. `name` is its path from the folder that was picked: "Q179 KVENGA-1 13-12/IMG_1.JPG".
+    Returns "new" or "already here". A different photo with a name that is taken is kept as "IMG_1 (2).JPG"."""
+    steps = [s.strip() for s in name.replace("\\", "/").split("/")]
+    if any(not s or s.startswith(".") or re.search(r"[\x00-\x1f]", s) for s in steps):
+        raise Problem("That file name can't be used")
+    if Path(steps[-1]).suffix.lower() not in PHOTO_TYPES:
+        raise Problem("That isn't a photo")
+    if len(steps) < 2:
+        raise Problem("Pick the folder the photos are in, not the photos on their own")
+    if not body:
+        raise Problem("That photo is empty")
+    start = next((i for i in range(len(steps) - 2, -1, -1) if re.match(r"Q\d+\b", steps[i])), 0)
+    steps = steps[start:]
+    root = Path(where) / "photos"
+    top = next((p.parent for p in root.glob(f"*/{glob_safe(steps[0])}") if p.is_dir()), root / car_folder(db, steps[0]))
+    target = top.joinpath(*steps)
+    sha, n, plain = hashlib.sha256(body).hexdigest(), 1, target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    while True:
+        try:
+            with target.open("xb") as f:      # "x": never writes over a photo that is there
+                f.write(body)
+            break
+        except FileExistsError:
+            if hashlib.sha256(target.read_bytes()).hexdigest() == sha:
+                add_photos(db, root, [target])
+                return "already here"
+            n += 1
+            target = plain.with_name(f"{plain.stem} ({n}){plain.suffix}")
+        except OSError:
+            target.unlink(missing_ok=True)    # a half-written photo
+            raise
+    add_photos(db, root, [target])
+    return "new"
+
+
+def glob_safe(name):
+    return re.sub(r"([*?\[])", r"[\1]", name)
+
+
+def add_photos(db, root, paths):
+    rows = []
+    for p in paths:
+        rel = p.relative_to(root)
+        with p.open("rb") as f:
+            rows.append((rel.as_posix(), folder_of(rel), hashlib.file_digest(f, "sha256").hexdigest(), now()))
+    with db:
+        db.executemany("INSERT OR IGNORE INTO photos (path, folder, sha256, added_at) VALUES (?,?,?,?)", rows)
+    return len(rows)
 
 
 # ---- changes ----
@@ -284,6 +362,73 @@ def change_many(db, kind, ids, field, value):
             change(db, kind, row_id, field, value)
 
 
+def photos_of(db, part_ids, photo_id):
+    """The photos a match can have changed: this one, and every photo of these parts."""
+    marks = ",".join("?" * len(part_ids))
+    return [dict(r) for r in db.execute(f"SELECT * FROM photos WHERE id = ? OR part_id IN ({marks}) ORDER BY path",
+                                        (photo_id, *part_ids))]
+
+
+def match(db, photo_id, part_id):
+    """Say which part a photo shows, or None to take it off its part. A part's first photo becomes its main photo.
+    Returns the photos that may have changed."""
+    with db:
+        photo = db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
+        if photo is None:
+            raise Problem("That photo isn't in the database")
+        first = part_id is not None and not db.execute(
+            "SELECT 1 FROM photos WHERE part_id = ? AND id != ?", (part_id, photo_id)).fetchone()
+        if photo["part_id"] != part_id:
+            change(db, "photos", photo_id, "part_id", part_id)
+            change(db, "photos", photo_id, "is_main", "yes" if first else "no")
+        change(db, "photos", photo_id, "label", "useful" if part_id is not None else "not looked")
+    return photos_of(db, [p for p in (photo["part_id"], part_id) if p is not None], photo_id)
+
+
+def make_main(db, photo_id):
+    """Make this the photo of its part that BEAR is given. The part's other photos stay with it."""
+    with db:
+        photo = db.execute("SELECT part_id FROM photos WHERE id = ?", (photo_id,)).fetchone()
+        if photo is None or photo["part_id"] is None:
+            raise Problem("Match the photo to a line first")
+        for (other,) in db.execute("SELECT id FROM photos WHERE part_id = ? AND is_main = 'yes' AND id != ?",
+                                   (photo["part_id"], photo_id)).fetchall():
+            change(db, "photos", other, "is_main", "no")
+        change(db, "photos", photo_id, "is_main", "yes")
+    return photos_of(db, [photo["part_id"]], photo_id)
+
+
+def main_photos(photos):
+    """{part id: its main photo}. A part whose main photo was taken off it uses its first one."""
+    found = {}
+    for p in photos:
+        if p["part_id"] is not None and (p["part_id"] not in found or
+                                         (p["is_main"] == "yes" and found[p["part_id"]]["is_main"] != "yes")):
+            found[p["part_id"]] = p
+    return found
+
+
+def main_photos_zip(db, where, folder):
+    """The main photo of every line matched in this folder, as a zip the BEAR website takes."""
+    photos = [dict(r) for r in db.execute("SELECT * FROM photos ORDER BY path")]
+    chosen = sorted((p for p in main_photos(photos).values() if p["folder"] == folder), key=lambda p: p["path"])
+    if not chosen:
+        raise Problem("No line has a photo from this folder yet")
+    out, used = io.BytesIO(), set()
+    with zipfile.ZipFile(out, "w") as z:     # photos are already compressed
+        for p in chosen:
+            path = Path(where) / "photos" / p["path"]
+            if not path.is_file():
+                raise Problem(f"{path.name} isn't in its folder any more")
+            name, n = path.name, 1
+            while name.lower() in used:
+                n += 1
+                name = f"{path.stem} ({n}){path.suffix}"
+            used.add(name.lower())
+            z.write(path, name)
+    return out.getvalue()
+
+
 def undo(db, change_id):
     """Put one change back. Refused if that box has been changed again since."""
     with db:
@@ -304,8 +449,10 @@ def everything(db):
     folders = {}
     for p in photos:
         folders.setdefault(p["folder"], p["path"])
+    codes = car_codes(db)
     for part in parts:
-        part["photo_folders"] = [f for f, path in folders.items() if same_folder(part["folder"], f, part["car"], path)]
+        part["photo_folders"] = [f for f, path in folders.items()
+                                 if same_folder(part["folder"], f, part["car"], path, codes)]
     changes = [dict(r) for r in db.execute("SELECT * FROM changes ORDER BY id DESC LIMIT 200")]
     return {"parts": parts, "photos": photos, "changes": changes,
             "choices": {"use_for": USE_FOR, "number_on_photo": NUMBER_ON_PHOTO, "label": PHOTO_LABELS}}

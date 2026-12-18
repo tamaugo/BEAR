@@ -3,7 +3,7 @@
 
 usage: python3 tests/test_parts_database_offline.py
 """
-import json, sys, tempfile, threading, urllib.error, urllib.request, zipfile
+import io, json, sys, tempfile, threading, urllib.error, urllib.request, zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -59,8 +59,12 @@ def title_checks():
         (("Q206", "Q206 TS 11-11", "MAZDA CX-5", "BMW 1 SERIES/Q206 TS 11-11/a.jpg"), False),
         (("Q191 HCRV3-2 26-11", "Q191 MCX5MK1-1 26-11", "HONDA CR-V", "MAZDA CX-5/Q191 MCX5MK1-1 26-11/a.jpg"), False),
         (("", "Q212", "AUDI A6", "AUDI A6/Q212/a.jpg"), False),
+        (("Q181 MCX5MK1-1", "Q181 MCX5MK1-1 13-11", "MAZDA CX-5", "MAZDA CX-5/x/a.jpg"), True),
+        (("Q201", "Q201 TS 11-11", "VOLKSWAGEN T-CROSS", "Other cars/Q201 TS 11-11/a.jpg"), True),
+        (("Q201", "Q201 TS 11-11", "MAZDA CX-5", "Other cars/Q201 TS 11-11/a.jpg"), False),
     ]:
-        check(f"same folder {args[:2]}", pdb.same_folder(*args), want)
+        codes = {"TS": {"BMW 1 SERIES", "VOLKSWAGEN T-CROSS"}}
+        check(f"same folder {args[:2]}", pdb.same_folder(*args, codes), want)
 
 
 def database_checks(where):
@@ -106,8 +110,62 @@ def database_checks(where):
     all_ = pdb.everything(db)
     check("photo's folder", all_["photos"][0]["folder"], "Q179 KVENGA-1 13-12")
     check("part offered for the folder", all_["parts"][0]["photo_folders"], ["Q179 KVENGA-1 13-12"])
+    match_checks(db, where)
     pdb.back_up(where)
     check("a day's backup", len(list((where / "backups").glob("*.db"))), 1)
+    db.close()
+
+
+def match_checks(db, where):
+    from PIL import Image
+    root = where / "photos"
+
+    def jpeg(colour):
+        out = io.BytesIO()
+        Image.new("RGB", (60, 40), colour).save(out, "JPEG")
+        return out.getvalue()
+
+    save = lambda name, body: pdb.save_photo(db, where, name, body)  # noqa: E731
+    check("upload", save("to upload/Q300 KVENGA-1 14-12/IMG_5.JPG", jpeg("blue")), "new")
+    check("the car code picks the car", (root / "KIA VENGA" / "Q300 KVENGA-1 14-12" / "IMG_5.JPG").is_file(), True)
+    check("same photo again", save("Q300 KVENGA-1 14-12/IMG_5.JPG", jpeg("blue")), "already here")
+    check("other photo, same name", save("Q300 KVENGA-1 14-12/IMG_5.JPG", jpeg("green")), "new")
+    check("both kept", (root / "KIA VENGA" / "Q300 KVENGA-1 14-12" / "IMG_5 (2).JPG").read_bytes(), jpeg("green"))
+    check("first one untouched", (root / "KIA VENGA" / "Q300 KVENGA-1 14-12" / "IMG_5.JPG").read_bytes(), jpeg("blue"))
+    save("Q301 FORD-1 14-12/IMG_9.JPG", jpeg("blue"))
+    check("a car the sheet doesn't have", (root / "Other cars" / "Q301 FORD-1 14-12" / "IMG_9.JPG").is_file(), True)
+    for bad in ("../x/a.jpg", "Q1/../../a.jpg", "/etc/a.jpg", "Q1/a.txt", "a.jpg", "Q1/.a.jpg", "Q1\\..\\a.jpg"):
+        refused(f"upload {bad}", lambda: save(bad, b"x"))
+    refused("an empty photo", lambda: save("Q1/a.jpg", b""))
+
+    one, two = (r[0] for r in db.execute("SELECT id FROM photos WHERE folder LIKE 'Q300%' ORDER BY id"))
+    get = lambda i: tuple(db.execute("SELECT part_id, is_main, label FROM photos WHERE id = ?", (i,)).fetchone())  # noqa: E731
+    refused("main before it is matched", lambda: pdb.make_main(db, one))
+    pdb.match(db, one, 1)
+    check("first photo is the main one", get(one), (1, "yes", "useful"))
+    check("a match gives back the part's photos", len(pdb.match(db, two, 1)), 2)
+    check("second isn't", get(two), (1, "no", "useful"))
+    pdb.make_main(db, two)
+    check("main moved", (get(one)[1], get(two)[1]), ("no", "yes"))
+    names = lambda: zipfile.ZipFile(io.BytesIO(pdb.main_photos_zip(db, where, "Q300 KVENGA-1 14-12"))).namelist()  # noqa: E731
+    check("only main photos are in the zip", names(), ["IMG_5 (2).JPG"])
+    pdb.match(db, two, None)
+    check("taken off", get(two), (None, "no", "not looked"))
+    check("the photo left stands in", names(), ["IMG_5.JPG"])
+    refused("match to no such part", lambda: pdb.match(db, two, 999))
+    pdb.match(db, one, None)
+    refused("an empty zip", names)
+    for i in (one, two):
+        db.execute("DELETE FROM photos WHERE id = ?", (i,))
+    db.commit()
+
+
+def old_database_check(where):
+    db = pdb.connect(where)
+    db.execute("ALTER TABLE photos DROP COLUMN is_main")
+    db.close()
+    db = pdb.connect(where)
+    check("an older database gets main photos", "is_main" in [r["name"] for r in db.execute("PRAGMA table_info(photos)")], True)
     db.close()
 
 
@@ -137,7 +195,20 @@ def server_checks(where):
     check("change is in the download", "testing" in sheet, True)
     check("no live formula in the download", ",'=1+1," in sheet, True)
     check("small photo", call("/api/photo?id=1")[1][:2], b"\xff\xd8")
+    from PIL import Image
+    width = lambda q: Image.open(io.BytesIO(call("/api/photo?" + q)[1])).width  # noqa: E731
+    check("a small photo, and the full one", (width("id=1"), width("big=1&id=1")), (360, 900))
+    for page in ("/", "/match.js"):
+        check(f"{page} asks for the full photo the way the server reads it", b"?big&" in call(page)[1], False)
     check("no such photo", call("/api/photo?id=../x")[0], 404)
+    check("match.js", call("/match.js")[0], 200)
+    match = lambda body: json.loads(call("/api/match", body, own)[1])["photos"][0]["part_id"]  # noqa: E731
+    check("match over the page", match({"photo": 1, "part": 1}), 1)
+    check("zip over the page", call("/api/main-photos.zip?folder=Q179%20KVENGA-1%2013-12")[1][:2], b"PK")
+    check("no zip for an unknown folder", call("/api/main-photos.zip?folder=x")[0], 400)
+    up = urllib.request.Request(base + "/api/upload", b"photo", {**own, "X-Photo-Name": "Q302%20%C5%81/a.jpg"})
+    check("upload over the page", json.loads(urllib.request.urlopen(up, timeout=10).read()), {"result": "new"})
+    check("upload needs the page", call("/api/upload", {}, {"X-Photo-Name": "Q1/a.jpg"})[0], 403)
     srv.shutdown()
     srv.server_close()
 
@@ -146,6 +217,7 @@ def main():
     title_checks()
     with tempfile.TemporaryDirectory() as d:
         database_checks(Path(d))
+        old_database_check(Path(d))
         server_checks(Path(d))
     if FAILS:
         print("\n".join(FAILS))

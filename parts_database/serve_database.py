@@ -12,13 +12,14 @@ from contextlib import closing
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import parts_db as pdb  # noqa: E402
 
 PORT = 8770
+BIGGEST_PHOTO = 60_000_000   # bytes
 CSV_COLUMNS = ("id", "title", "car", "part_name", "part_number", "price", "folder", "shelf", "use_for",
                "number_on_photo", "checked", "notes", "sheet", "sheet_row")
 
@@ -63,12 +64,22 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path == "/":
             return self.send(200, (HERE / "page.html").read_bytes(), "text/html; charset=utf-8")
+        if url.path == "/match.js":
+            return self.send(200, (HERE / "match.js").read_bytes(), "text/javascript; charset=utf-8")
         with closing(pdb.connect(self.where)) as db:
             if url.path == "/api/data":
                 return self.send(200, {**pdb.everything(db), "photos_go_in": str(self.where / "photos")})
             if url.path == "/api/parts.csv":
                 return self.send(200, parts_csv(db), "text/csv; charset=utf-8",
                                  Content_Disposition='attachment; filename="parts.csv"')
+            if url.path == "/api/main-photos.zip":
+                folder = parse_qs(url.query).get("folder", [""])[0]
+                try:
+                    body = pdb.main_photos_zip(db, self.where, folder)
+                except pdb.Problem as e:
+                    return self.send(400, {"error": str(e)})
+                return self.send(200, body, "application/zip",
+                                 Content_Disposition=f"attachment; filename*=UTF-8''{quote(folder + '.zip', safe='')}")
             if url.path == "/api/photo":
                 q = parse_qs(url.query)
                 row = db.execute("SELECT path FROM photos WHERE id = ?", (q.get("id", [""])[0],)).fetchone()
@@ -86,9 +97,29 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("X-BEAR") != "1":
             return self.send(403, {"error": "Use the parts database's own page"})
         try:
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= size <= BIGGEST_PHOTO:
+                self.close_connection = True
+                return self.send(413, {"error": "That file is too big to be a part photo"})
+            body = self.rfile.read(size)
+            if len(body) != size:
+                return self.send(400, {"error": "The upload was cut off"})
+            upload = self.path == "/api/upload"
+            body = body if upload else json.loads(body or b"{}")
             pdb.back_up(self.where)
             with closing(pdb.connect(self.where)) as db:
+                if upload:
+                    name = unquote(self.headers.get("X-Photo-Name") or "")
+                    return self.send(200, {"result": pdb.save_photo(db, self.where, name, body)})
+                if self.path == "/api/match":
+                    part = None if body["part"] is None else int(body["part"])
+                    return self.send(200, {"photos": pdb.match(db, int(body["photo"]), part)})
+                if self.path == "/api/label":
+                    photo = int(body["photo"])
+                    pdb.change_many(db, "photos", [photo], "label", body["label"])
+                    return self.send(200, {"photos": pdb.photos_of(db, [], photo)})
+                if self.path == "/api/main":
+                    return self.send(200, {"photos": pdb.make_main(db, int(body["photo"]))})
                 if self.path == "/api/change":
                     pdb.change_many(db, body["kind"], [int(i) for i in body["ids"]], body["field"], body["value"])
                     return self.send(200, {"ok": True})

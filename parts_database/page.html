@@ -21,19 +21,26 @@ td select option{background:var(--card)}td input:hover,td select:hover{border-co
 td input:focus{background:var(--bg)}.saved{box-shadow:inset 0 0 0 2px var(--good)}
 .num{font-family:ui-monospace,monospace;font-size:13px}td img{width:52px;height:52px;object-fit:cover;border-radius:4px;display:block;cursor:zoom-in}
 #bulk{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 20px;margin:0}
-.folders{display:grid;grid-template-columns:minmax(190px,250px) 1fr;gap:18px}.folders>div:first-child button{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 9px;border-radius:6px}
-.folders button[aria-current=true]{background:var(--card);font-weight:600}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
-.photo{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}.photo img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;cursor:zoom-in}
-.photo.no img{opacity:.35}.photo div{padding:8px}.photo select{width:100%;margin-top:6px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:5px}
-.pick{display:flex;gap:6px;padding:0!important;margin-top:6px}.pick button{flex:1;border:1px solid var(--line);background:none;border-radius:5px;padding:6px}
-.pick button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
+body.matching{height:100dvh;overflow:hidden;display:flex;flex-direction:column}body.matching main{flex:1;min-height:0;padding:0}
+#match{height:100%;display:flex;flex-direction:column;border-top:1px solid var(--line)}#match .bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:9px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+#match .bar select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:340px}#m-done{flex:1 1 180px}#m-track{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px}#m-fill{height:100%;background:var(--good);width:0}
+button:disabled{opacity:.45;cursor:default}kbd{font:12px ui-monospace,monospace;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:5px}
+.panes{flex:1;min-height:0;display:grid;grid-template-columns:170px minmax(0,1fr) 400px}.panes>*{min-height:0}
+#strip{overflow-y:auto;border-right:1px solid var(--line);padding:6px}.thumb{position:relative;display:block;width:100%;border:3px solid transparent;border-radius:8px;background:none;padding:3px;text-align:center;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
+.thumb img{width:100%;height:110px;object-fit:contain;display:block}.thumb[aria-current=true]{border-color:var(--hot);color:var(--ink)}.thumb.no img{opacity:.3}
+.tag{display:block;font-size:12px;color:var(--good);font-weight:600}.no .tag{color:var(--dim)}
+#stage{display:flex;flex-direction:column;background:light-dark(#e6e5e0,#0f0f0e)}#stage>.view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}#stage img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}
+#stage .bar button[aria-pressed=true]{border-color:var(--good);color:var(--good);font-weight:600}#m-says{flex:1 1 100%;min-height:22px}
+#lines{display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--card)}#lines .find{padding:10px;border-bottom:1px solid var(--line);display:grid;gap:7px}#lines .find input[type=search]{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 10px;width:100%}
+#m-lines{overflow-y:auto;flex:1}.line{display:flex;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;background:none;padding:9px 10px;align-items:center}
+.line[aria-current=true]{border-left-color:var(--hot);background:var(--bg)}.line>span:first-child{flex:1;min-width:0}.line b{display:block;font-weight:600}.line .num{display:block;font-size:14px}.line img{width:54px;height:54px;object-fit:cover;border-radius:4px}.line .none{color:var(--bad);font-size:13px;white-space:nowrap}
+#m-empty{padding:60px 20px;text-align:center}#dropping{position:fixed;inset:12px;border:3px dashed var(--hot);border-radius:14px;background:var(--bg);opacity:.93;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:600;pointer-events:none;z-index:5}
 dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh}dialog img{display:block;max-width:96vw;max-height:94vh}
 #msg{position:fixed;top:14px;right:14px;background:var(--bad);color:light-dark(#fff,#111);padding:10px 14px;border-radius:6px}
-[hidden]{display:none!important}@media(max-width:700px){.folders{grid-template-columns:1fr}header,main{padding-left:12px;padding-right:12px}}
+[hidden]{display:none!important}@media(max-width:900px){body.matching{height:auto;overflow:auto;display:block}.panes{display:block}#strip{display:flex;overflow-x:auto}.thumb{flex:0 0 110px}#stage>.view{height:45vh}#m-lines{max-height:60vh}header,main{padding-left:12px;padding-right:12px}}
 </style></head><body>
 <header><h1>BEAR parts database</h1><nav role="tablist">
-<button role="tab" data-tab="parts">Parts</button><button role="tab" data-tab="photos">Photos</button><button role="tab" data-tab="changes">Changes</button></nav></header>
+<button role="tab" data-tab="parts">Parts</button><button role="tab" data-tab="match">Match photos</button><button role="tab" data-tab="changes">Changes</button></nav></header>
 <main>
 <section id="parts"><div id="totals"></div>
 <div class="row"><input id="search" type="search" placeholder="Search name, number, folder, notes" aria-label="Search">
@@ -41,27 +48,35 @@ dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh}dialog 
 <select id="f-has" aria-label="Number in title"><option value="">With or without a number</option><option value="y">Number in the title</option><option value="n">No number in the title</option></select>
 <a class="btn" href="/api/parts.csv">Download for Excel</a></div>
 <div class="wrap"><table><thead><tr><th style="width:36px"><input type="checkbox" id="all" aria-label="Tick every part shown"></th><th style="width:66px">Photo</th><th>Part name</th><th style="width:225px">Part number</th><th style="width:84px">Price</th><th style="width:130px">Car</th><th style="width:215px">Folder</th><th style="width:140px">Use for</th><th style="width:140px">Number on photo</th><th style="width:76px">Checked</th><th style="width:170px">Notes</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<section id="photos" hidden><div class="row"><button class="btn" id="find">Look for new photos</button><span class="dim" id="where"></span></div><div class="folders"><div id="folders"></div><div><div class="row dim" id="progress"></div><div class="grid" id="grid"></div></div></div></section>
+<section id="match" hidden>
+<div class="bar"><select id="m-folder" aria-label="Photo folder"></select><div id="m-done"><span id="m-count"></span><div id="m-track"><div id="m-fill"></div></div></div>
+<button class="btn" id="m-open">Add folders<kbd>O</kbd></button><button class="btn" id="find">Look for new photos</button><a class="btn" id="m-zip">Download main photos<kbd>S</kbd></a><input type="file" id="m-pick" webkitdirectory multiple hidden></div>
+<div id="m-empty" hidden>No photos yet. Drag folders of part photos onto this page, or press Add folders.</div>
+<div class="panes"><div id="strip"></div>
+<div id="stage"><div class="view"><img id="m-big" alt=""></div><div class="bar"><div id="m-says"></div>
+<button class="btn" id="m-match">Match to line<kbd>X</kbd></button><button class="btn" id="m-main">Main photo<kbd>M</kbd></button><button class="btn" id="m-no">Not needed<kbd>N</kbd></button></div></div>
+<div id="lines"><div class="find"><input type="search" id="m-search" placeholder="Search lines" aria-label="Search lines"><label><input type="checkbox" id="m-all"> Show lines from every folder</label><span class="dim">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd> &nbsp; Next line with no photo <kbd>Enter</kbd></span></div><div id="m-lines"></div></div></div></section>
 <section id="changes" hidden><div class="wrap"><table><thead><tr><th>When</th><th>What</th><th>Box</th><th>Was</th><th>Now</th><th></th></tr></thead><tbody id="log"></tbody></table></div></section>
 </main>
 <div id="bulk" class="row" hidden><b id="ticked"></b><span>Use for</span><select id="b-use_for" aria-label="Use for, ticked parts"></select><span>Number on photo</span><select id="b-number_on_photo" aria-label="Number on photo, ticked parts"></select><button class="btn" id="untick">Untick all</button></div>
-<dialog id="big"><img alt="Part photo, full size"></dialog><div id="msg" role="alert" hidden></div>
+<dialog id="big"><img alt="Part photo, full size"></dialog><div id="dropping" hidden>Drop the folders to add their photos</div><div id="msg" role="alert" hidden></div>
+<script src="/match.js"></script>
 <script>
-const $=s=>document.querySelector(s),WORDS={part_name:'part name',part_number:'part number',use_for:'use for',number_on_photo:'number on photo',part_id:'part',label:'photo label'};
-let D,folder=null,ticked=new Set(),shown=[];
+const $=s=>document.querySelector(s),WORDS={part_name:'part name',part_number:'part number',use_for:'use for',number_on_photo:'number on photo',part_id:'part',label:'photo label',is_main:'main photo'};
+let D,ticked=new Set(),shown=[];
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const options=(sel,list,first)=>{const was=sel.value;sel.replaceChildren(...(first?[new Option(first,'')]:[]),...list.map(x=>Array.isArray(x)?new Option(x[0],x[1]):new Option(x,x)));if([...sel.options].some(o=>o.value===was))sel.value=was};
 let hide;const problem=t=>{$('#msg').textContent=t;$('#msg').hidden=false;clearTimeout(hide);hide=setTimeout(()=>$('#msg').hidden=true,6000)};
 async function post(url,body){try{const r=await fetch(url,{method:'POST',headers:{'X-BEAR':'1','Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);return j}catch(e){problem('Not saved: '+e.message);return null}}
 async function load(){const r=await fetch('/api/data');D=await r.json();draw()}
 const save=(kind,ids,field,value)=>post('/api/change',{kind,ids,field,value});
-const img=(p)=>{const i=el('img',{src:'/api/photo?id='+p.id,loading:'lazy',alt:p.path.split('/').pop(),tabIndex:0});i.onclick=()=>{$('#big img').src='/api/photo?big&id='+p.id;$('#big').showModal()};i.onkeydown=e=>{if(e.key==='Enter')i.onclick()};return i};
+const img=(p)=>{const i=el('img',{src:'/api/photo?id='+p.id,loading:'lazy',alt:p.path.split('/').pop(),tabIndex:0});i.onclick=()=>{$('#big img').src='/api/photo?big=1&id='+p.id;$('#big').showModal()};i.onkeydown=e=>{if(e.key==='Enter')i.onclick()};return i};
 $('#big').onclick=()=>$('#big').close();
 function box(p,f,cls=''){const i=el('input',{value:p[f],className:cls});i.setAttribute('aria-label',(WORDS[f]||f)+' of '+p.title);i.onchange=async()=>{if(await save('parts',[p.id],f,i.value)){p[f]=i.value.trim().replace(/\s+/g,' ');i.value=p[f];i.classList.add('saved');setTimeout(()=>i.classList.remove('saved'),900);totals()}else i.value=p[f]};return i}
 function choose(p,f){const s=el('select');options(s,D.choices[f]);s.value=p[f];s.setAttribute('aria-label',WORDS[f]+' for '+p.title);s.onchange=async()=>{if(await save('parts',[p.id],f,s.value)){p[f]=s.value;totals()}else s.value=p[f]};return s}
 function totals(){const n=f=>D.parts.filter(f).length,withPhoto=new Set(D.photos.map(p=>p.part_id));
 $('#totals').replaceChildren(...[[D.parts.length,'parts'],[n(p=>p.part_number),'with a number in the title'],[n(p=>withPhoto.has(p.id)),'matched to a photo'],[n(p=>p.use_for==='testing'),'for testing'],[n(p=>p.use_for==='exam'),'for the exam'],[n(p=>p.checked==='yes'),'checked'],[D.photos.length,'photos']].map(([a,b])=>el('span',{},el('b',{textContent:a}),b)))}
-function drawRows(){const q=$('#search').value.toLowerCase().split(/\s+/).filter(Boolean),v=id=>$('#f-'+id).value,first={};D.photos.forEach(p=>{if(p.part_id&&!first[p.part_id])first[p.part_id]=p});
+function drawRows(){const q=$('#search').value.toLowerCase().split(/\s+/).filter(Boolean),v=id=>$('#f-'+id).value,first=mainPhotos();
 shown=D.parts.filter(p=>(!v('car')||p.car===v('car'))&&(!v('folder')||p.folder===(v('folder')==='-'?'':v('folder')))&&(!v('use_for')||p.use_for===v('use_for'))&&(!v('number_on_photo')||p.number_on_photo===v('number_on_photo'))&&(!v('has')||!!p.part_number===(v('has')==='y'))&&q.every(w=>(p.title+' '+p.part_name+' '+p.part_number+' '+p.folder+' '+p.notes).toLowerCase().includes(w)));
 $('#rows').replaceChildren(...shown.map(p=>{const t=el('input',{type:'checkbox',checked:ticked.has(p.id)});t.setAttribute('aria-label','Tick '+p.title);t.onchange=()=>{t.checked?ticked.add(p.id):ticked.delete(p.id);bulk()};
 const c=el('input',{type:'checkbox',checked:p.checked==='yes'});c.setAttribute('aria-label','Checked: '+p.title);c.onchange=async()=>{const x=c.checked?'yes':'no';if(await save('parts',[p.id],'checked',x)){p.checked=x;totals()}else c.checked=!c.checked};
@@ -70,27 +85,15 @@ if(!shown.length)$('#rows').append(el('tr',{},el('td',{colSpan:11,className:'dim
 function bulk(){$('#bulk').hidden=!ticked.size;$('#ticked').textContent=ticked.size+' ticked';$('#all').checked=shown.length>0&&shown.every(p=>ticked.has(p.id))}
 $('#all').onchange=e=>{shown.forEach(p=>e.target.checked?ticked.add(p.id):ticked.delete(p.id));drawRows()};$('#untick').onclick=()=>{ticked.clear();drawRows()};
 for(const f of['use_for','number_on_photo'])$('#b-'+f).onchange=async e=>{const x=e.target.value;e.target.value='';if(x&&await save('parts',[...ticked],f,x)){ticked.clear();load()}};
-function drawPhotos(){const by={};D.photos.forEach(p=>(by[p.folder]??=[]).push(p));const names=Object.keys(by).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));if(!by[folder])folder=names[0];
-$('#where').textContent='Photos go in '+D.photos_go_in+' / car / folder';
-$('#folders').replaceChildren(...names.map(n=>{const b=el('button',{textContent:n+' ('+by[n].length+')',onclick:()=>{folder=n;drawPhotos()}});b.setAttribute('aria-current',n===folder);return b}));
-if(!names.length){$('#progress').textContent='No photos yet. Put the folders in the place above, then press Look for new photos.';$('#grid').replaceChildren();return}
-const list=by[folder],mine=D.parts.filter(p=>p.photo_folders.includes(folder)),parts=mine.length?mine:D.parts;
-$('#progress').textContent=list.filter(p=>p.label==='not looked').length+' of '+list.length+' photos still to look at. '+(mine.length?mine.length+' parts in the sheet say they are from this folder.':'No part in the sheet names this folder, so every part is offered.');
-$('#grid').replaceChildren(...list.map(p=>{const card=el('div',{className:'photo'+(p.label==='not needed'?' no':'')}),pick=el('div',{className:'pick'});
-for(const[w,x]of[['Useful','useful'],['Not needed','not needed']]){const b=el('button',{textContent:w,onclick:async()=>{const to=p.label===x?'not looked':x;if(await save('photos',[p.id],'label',to)){p.label=to;drawPhotos()}}});b.setAttribute('aria-pressed',p.label===x);pick.append(b)}
-const s=el('select');const all=[...parts];if(p.part_id&&!all.some(a=>a.id===p.part_id))all.push(D.parts.find(a=>a.id===p.part_id));options(s,all.map(a=>[(a.part_name+' '+a.part_number).trim(),a.id]),'Which part is this?');s.value=p.part_id??'';s.setAttribute('aria-label','Part in '+p.path);
-s.onchange=async()=>{if(await save('photos',[p.id],'part_id',s.value))p.part_id=s.value?+s.value:null;else s.value=p.part_id??''};
-card.append(img(p),el('div',{},p.path.split('/').pop(),pick,s));return card}))}
 function drawLog(){$('#log').replaceChildren(...D.changes.map(c=>{const row=(c.kind==='parts'?D.parts:D.photos).find(r=>r.id===c.row_id),name=id=>{const p=D.parts.find(r=>r.id==id);return p?p.part_name:'(none)'},say=v=>c.field==='part_id'?name(v):v||'(blank)';
 const b=c.undone?'undone':el('button',{className:'btn',textContent:'Undo',onclick:async()=>{if(await post('/api/undo',{id:c.id}))load()}});
 return el('tr',{},...[c.changed_at,row?(row.title||row.path):'#'+c.row_id,WORDS[c.field]||c.field,say(c.old),say(c.new),b].map(x=>el('td',{},x)))}));if(!D.changes.length)$('#log').append(el('tr',{},el('td',{colSpan:6,className:'dim',textContent:'Nothing has been changed yet.'})))}
 function draw(){const uniq=f=>[...new Set(D.parts.map(p=>p[f]))].filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
 options($('#f-car'),uniq('car').map(c=>[c+' ('+D.parts.filter(p=>p.car===c).length+')',c]),'All cars');options($('#f-folder'),[['(no folder in the sheet)','-'],...uniq('folder')],'All folders');
 for(const[f,w]of[['use_for','Any use'],['number_on_photo','Number on photo: any']]){options($('#f-'+f),D.choices[f],w);options($('#b-'+f),D.choices[f],'choose')}
-totals();drawRows();drawPhotos();drawLog()}
+totals();drawRows();drawMatch();drawLog()}
 $('#search').oninput=drawRows;document.querySelectorAll('[id^=f-]').forEach(s=>s.onchange=drawRows);
-$('#find').onclick=async e=>{e.target.disabled=true;const r=await post('/api/find-photos',{});e.target.disabled=false;if(r){await load();$('#where').textContent=r.new+' new photos found'}};
-function tab(t){if(!['parts','photos','changes'].includes(t))t='parts';document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==t);if(t!=='parts')$('#bulk').hidden=true;else if(D)bulk()}
+function tab(t){if(!['parts','match','changes'].includes(t))t='parts';document.body.classList.toggle('matching',t==='match');document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==t);if(t==='match')showPhoto();if(t!=='parts')$('#bulk').hidden=true;else if(D)bulk()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=async()=>{history.replaceState(null,'','#'+b.dataset.tab);await load();tab(b.dataset.tab)});
-load().then(()=>tab(location.hash.slice(1)));
+load().then(()=>tab(location.hash.slice(1)));startMatch();
 </script></body></html>
