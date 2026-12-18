@@ -30,6 +30,7 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 | **#bear-errors** | The error channel. Problems, error codes and the weekly summary go here. |
 | **BEAR website** | The page for using BEAR from a browser on your own devices (Tailscale only): start folders, upload part photos, process them, download the spreadsheets, and see spend and server health. It runs on the BEAR server and is taking over from Discord. Not the retired `bear ui` web page on `main`. |
 | **Hand-checked answers** | `docs/hand-checked-answers.jsonl`: the right part name, part number and price for each test part photo, checked by a person (never by AI), made with the Mac review app (`review_parts/`). Each part is a **working** part or an **exam** part. |
+| **Parts database** | Every part from the listing sheets and every part photo, in one file you can see, search and change on a page (`parts_database/`). It keeps everything; only parts marked for **testing** or the **exam** are meant for testing BEAR. |
 | **Fast check** | The 30–40 working parts (`"fast_check": true`) run while working on a fix: the hardest cases and some easy ones. |
 | **Exam parts** | Hand-checked parts from cars never looked at while writing fixes. Only run at a milestone, never mixed with the working parts. |
 | **Side-by-side run** | Two versions of BEAR run on the same test parts on the same day (`run_steps/side_by_side.py`), so eBay's changes can't fake a better score. |
