@@ -6,6 +6,7 @@ Everything lives in one folder outside git (DEFAULT_HOME, or BEAR_PARTS_HOME):
   parts.db                           the database
   photos/<car>/<folder>/<photo>      the part photos, exactly as uploaded
   spreadsheets/                      a copy of every sheet that was read in
+  suggestions/                       the AI's photo suggestions (photo_suggestions.py)
   backups/                           a copy of parts.db from each day it was used
 
 Photos are only ever read: nothing here moves, renames or deletes one. Every change to a part or a photo's
@@ -27,11 +28,13 @@ USE_FOR = ("not decided", "testing", "exam", "keep only")
 NUMBER_ON_PHOTO = ("not looked", "readable", "hard to read", "no number")
 PHOTO_LABELS = ("not looked", "useful", "not needed")
 YES_NO = ("no", "yes")
+SUGGESTION_ANSWERS = ("not answered", "yes", "no", "no photo found")     # to the AI's photo suggestions
 
 # Every box a change can be written down for, and the only values allowed where there is a fixed list.
 BOXES = {
     "parts": {"title": None, "car": None, "part_name": None, "part_number": None, "price": None, "folder": None,
-              "shelf": None, "use_for": USE_FOR, "number_on_photo": NUMBER_ON_PHOTO, "checked": YES_NO, "notes": None},
+              "shelf": None, "use_for": USE_FOR, "number_on_photo": NUMBER_ON_PHOTO, "checked": YES_NO, "notes": None,
+              "suggested_photos": SUGGESTION_ANSWERS},
     "photos": {"label": PHOTO_LABELS, "part_id": None, "is_main": YES_NO},
 }
 OTHER_CARS = "Other cars"     # in photos/: folders whose car the sheets can't say
@@ -55,6 +58,7 @@ CREATE TABLE IF NOT EXISTS parts (
   sheet TEXT NOT NULL DEFAULT '',
   sheet_row INTEGER,
   added_at TEXT NOT NULL,
+  suggested_photos TEXT NOT NULL DEFAULT 'not answered', -- the answer to the AI's photos for this line
   UNIQUE (sheet, sheet_row));
 CREATE TABLE IF NOT EXISTS photos (
   id INTEGER PRIMARY KEY,
@@ -99,7 +103,8 @@ def connect(where):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(SCHEMA)
-    for table, column, kind in (("photos", "is_main", "TEXT NOT NULL DEFAULT 'no'"), ("changes", "batch", "INTEGER")):
+    for table, column, kind in (("photos", "is_main", "TEXT NOT NULL DEFAULT 'no'"), ("changes", "batch", "INTEGER"),
+                                ("parts", "suggested_photos", "TEXT NOT NULL DEFAULT 'not answered'")):
         if column in [r["name"] for r in db.execute(f"PRAGMA table_info({table})")]:
             continue
         try:       # a database made before this column

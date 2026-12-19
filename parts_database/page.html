@@ -34,13 +34,19 @@ button:disabled{opacity:.45;cursor:default}kbd{font:12px ui-monospace,monospace;
 #lines{display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--card)}#lines .find{padding:10px;border-bottom:1px solid var(--line);display:grid;gap:7px}#lines .find input[type=search]{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 10px;width:100%}
 #m-lines{overflow-y:auto;flex:1}.line{display:flex;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;background:none;padding:9px 10px;align-items:center}
 .line[aria-current=true]{border-left-color:var(--hot);background:var(--bg)}.line>span:first-child{flex:1;min-width:0}.line b{display:block;font-weight:600}.line .num{display:block;font-size:14px}.line img{width:54px;height:54px;object-fit:cover;border-radius:4px}.line .none{color:var(--bad);font-size:13px;white-space:nowrap}
-#m-empty{padding:60px 20px;text-align:center}#dropping{position:fixed;inset:12px;border:3px dashed var(--hot);border-radius:14px;background:var(--bg);opacity:.93;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:600;pointer-events:none;z-index:5}
+#suggestions{height:100%;display:flex;flex-direction:column;border-top:1px solid var(--line)}#suggestions .bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:9px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+#suggestions .bar select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:380px}#s-progress{flex:1 1 220px}#s-track{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px}#s-fill{height:100%;background:var(--good);width:0}#s-problems{flex:1 1 100%;color:var(--bad)}#s-problems:empty{display:none}
+#s-card{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 400px}#s-photos{display:flex;flex-direction:column;min-height:0;background:light-dark(#e6e5e0,#0f0f0e)}#s-view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}#s-view img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}
+#s-strip{display:flex;overflow-x:auto;background:var(--card);border-top:1px solid var(--line);padding:6px}#s-strip .thumb{flex:0 0 120px}#s-strip .thumb img{height:84px}
+#s-line{overflow-y:auto;padding:18px;border-left:1px solid var(--line);background:var(--card)}#s-line h2{font-size:19px;margin:0 0 4px}#s-line dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:16px 0}#s-line dt{color:var(--dim)}#s-line dd{margin:0;overflow-wrap:anywhere}#s-line dd.num{font-size:17px}
+#s-why{margin:14px 0;padding:10px 12px 10px 28px;border:1px solid var(--bad);border-radius:6px;color:var(--bad)}#s-says{min-height:44px}#s-line .row{margin:0 0 10px}#s-line .row .btn{flex:1 1 140px;padding:10px}#s-yes{border-color:var(--good)!important;color:var(--good)!important;font-weight:600}#s-main[aria-pressed=true]{border-color:var(--good);color:var(--good);font-weight:600}
+#m-empty,#s-empty{padding:60px 20px;text-align:center}#dropping{position:fixed;inset:12px;border:3px dashed var(--hot);border-radius:14px;background:var(--bg);opacity:.93;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:600;pointer-events:none;z-index:5}
 dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh}dialog img{display:block;max-width:96vw;max-height:94vh}
 #msg{position:fixed;top:14px;right:14px;background:var(--bad);color:light-dark(#fff,#111);padding:10px 14px;border-radius:6px}
-[hidden]{display:none!important}@media(max-width:900px){body.matching{height:auto;overflow:auto;display:block}.panes{display:block}#strip{display:flex;overflow-x:auto}.thumb{flex:0 0 110px}#stage>.view{height:45vh}#m-lines{max-height:60vh}header,main{padding-left:12px;padding-right:12px}}
+[hidden]{display:none!important}@media(max-width:900px){body.matching{height:auto;overflow:auto;display:block}.panes{display:block}#strip{display:flex;overflow-x:auto}.thumb{flex:0 0 110px}#stage>.view{height:45vh}#s-card{display:block}#s-view{height:45vh}#m-lines{max-height:60vh}header,main{padding-left:12px;padding-right:12px}}
 </style></head><body>
 <header><h1>BEAR parts database</h1><nav role="tablist">
-<button role="tab" data-tab="parts">Parts</button><button role="tab" data-tab="match">Match photos</button><button role="tab" data-tab="changes">Changes</button></nav></header>
+<button role="tab" data-tab="parts">Parts</button><button role="tab" data-tab="match">Match photos</button><button role="tab" data-tab="suggestions">Check suggestions</button><button role="tab" data-tab="changes">Changes</button></nav></header>
 <main>
 <section id="parts"><div id="totals"></div>
 <div class="row"><input id="search" type="search" placeholder="Search name, number, folder, notes" aria-label="Search">
@@ -56,13 +62,22 @@ dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh}dialog 
 <div id="stage"><div class="view"><img id="m-big" alt=""></div><div class="bar"><div id="m-says"></div>
 <button class="btn" id="m-match">Match to line<kbd>X</kbd></button><button class="btn" id="m-main">Main photo<kbd>M</kbd></button><button class="btn" id="m-no">Not needed<kbd>N</kbd></button></div></div>
 <div id="lines"><div class="find"><input type="search" id="m-search" placeholder="Search lines" aria-label="Search lines"><label><input type="checkbox" id="m-all"> Show lines from every folder</label><span class="dim">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd> &nbsp; Next line with no photo <kbd>Enter</kbd></span></div><div id="m-lines"></div></div></div></section>
+<section id="suggestions" hidden>
+<div class="bar"><select id="s-folder" aria-label="Folder"></select><div id="s-progress"><span id="s-count"></span><div id="s-track"><div id="s-fill"></div></div></div><button class="btn" id="s-undo">Undo last answer<kbd>U</kbd></button><div id="s-problems"></div></div>
+<div id="s-empty" hidden>No suggestions yet. They are files in the <code>suggestions</code> folder, next to the photos.</div>
+<div id="s-card"><div id="s-photos"><div id="s-view"><img id="s-big" alt=""><span id="s-none" class="dim">No photo was suggested</span></div><div id="s-strip"></div></div>
+<div id="s-line"><h2 id="s-name"></h2><div id="s-title" class="dim"></div><ul id="s-why"></ul>
+<dl><dt>Line's number</dt><dd class="num" id="s-number"></dd><dt>Read off photo</dt><dd class="num" id="s-read"></dd><dt>Price</dt><dd id="s-price"></dd><dt>Folder</dt><dd id="s-from"></dd></dl>
+<p id="s-says"></p><div class="row"><button class="btn" id="s-yes">Yes<kbd>Y</kbd></button><button class="btn" id="s-no">No<kbd>N</kbd></button></div>
+<div class="row"><button class="btn" id="s-main">Main photo<kbd>M</kbd></button><button class="btn" id="s-out">Leave out<kbd>X</kbd></button></div>
+<p class="dim">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd></p></div></div></section>
 <section id="changes" hidden><div class="wrap"><table><thead><tr><th>When</th><th>What</th><th>Box</th><th>Was</th><th>Now</th><th></th></tr></thead><tbody id="log"></tbody></table></div></section>
 </main>
 <div id="bulk" class="row" hidden><b id="ticked"></b><span>Use for</span><select id="b-use_for" aria-label="Use for, ticked parts"></select><span>Number on photo</span><select id="b-number_on_photo" aria-label="Number on photo, ticked parts"></select><button class="btn" id="untick">Untick all</button></div>
 <dialog id="big"><img alt="Part photo, full size"></dialog><div id="dropping" hidden>Drop the folders to add their photos</div><div id="msg" role="alert" hidden></div>
-<script src="/match.js"></script>
+<script src="/match.js"></script><script src="/suggestions.js"></script>
 <script>
-const $=s=>document.querySelector(s),WORDS={part_name:'part name',part_number:'part number',use_for:'use for',number_on_photo:'number on photo',part_id:'part',label:'photo label',is_main:'main photo'};
+const $=s=>document.querySelector(s),WORDS={part_name:'part name',part_number:'part number',use_for:'use for',number_on_photo:'number on photo',part_id:'part',label:'photo label',is_main:'main photo',suggested_photos:'suggested photos'};
 let D,ticked=new Set(),shown=[];
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const options=(sel,list,first)=>{const was=sel.value;sel.replaceChildren(...(first?[new Option(first,'')]:[]),...list.map(x=>Array.isArray(x)?new Option(x[0],x[1]):new Option(x,x)));if([...sel.options].some(o=>o.value===was))sel.value=was};
@@ -91,9 +106,9 @@ return el('tr',{},...[c.changed_at,row?(row.title||row.path):'#'+c.row_id,WORDS[
 function draw(){const uniq=f=>[...new Set(D.parts.map(p=>p[f]))].filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
 options($('#f-car'),uniq('car').map(c=>[c+' ('+D.parts.filter(p=>p.car===c).length+')',c]),'All cars');options($('#f-folder'),[['(no folder in the sheet)','-'],...uniq('folder')],'All folders');
 for(const[f,w]of[['use_for','Any use'],['number_on_photo','Number on photo: any']]){options($('#f-'+f),D.choices[f],w);options($('#b-'+f),D.choices[f],'choose')}
-totals();drawRows();drawMatch();drawLog()}
+totals();drawRows();drawMatch();drawSuggestions();drawLog()}
 $('#search').oninput=drawRows;document.querySelectorAll('[id^=f-]').forEach(s=>s.onchange=drawRows);
-function tab(t){if(!['parts','match','changes'].includes(t))t='parts';document.body.classList.toggle('matching',t==='match');document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==t);if(t==='match')showPhoto();if(t!=='parts')$('#bulk').hidden=true;else if(D)bulk()}
+function tab(t){if(!['parts','match','suggestions','changes'].includes(t))t='parts';document.body.classList.toggle('matching',t==='match'||t==='suggestions');document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==t);if(t==='match')showPhoto();if(t==='suggestions'&&D)drawSuggestions();if(t!=='parts')$('#bulk').hidden=true;else if(D)bulk()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=async()=>{history.replaceState(null,'','#'+b.dataset.tab);await load();tab(b.dataset.tab)});
-load().then(()=>tab(location.hash.slice(1)));startMatch();
+load().then(()=>tab(location.hash.slice(1)));startMatch();startSuggestions();
 </script></body></html>

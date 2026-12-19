@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Offline tests for the parts database: reading a listing sheet, changes and undo, photos, backups, the page's server.
+"""Offline tests for the parts database: reading a listing sheet, changes and undo, photos, the AI's photo
+suggestions, backups, the page's server.
 
 usage: python3 tests/test_parts_database_offline.py
 """
@@ -11,6 +12,7 @@ from xml.sax.saxutils import escape
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "parts_database"))
 import parts_db as pdb  # noqa: E402
+import photo_suggestions as ps  # noqa: E402
 import serve_database as sd  # noqa: E402
 
 FAILS = []
@@ -188,11 +190,96 @@ def old_database_check(where):
     pdb.match(db, 1, 2)
     db.execute("ALTER TABLE photos DROP COLUMN is_main")
     db.execute("ALTER TABLE changes DROP COLUMN batch")
+    db.execute("ALTER TABLE parts DROP COLUMN suggested_photos")
     db.close()
     db = pdb.connect(where)
     check("an older database gets main photos", "is_main" in [r["name"] for r in db.execute("PRAGMA table_info(photos)")], True)
     check("and a photo matched before is its line's main one",
           db.execute("SELECT is_main FROM photos WHERE id = 1").fetchone()[0], "yes")
+    check("and every line's suggestion is unanswered",
+          [r[0] for r in db.execute("SELECT DISTINCT suggested_photos FROM parts")], ["not answered"])
+    db.close()
+
+
+def suggestion_checks(where):
+    db = pdb.connect(where)
+    with db:
+        for n, number in enumerate(["12-34.5A", "12345", "", "777", "888", "999"], 1):
+            db.execute("INSERT INTO parts (id, title, part_number, added_at) VALUES (?,?,?,'')", (n, f"Line {n}", number))
+        for n in range(1, 13):
+            db.execute("INSERT INTO photos (id, path, folder, sha256, added_at) VALUES (?,?,'Q1','','')", (n, f"car/Q1/{n}.jpg"))
+    (where / "suggestions").mkdir()
+
+    def write(folder, *lines):
+        (where / "suggestions" / f"{folder}.json").write_text(json.dumps({"folder": folder, "by": "made up", "lines": [
+            {"line": line, "title": "out of date", "main": f"car/Q1/{main}.jpg" if main else None, "number_differs": False,
+             "photos": [f"car/Q1/{p}.jpg" for p in photos], "number_read": read, "confidence": sure}
+            for line, main, photos, read, sure in lines]}))
+
+    check("no suggestions yet", ps.suggestions(db, where), {"lines": [], "problems": []})
+    write("Q1", (1, 2, [1, 2, 3], "12 345-a", "high"), (2, 4, [4, 5], "12345A", "high"), (3, 6, [6], "ABC1", "high"),
+          (4, 7, [7], "777", "medium"), (5, None, [], "", ""))
+    found = lambda: {s["line"]: s for s in ps.suggestions(db, where)["lines"]}  # noqa: E731
+    order = [s["line"] for s in ps.suggestions(db, where)["lines"]]
+    check("lines to look at closely come first", order, [2, 3, 4, 5, 1])
+    check("spaces, dots and dashes don't matter", found()[1]["look_closer"], [])
+    check("one letter less does", found()[2]["look_closer"], ["The number read off the photo is different"])
+    check("no photo is the only thing said", found()[5]["look_closer"], ["No photo was found for this line"])
+    pdb.change_parts(db, [2], "part_number", "12345A")
+    check("the line as it is now is compared", found()[2]["look_closer"], [])
+
+    get = lambda i: tuple(db.execute("SELECT part_id, is_main, label FROM photos WHERE id = ?", (i,)).fetchone())  # noqa: E731
+    said = lambda i: db.execute("SELECT suggested_photos FROM parts WHERE id = ?", (i,)).fetchone()[0]  # noqa: E731
+    free = (None, "no", "not looked")
+    done = ps.answer(db, 1, "yes", [1, 2, 3], 2)
+    check("yes matches them all", [get(i) for i in (1, 2, 3)], [(1, "no", "useful"), (1, "yes", "useful"), (1, "no", "useful")])
+    check("yes is remembered", said(1), "yes")
+    check("yes doesn't tick Checked", done["part"]["checked"], "no")
+    check("yes is one entry in Changes", [c["id"] for c in pdb.everything(db)["changes"]][0], done["change"])
+    refused("yes to a line with photos", lambda: ps.answer(db, 1, "yes", [8], 8))
+    refused("no to a line with photos", lambda: ps.answer(db, 1, "no"))
+    pdb.undo(db, done["change"])
+    check("one undo takes a yes back", ([get(i) for i in (1, 2, 3)], said(1)), ([free] * 3, "not answered"))
+
+    done = ps.answer(db, 1, "yes", [1, 3], 3)
+    check("another main photo, and one left out", [get(i) for i in (1, 2, 3)], [(1, "no", "useful"), free, (1, "yes", "useful")])
+    refused("a main photo that was left out", lambda: ps.answer(db, 2, "yes", [4], 5))
+
+    pdb.match(db, 5, 6)
+    refused("a photo already on another line", lambda: ps.answer(db, 2, "yes", [4, 5], 4))
+    check("and nothing was changed", (get(4), get(5), said(2)), (free, (6, "yes", "useful"), "not answered"))
+    ps.answer(db, 2, "yes", [4], 4)
+    check("the rest can still be matched", (get(4), get(5)[0]), ((2, "yes", "useful"), 6))
+    pdb.label_photo(db, 6, "not needed")
+    refused("a photo marked not needed", lambda: ps.answer(db, 3, "yes", [6], 6))
+
+    no = ps.answer(db, 4, "no")
+    check("no matches nothing", (get(7), said(4)), (free, "no"))
+    pdb.undo(db, no["change"])
+    check("a no is undone", said(4), "not answered")
+    ps.answer(db, 4, "no")
+    refused("no twice", lambda: ps.answer(db, 4, "no"))
+    refused("yes with no photos", lambda: ps.answer(db, 5, "yes"))
+    check("isn't saved as a no", said(5), "not answered")
+    refused("a made-up answer", lambda: ps.answer(db, 5, "maybe"))
+    ps.answer(db, 5, "no photo found")
+    check("a no to a line with no photo is told apart", said(5), "no photo found")
+    refused("no such line", lambda: ps.answer(db, 99, "yes", [8], 8))
+
+    write("Q2", (6, 8, [8], "999", "high"), (4, 9, [9], "777", "high"), (99, 10, [10], "", "high"))
+    (where / "suggestions" / "Q3.json").write_text("{half a fi")
+    later = ps.suggestions(db, where)
+    check("a later file shows up", found()[6]["photos"], [8])
+    check("the answers already given are kept", (said(1), said(2), said(4)), ("yes", "yes", "no"))
+    check("a line in two files is asked about once", (found()[4]["photos"], found()[4]["main"]), ([7, 9], 7))
+    write("Q2", (6, 8, [8], "999", "high"), (4, 9, [9], "999", "high"), (5, 10, [10], "888", "high"))
+    check("a different number in either file is shown", (found()[4]["number_read"], found()[4]["look_closer"][0]),
+          ("777 / 999", "The number read off the photo is different"))
+    check("the file that found no photo doesn't count", (found()[5]["look_closer"], found()[5]["folder"]), ([], "Q2"))
+    (where / "suggestions" / "Q4.json").write_text('{"folder": "Q4", "lines": [{"line": 6, "main": ["a"], "photos": []}]}')
+    check("a main photo laid out wrongly doesn't stop the page", found()[6]["photos"], [8])
+    check("what can't be used is said", later["problems"],
+          ["Q2.json names 1 lines or photos that aren't in the database", "Q3.json can't be read"])
     db.close()
 
 
@@ -225,10 +312,17 @@ def server_checks(where):
     from PIL import Image
     width = lambda q: Image.open(io.BytesIO(call("/api/photo?" + q)[1])).width  # noqa: E731
     check("a small photo, and the full one", (width("id=1"), width("big=1&id=1")), (360, 900))
-    for page in ("/", "/match.js"):
+    for page in ("/", "/match.js", "/suggestions.js"):
         check(f"{page} asks for the full photo the way the server reads it", b"?big&" in call(page)[1], False)
     check("no such photo", call("/api/photo?id=../x")[0], 404)
     check("match.js", call("/match.js")[0], 200)
+    check("suggestions.js", call("/suggestions.js")[0], 200)
+    check("suggestions are in the data", json.loads(call("/api/data")[1])["suggestions"], {"lines": [], "problems": []})
+    no = {"line": 1, "answer": "no", "photos": [], "main": None}
+    check("an answer needs the page", call("/api/suggestion", no)[0], 403)
+    said = json.loads(call("/api/suggestion", no, own)[1])
+    check("an answer over the page", said["part"]["suggested_photos"], "no")
+    check("undone over the page", call("/api/undo", {"id": said["change"]}, own)[0], 200)
     for old in (where / "backups").iterdir():
         old.unlink()
 
@@ -256,6 +350,8 @@ def main():
         database_checks(Path(d))
         old_database_check(Path(d))
         server_checks(Path(d))
+    with tempfile.TemporaryDirectory() as d:
+        suggestion_checks(Path(d))
     if FAILS:
         print("\n".join(FAILS))
         sys.exit(1)

@@ -131,13 +131,18 @@ function showWhatItShows() {
   $('#m-no').setAttribute('aria-pressed', p.label === 'not needed');
 }
 
+// Put the photos a press changed, as the server sent them back, in place of the old ones.
+function freshenPhotos(changed) {
+  const fresh = new Map(changed.map(p => [p.id, p]));
+  D.photos = D.photos.map(p => fresh.get(p.id) ?? p);
+}
+
 // Changes are sent one after the other, so quick key presses can't overtake each other.
 function send(url, body) {
   matching.waiting = matching.waiting.then(async () => {
     const r = await post(url, body);
     if (!r) return;
-    const fresh = new Map(r.photos.map(p => [p.id, p]));
-    D.photos = D.photos.map(p => fresh.get(p.id) ?? p);
+    freshenPhotos(r.photos);
     markStrip();
     drawLines();
     showWhatItShows();

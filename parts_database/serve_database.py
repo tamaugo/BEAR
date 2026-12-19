@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import parts_db as pdb  # noqa: E402
+import photo_suggestions  # noqa: E402
 
 PORT = 8770
 BIGGEST_PHOTO = 60_000_000   # bytes
@@ -77,11 +78,12 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path == "/":
             return self.send(200, (HERE / "page.html").read_bytes(), "text/html; charset=utf-8")
-        if url.path == "/match.js":
-            return self.send(200, (HERE / "match.js").read_bytes(), "text/javascript; charset=utf-8")
+        if url.path in ("/match.js", "/suggestions.js"):
+            return self.send(200, (HERE / url.path[1:]).read_bytes(), "text/javascript; charset=utf-8")
         with closing(pdb.connect(self.where)) as db:
             if url.path == "/api/data":
-                return self.send(200, {**pdb.everything(db), "photos_go_in": str(self.where / "photos")})
+                return self.send(200, {**pdb.everything(db), "suggestions": photo_suggestions.suggestions(db, self.where),
+                                       "photos_go_in": str(self.where / "photos")})
             if url.path == "/api/parts.csv":
                 return self.send(200, parts_csv(db), "text/csv; charset=utf-8",
                                  Content_Disposition='attachment; filename="parts.csv"')
@@ -131,6 +133,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, {"photos": pdb.label_photo(db, int(body["photo"]), body["label"])})
                 if self.path == "/api/main":
                     return self.send(200, {"photos": pdb.make_main(db, int(body["photo"]))})
+                if self.path == "/api/suggestion":
+                    main = None if body["main"] is None else int(body["main"])
+                    return self.send(200, photo_suggestions.answer(
+                        db, int(body["line"]), body["answer"], [int(i) for i in body["photos"]], main))
                 if self.path == "/api/change":
                     pdb.change_parts(db, [int(i) for i in body["ids"]], body["field"], body["value"])
                     return self.send(200, {"ok": True})
