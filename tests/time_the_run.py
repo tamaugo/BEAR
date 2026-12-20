@@ -116,6 +116,7 @@ class World:
             {"text": "E1" + number[-4:] + "X", "role": "secondary", "legibility": "clear", "alt_readings": []}]}
 
     def chat(self, model, messages, *, tag="", **kw):
+        c.log_spend("chat", model, 0, {"tag": tag})   # as the real call does, so the call log can be checked
         if tag.startswith("s1:"):
             photo = tag.split(":", 1)[1]
             self.clock.wait("photo read", photo)
@@ -138,6 +139,7 @@ class World:
         raise AssertionError(f"time_the_run.py has no stand-in for the model call {tag!r}: add one")
 
     def jev(self, state, questions, tag="", **kw):
+        c.log_spend("decisions", c.JEV_MODEL, 0, {"tag": tag})
         self.clock.wait("Jev")
         answers = {}
         for key, q in questions.items():
@@ -150,6 +152,7 @@ class World:
         return {"answers": answers}
 
     def search(self, q, limit=200, **kw):
+        c.log_spend("ebay", "ebay search", 0, {"tag": q})
         self.clock.wait("eBay search")
         part = self.by_number.get(c.norm(q))
         if part:
@@ -162,6 +165,7 @@ class World:
         return []
 
     def search_by_photo(self, path, limit=50):
+        c.log_spend("ebay", "ebay photo search", 0, {"tag": Path(path).name})
         self.clock.wait("eBay photo search", Path(path).name)
         return []
 
@@ -248,8 +252,18 @@ def time_folder(kind, n, quick):
         lines = (out / "agent2_results.md").read_text().splitlines()
         if not (out / "results.xlsx").exists():
             raise AssertionError(f"{kind}: no results.xlsx\n{log.getvalue()[-2000:]}")
+        logged = [json.loads(line) for line in (root / "spend.jsonl").read_text().splitlines()]
     check_lines(kind, parts, lines)
-    return report(clock, total, parts), lines
+    return {**report(clock, total, parts), "call_log": call_log_gaps(logged)}, lines
+
+
+FOLDER_CALLS = {"clean_names", "part_kinds", "title_language"}   # one call for many parts: no part photo
+
+
+def call_log_gaps(logged):
+    """The call log lines with no step, and those for one part with no part photo, as their tags."""
+    return {"lines": len(logged), "no_step": [r["tag"] for r in logged if not r.get("step")],
+            "no_photo": [r["tag"] for r in logged if not r.get("photo") and r["tag"] not in FOLDER_CALLS]}
 
 
 def check_lines(kind, parts, lines):

@@ -43,6 +43,11 @@ check("a car channel folder reads its photos", "Reading photos" in {x["step"] fo
       and reports["run"]["calls"]["photo read"]["calls"] >= 8)
 check("a no-number photo is read four ways (upright, then turned)",
       reports["run"]["calls"]["photo read"]["calls"] == 8 + 3 * sum(1 for p in t.parts_for(8) if p[1] == "none"))
+for kind in ("run", "sheet"):
+    gaps = reports[kind]["call_log"]
+    check(f"{kind}: every call is in the call log", gaps["lines"] > 0)
+    check(f"{kind}: every call log line says its step", not gaps["no_step"], str(gaps["no_step"][:5]))
+    check(f"{kind}: every call for one part says its part photo", not gaps["no_photo"], str(gaps["no_photo"][:5]))
 check("a #part-id folder reads no photo", "photo read" not in reports["sheet"]["calls"]
       and "Reading photos" not in {x["step"] for x in reports["sheet"]["steps"]})
 check("the mix has every kind of part", {p[1] for p in t.parts_for(8)} == {"clear", "hard", "none"})
