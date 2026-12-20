@@ -16,7 +16,7 @@ engine, model) rank first; eBay's visual order breaks ties. Cost: free (eBay API
 import base64, collections, io, json, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, build_lines, pick_and_price
+import ebay_and_ai as c, build_lines, listing_title, pick_and_price
 
 PER_PHOTO = 3
 # Lines BEAR wrote after looking properly and finding nothing: these get look-alikes in their place.
@@ -98,11 +98,12 @@ def rank(items, ctx):
     return [x[3] for x in scored]
 
 
-def look_alike_line(vehicle, name, s, img):
-    """A look-alike written like any other line: car - name, the price on BEAR's x.99 rule (blank
-    when eBay gave no price), category, link and photo. The LOOK_ALIKE mark shades it."""
+def look_alike_line(title, s, img):
+    """A look-alike written like any other line: its title (in the layout for its kind of part, or the car as
+    typed - name when the kind call failed), price on BEAR's x.99 rule (blank when eBay gave no price),
+    category, link and photo. The LOOK_ALIKE mark shades it."""
     price = f"{pick_and_price.sell_price(s['price']):.2f}" if s["price"] > 0 else ""
-    return f"{LOOK_ALIKE}{vehicle} - {name} | {price} | {s['category']} | {s['url']} | {img}"
+    return f"{LOOK_ALIKE}{title} | {price} | {s['category']} | {s['url']} | {img}"
 
 
 def main(run_dir, photo_dir, vehicle):
@@ -142,11 +143,18 @@ def main(run_dir, photo_dir, vehicle):
     (run / "possible_matches.json").write_text(json.dumps({"context": ctx.most_common(15), "hints": trace}, indent=1))
     if not trace:
         return 0
+    model = build_lines.start_model()
     try:
-        names = build_lines.clean_names(hint_rows, build_lines.start_model()) if hint_rows else {}
+        names = build_lines.clean_names(hint_rows, model) if hint_rows else {}
     except build_lines.NamesFailed as e:   # never a raw eBay title, never the whole run lost
         print(f"Look-alikes left out: {e}", file=sys.stderr, flush=True)
         names = None
+    try:
+        kinds = build_lines.part_kinds(hint_rows, names, model) if hint_rows and names else {}
+    except build_lines.NamesFailed as e:   # the look-alikes stay, written as the car typed - name
+        print(f"Look-alike titles not laid out: {e}", file=sys.stderr, flush=True)
+        kinds = None
+    car = listing_title.car_details(vehicle)
     out, n_hints = [], 0
     for line, img, hints in entries:
         if hints is None:
@@ -155,7 +163,9 @@ def main(run_dir, photo_dir, vehicle):
             out.append(f"{NONE_FOUND} | | | | {img}")
         else:
             for hid, s in hints:
-                out.append(look_alike_line(vehicle, names[hid], s, img))
+                title = (listing_title.listing_title(car, kinds[hid], names[hid], "") if kinds is not None
+                         else f"{vehicle} - {names[hid]}")
+                out.append(look_alike_line(title, s, img))
                 n_hints += 1
     (run / "results_sheet.txt").write_text("\n".join(out) + "\n")
     subprocess.run([sys.executable, str(c.ROOT / "run_steps/write_spreadsheet.py"), str(run / "results_sheet.txt"),

@@ -401,6 +401,8 @@ def fallback_checks():
         if kw.get("tag") == "title_language":
             return json.dumps({"not_english": []}), {}
         items = json.loads(re.search(r"Items:\n(\{.*\})", messages[1]["content"], re.S).group(1))
+        if kw.get("tag") == "part_kinds":
+            return json.dumps({"kinds": {k: "interior" for k in items}}), {}
         out_names = {k: ("Exterior Door Handle" if "HANDLE" in v["title"] else "Door Lock Catch")
                      for k, v in items.items()}
         return json.dumps({"names": out_names}), {}
@@ -420,8 +422,8 @@ def fallback_checks():
     check("possible matches: no raw eBay title in sheet", "GS1D58410" in sheet_txt or "GENUINE" in sheet_txt, False)
     # The look-alikes take the FAILED line's place, written like a normal line, price on the x.99 rule; no gaps.
     check("look-alikes: lines in order, FAILED lines replaced", sheet_lines[2:], [
-        f"\u21b3 {V} - Exterior Door Handle | 19.99 | 33716 | https://www.ebay.co.uk/itm/501 | 003.jpg",
-        f"\u21b3 {V} - Door Lock Catch | 21.99 | 33716 | https://www.ebay.co.uk/itm/502 | 003.jpg",
+        "\u21b3 MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Exterior Door Handle | 19.99 | 33716 | https://www.ebay.co.uk/itm/501 | 003.jpg",
+        "\u21b3 MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Door Lock Catch | 21.99 | 33716 | https://www.ebay.co.uk/itm/502 | 003.jpg",
         "\u21b3 POSSIBLE MATCH - none found by image search | | | | 004.jpg",
         "FAILED - Agent 2 - eBay Lookup Unavailable | | | | 005.jpg",
         "\u21b3 POSSIBLE MATCH - none found by image search | | | | 006.jpg",
@@ -435,7 +437,8 @@ def fallback_checks():
     check("sheet: numbered unshaded", set(xlsx_rows[2][1].values()), {None})
     check("sheet: null part still light blue after hints", set(xlsx_rows[3][1].values()), {"FFD9E1F2"})
     check("sheet: look-alike row 1 orange", set(xlsx_rows[4][1].values()), {"FFFFF2CC"})
-    check("sheet: look-alike row 1 shows only car - name", xlsx_rows[4][0]["A"], f"{V} - Exterior Door Handle")
+    check("sheet: look-alike row 1 shows only car - name", xlsx_rows[4][0]["A"],
+          "MAZDA 6 SEDAN MK2 2008 2.5 PETROL - Exterior Door Handle")
     check("sheet: look-alike price is a number, not text", xlsx_rows[4][0]["B"], "")
     check("sheet: none found keeps its wording, shaded",
           (xlsx_rows[6][0]["A"], set(xlsx_rows[6][1].values())),
