@@ -29,6 +29,7 @@ def note(photo, used, read, trace):
     happened += [f"photo check said no to {text}" for text, ok in (trace.get("gate") or {}).get("tried") or []
                  if not ok]
     happened += [f"listing check rejected every listing for {text}" for text in trace.get("veto_all") or []]
+    happened += [f"no listing's name matched the photo for {text}" for text in trace.get("no_name_match") or []]
     null = trace.get("null_part_id") or {}
     how = ("null part ID" if null.get("mode") == "on" else   # in test mode its answer is only the second tab
            "no-number pricing" if trace.get("to_stage4") else None)
@@ -37,6 +38,16 @@ def note(photo, used, read, trace):
             f"priced as a null part by {how}" if not used else f"a null part, but {how} didn't price it"))
     if number and used not in ("", "FAILED") and c.norm(used) != c.norm(number):
         happened.append(f"{used} used in place of {number}")
+    source = trace if used else trace.get("no_number") or null
+    pick = source.get("pick") or {}
+    if not used and pick.get("name_check") == "none fit":
+        happened.append("no listing's name matched the photo")
+    elif pick.get("rejected_title"):
+        happened.append("the first listing did not match the photo: another listing and its price used")
+    elif pick.get("name_check") in ("unsure", "unreadable"):
+        happened.append("the photo could not confirm the listing's name: kept it")
+    if pick.get("wrong_colour"):
+        happened.append("the listing's colour is not the part's colour in the photo: left out of the name")
     return {"photo": photo, "number": number, "happened": happened}
 
 
