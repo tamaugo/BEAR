@@ -208,6 +208,7 @@ def photo_read(card):
         read["part_description"] = card["part_name"]
     number = card.get("answer") if card.get("how") != "none" else None
     read["candidates"] = ([{"text": number, "role": "primary", "legibility": "clear", "alt_readings": [],
+                            "card": card.get("how"),   # "default": nobody picked it, so it is never a kept number
                             "note": f"the answer on its #part-id card ({card.get('how')})"}] if number else [])
     return read
 

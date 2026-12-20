@@ -37,6 +37,20 @@ def brand_readings(s1):
             if t and is_brand(t)]
 
 
+def kept_number(entry):
+    """A priced null part may keep a clear main number only if no reading reached the checks.
+    Choosing a number starts the checks, even if a different reading is ultimately tried."""
+    entry = entry if isinstance(entry, dict) else {}
+    if "choose" in entry or entry.get("type_check") or (entry.get("gate") or {}).get("tried") or entry.get("veto_all"):
+        return None
+    for x in (entry.get("s1") or {}).get("candidates") or []:
+        text = x.get("text") or ""
+        if (x.get("role") == "primary" and x.get("legibility") == "clear" and x.get("card") != "default"
+                and len(c.norm(text)) >= 7 and not is_brand(text)):
+            return text
+    return None
+
+
 def query_variants(text):
     n = c.norm(text)
     v = [text.strip(), n]
@@ -68,7 +82,11 @@ def expand_candidates(s1):
     for a, b in zip(texts, texts[1:]):
         ja = c.norm(a) + c.norm(b)
         if 7 <= len(ja) <= 14:
-            out.append((a + " " + b, {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}))
+            joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}
+            out.append((a + " " + b, joined))
+            m = HY_SUFFIX.match(ja)
+            if m and re.fullmatch(r"\d{5}", c.norm(a)):   # Hyundai/Kia "84775" over "1P0001S": 84775-1P000
+                out.append((m.group(1)[:5] + "-" + m.group(1)[5:], joined))
     seen, res = set(), []
     for t, cand in out:
         k = c.norm(t)
