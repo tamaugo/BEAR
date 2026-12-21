@@ -5,7 +5,7 @@ prompt file) were removed here with their code, because the server never ran the
 
   read        The photo reader vision model (read_photos.py)
   read_prompt None = the built-in PROMPT in read_photos.py (no other prompt exists now)
-  check       photo double-check (retry_hard_reads.visual_gate): None = gemini-3.5-flash
+  check       photo double-check (retry_hard_reads.visual_gate): None = tencent/hy4-flash
               YES/NO only
 """
 import os

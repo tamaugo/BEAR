@@ -150,6 +150,20 @@ def main():
     _, tr = replay(by[("199-20261027-114552", "017.jpeg")])
     check("engine mount: part-type check passes a one-part number", tr["type_check"][0]["ok"], True)
     check("engine mount: the photo check stops it", tr["gate"]["tried"][0], ("94775 03", False))
+    # the photo check's own call: HY4 Flash with reasoning off, and only a YES passes
+    gate, sent = R.retry_hard_reads, []
+    real_chat, real_photo = c.chat, c.img_data_uri
+    c.img_data_uri = lambda path, side: "data:image/jpeg;base64,"
+    try:
+        for reply, passes in (("YES", True), ("NO", False), ("", False)):
+            def fake_chat(model, messages, **kw):
+                sent.append((model, kw["extra"]["reasoning"]))
+                return reply, {}
+            c.chat = fake_chat
+            check(f"photo check: a reply of {reply!r}", gate.visual_gate("001.jpg", {"listings": [{"title": "Relay"}]}), passes)
+    finally:
+        c.chat, c.img_data_uri = real_chat, real_photo
+    check("photo check: HY4 Flash with reasoning off", sent, [("tencent/hy4-flash", {"enabled": False})] * 3)
     if "-v" in sys.argv:
         for where, old, new in rows:
             print(f"{where}\n  old: {old}\n  new: {new}")

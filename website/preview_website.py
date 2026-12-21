@@ -22,7 +22,7 @@ import write_spreadsheet as ws  # noqa: E402
 
 CHANNEL = "ford-fiesta-mk7-2012-1577311904844615782"
 CAR = "FORD FIESTA MK7 2012 HATCHBACK 1.4 DIESEL"
-GATE, NAMER, READER = "google/gemini-3.5-flash", "google/gemini-3.1-flash-lite", "google/gemini-3.5-flash"
+GATE, NAMER, READER = "tencent/hy4-flash", "google/gemini-3.1-flash-lite", "google/gemini-3.5-flash"
 
 # The full run: one line of each kind the website shows, and a call log covering every /run step.
 LINES = [
@@ -42,7 +42,7 @@ CALLS = [   # (seconds into the run, step, photo, kind, model, cost, extra)
     (6, "eBay check", "002.jpg", "ebay", "ebay search", 0, {"tag": "8V51-17K441", "found": "0 listings", "secs": 0.5}),
     (8, "hard-read retry", "002.jpg", "chat", READER, 0.0030, {"why": "read again: the first answer was broken",
                                                                "found": "8V51-17K441", "secs": 5.2}),
-    (14, "pick and price", "001.jpg", "chat", GATE, 0.0030, {"tag": "visual_gate", "found": "YES", "secs": 2.5}),
+    (14, "pick and price", "001.jpg", "chat", GATE, 0.0001, {"tag": "visual_gate", "found": "YES", "secs": 1.1}),
     (17, "no-number pricing", "003.jpg", "chat", READER, 0.0040, {"found": "rear wiper motor", "secs": 4.0}),
     (21, "null part ID", "004.jpg", "chat", READER, 0.0090, {"found": "window regulator, front right", "secs": 6.8}),
     (28, "possible matches", "003.jpg", "ebay", "ebay photo search", 0, {"why": "search by photo: no reading is on eBay",

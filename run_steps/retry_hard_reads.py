@@ -82,7 +82,10 @@ def rescue(s1, make, errors=None):
     return found
 
 
-GATE_MODEL = "google/gemini-3.5-flash"   # the component gate, on every number (default setup)
+GATE_MODEL = "tencent/hy4-flash"   # the component gate, on every number (default setup)
+# Reasoning must be off: left on, HY4 Flash can spend its whole answer thinking and reply with nothing,
+# which counts as a NO (docs/history/2026-12-09-openrouter-model-search.md).
+GATE_REASONING = {"enabled": False}
 
 
 def gate_question(reading):
@@ -95,15 +98,15 @@ def gate_question(reading):
 
 def visual_gate(photo_path, reading):
     """Photo + the reading's eBay titles -> does the photo show that kind of component?
-    Runs on every number before it is used (gemini-3.5-flash YES/NO, about 0.28p)."""
+    Runs on every number before it is used (HY4 Flash YES/NO, about 0.007p)."""
     return visual_gate_chat(photo_path, reading)
 
 
 def visual_gate_chat(photo_path, reading):
-    """The gate: gemini-3.5-flash answers YES/NO after seeing the photo and the listings."""
+    """The gate: HY4 Flash answers YES/NO after seeing the photo and the listings."""
     instructions, titles = gate_question(reading)
     out, _ = c.chat(GATE_MODEL, [{"role": "user", "content": [
         {"type": "text", "text": instructions + " Reply with exactly one word: YES or NO.\nListings:\n" + titles},
         {"type": "image_url", "image_url": {"url": c.img_data_uri(photo_path, 1600)}}]}],
-        max_tokens=1500, extra={"reasoning": {"effort": "low", "exclude": True}}, tag="visual_gate")
+        max_tokens=1500, extra={"reasoning": GATE_REASONING}, tag="visual_gate")
     return out.strip().upper().startswith("YES")

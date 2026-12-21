@@ -38,10 +38,11 @@ VEHICLE = "FORD FOCUS MK3 2012 HATCHBACK 1.6 DIESEL"
 
 # Seconds each call takes. The model times are medians from the server's call logs (runs of Oct to
 # Dec 2026: the gap before each call's log line in one-photo runs, and photo reads 6 at a time in
-# bigger ones). The log has no eBay times, so those are estimates.
+# bigger ones), except the photo check, from docs/history/2026-12-21-photo-check-and-jev-models.md.
+# The log has no eBay times, so those are estimates.
 WAITS = {
     "photo read": 2.5,          # google/gemini-3.1-flash-lite, tag s1
-    "photo check": 2.4,         # google/gemini-3.5-flash, tag visual_gate
+    "photo check": 1.1,         # tencent/hy4-flash, tag visual_gate
     "Jev": 0.4,                 # typesafe/jev-1.13, every decision
     "part names": 1.1,          # qwen/qwen3.8-flash, tag clean_names
     "title language": 0.9,      # qwen/qwen3.8-flash, tag title_language
