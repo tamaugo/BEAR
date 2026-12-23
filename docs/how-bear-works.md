@@ -16,23 +16,26 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 2. `/run` waits until uploads stop, downloads the photos and runs BEAR on them (up to 2 folders at once, the rest queue).
 3. **Read:** Gemini 3.1 Flash Lite reads every possible part number on each photo, re-reading rotated if it finds none.
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
-4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
-   (FoMoCo, DENSO, BOSCH ...) is never a number. The part's **main number** (the one the photo read calls its
+4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's
+   name (FoMoCo, DENSO, BOSCH ...) is never a number. The part's **main number** (the one the photo read calls its
    own, on one label line or over two) comes first: if eBay has it, even once, nothing replaces it, not a side
    code, a joined-up number, a look-alike, the photo read's second guess or a number from eBay's search by photo.
-   If eBay doesn't have it, the photo read's second guesses come next. Look-alike letters and the search by photo
-   are a fallback, only for a number the photo read wasn't sure of (not clear, or it gave a second guess). A side
-   code printed on the part (a factory code such as Mazda's `K5458`) is never used in its place: the part is
-   treated as a null part, because no number is better than a false one. Side codes are only used when no main
-   number was read; look-alikes are a fallback then too, never used when eBay has the number as read. If the eBay
-   search for the main number, or for the second guess when eBay doesn't have the main number, fails, the row
-   says `eBay Lookup Unavailable`. Half of a number printed over two lines isn't used when eBay has the whole
-   one.
-   A number printed over two label lines is also searched joined up. When the first line is 5 digits (Hyundai/Kia,
-   some Honda), it is searched like a number on one line: every reading of each line, each in full and with the
-   letters on the end left off (`84775` over `1P0001S` is searched as `847751P0001S` and `84775-1P000`).
-   Other readings stop being joined at 120 per photo. Once eBay has the joined number, what was read on either line
-   alone is no longer a possible number, so another part's number that starts or ends the same can't be used.
+   If eBay doesn't have it, the same number without its revision letters comes next (Ford `3M51-6030-BA` is
+   searched as `3M51-6030`; the row keeps the full number), then the photo read's second guesses. Look-alike
+   letters and the search by photo are a fallback, only for a number the photo read wasn't sure of (not clear, or
+   it gave a second guess). A side code printed on the part (a factory code such as Mazda's `K5458`) is never used
+   in its place: the part is treated as a null part, because no number is better than a false one. Side codes are
+   only used when no main number was read; look-alikes are a fallback then too, never used when eBay has the
+   number as read. If the eBay search for one of these fails, and eBay has none of those before it, the row says
+   `eBay Lookup Unavailable`.
+   A number printed over two label lines is also searched joined up, and half of it isn't used when eBay has the
+   whole one. A main number under 9 characters is joined to the text beside it when that text could be the other
+   line: the photo read calls it a main number too, or it has 3 or more characters with a digit (`39794-SDA` over
+   `A03`, not `LH`). A rating such as `12V` or `10A` never is. When the first line is 5 digits (Hyundai/Kia, some
+   Honda), it is searched like a number on one line: every reading of each line, each in full and with the letters
+   on the end left off (`84775` over `1P0001S` is searched as `847751P0001S` and `84775-1P000`). Other readings
+   stop being joined at 120 per photo. Once eBay has the joined number, what was read on either line alone is no
+   longer a possible number, so another part's number that starts or ends the same can't be used.
    Photos are read, and parts priced, 20 at a time. A part's eBay searches (its readings and their look-alike
    rescues, and turned re-reads) all go off at once, keeping the same order, so a hard read takes about as long as
    one search rather than dozens. No more than 16 eBay searches run at once across the whole run, so eBay doesn't

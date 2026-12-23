@@ -53,7 +53,12 @@ HY_SUFFIX = re.compile(r"^(\d{5}[A-Z0-9]{5})([A-Z0-9]{1,3})$")
 
 MAX_JOINED = 120   # other readings stop being joined at this many per photo; only a label with dozens of them gets there
 WHOLE = 9          # a main number this long is a whole number, never one line of a longer one
-SECOND_LINE = 5    # a code shorter than this beside a main number (12V, LH) is never its other line
+# A voltage, current or power printed beside a number (12V, 24V 10A, 13.5V), never part of it. Three digits and a letter
+# are not taken for one: VW and Audi numbers end that way (1K0 959 over 801A).
+RATING = re.compile(r"(\d{1,2}(\.\d+)?\s*(V|A|W|VDC|VOLTS?|AMPS?|WATTS?)[\s/,-]*)+", re.I)
+
+# What a reading of the part's own number can be, best first. Once eBay has one kind, the ones after it are never used.
+OWN = ("main", "main, no end letters", "second guess", "second guess, no end letters")
 
 
 def main_numbers(s1):
@@ -75,17 +80,32 @@ def read_clearly(cand):
     return cand.get("legibility") == "clear" and not guesses
 
 
+def suffix_base(text):
+    """A number without its revision letters (Ford 3M51-6030-BA -> 3M51-6030), or None when it has none."""
+    m = re.fullmatch(r"([A-Z0-9]{3,5}[- ][A-Z0-9]{3,6})[- ]([A-Z]{1,2})", text.strip().upper())
+    return m.group(1) if m else None
+
+
+def can_be_a_line(cand):
+    """Whether this can be one label line of a number printed over two: the photo read calls it the main number, or it
+    looks like part of one (3 or more characters with a digit: "A03", "653C", not "LH"). A rating (12V) never is."""
+    n = c.norm(cand["text"])
+    return not RATING.fullmatch(cand["text"].strip()) and (
+        cand.get("role") == "primary" or len(n) >= 3 and any(ch.isdigit() for ch in n))
+
+
 def is_main_joined(pair, own):
     """Whether two neighbouring possible numbers, joined, are the part's own number over two label lines: at least one
-    of them is an own number, none of those is long enough to be whole, and any other is long enough to be a line of
-    it. "AJ51" beside "156700-2560" is not, nor is "12V" beside "ACM33221"."""
+    is an own number, no own number is long enough to be whole already ("156700-2560" beside "AJ51"), and both can be
+    a line of it. The joined number is only used when eBay has it."""
     return any(x in own for x in pair) and all(
-        len(c.norm(x["text"])) < WHOLE if x in own else len(c.norm(x["text"])) >= SECOND_LINE for x in pair)
+        can_be_a_line(x) and (x not in own or len(c.norm(x["text"])) < WHOLE) for x in pair)
 
 
 def expand_candidates(s1):
     """All readings worth checking, normalised-deduped, in vision's priority order. Each one's "is" says what it is:
-    "main" (one of the part's own_numbers, as read), "second guess" (another reading of one) or "side code"."""
+    "main" (one of the part's own_numbers, as read), "second guess" (another reading of one), either of those with
+    "no end letters" (Ford 3M51-6030-BA -> 3M51-6030; "read_as" keeps the full number) or "side code"."""
     out, own = [], own_numbers(s1)
     cands = s1.get("candidates") or []
     for cand in cands:
@@ -97,6 +117,9 @@ def expand_candidates(s1):
             m = HY_SUFFIX.match(c.norm(t))       # Hyundai revision/colour suffix
             if m:
                 out.append((m.group(1), {**cand, "is": kind}))
+            base = suffix_base(t)
+            if base and cand in own:
+                out.append((base, {**cand, "is": f"{kind}, no end letters", "rescue": "suffix-family", "read_as": t}))
     # A number printed over two label lines: join neighbouring possible numbers. When the first line is 5 digits
     # (Hyundai/Kia "84775" over "1P0001S", Honda "39794" over "SDA-A03") the joined number is treated like one read
     # on one line: every reading of each line, each searched in full and without its suffix.
@@ -120,7 +143,7 @@ def expand_candidates(s1):
             if m and five_digits:
                 out.append((m.group(1)[:5] + "-" + m.group(1)[5:], dict(joined)))
                 n_joined += 1
-    res, order = {}, ("main", "second guess", "side code")
+    res, order = {}, (*OWN, "side code")
     for t, cand in out:
         k = c.norm(t)
         if k not in res:
@@ -137,12 +160,12 @@ def expand_candidates(s1):
 
 def main_number_only(s1, verified):
     """(the readings the part's number may come from, True when its own number is on eBay). On eBay as read, nothing
-    replaces it. Next come the photo read's second guesses at it. Half of a number printed over two lines is never
-    used when eBay has the whole number. Side codes (a factory code such as Mazda's K5458 is on many different parts)
+    replaces it. Next comes that number without its revision letters, then the photo read's second guesses at it. Half
+    of a number printed over two lines is never used when eBay has the whole number. Side codes (a factory code such as Mazda's K5458 is on many different parts)
     are only used when no main number was read, and never joined to a number that is on eBay."""
     halves = line_readings([v for v in verified if v["listings"] and v["cand"]["is"] != "side code"])
     whole = [v for v in verified if v["cand"].get("lines") or v["cand"].get("text") not in halves]
-    listed = next((kind for kind in ("main", "second guess")
+    listed = next((kind for kind in OWN
                    if any(v["cand"]["is"] == kind and v["listings"] for v in whole)), None)
 
     def can_use(v):
@@ -153,15 +176,19 @@ def main_number_only(s1, verified):
 
 
 def own_search_failed(verified):
-    """Whether eBay failed on a search for the part's own number, so it can't be called "not on eBay". A second guess
-    only matters when the number as read isn't on eBay (what is on eBay may be only one line of it), and a failed search
-    for part of a number eBay did find doesn't."""
-    main = [v for v in verified if v["cand"]["is"] == "main"]
+    """Whether eBay failed on a search for the part's own number, so it can't be called "not on eBay". A search for one
+    kind of reading in OWN only matters when eBay has none of the kinds before it (what it has may be only one line of
+    the number), and a failed search for part of a number eBay did find doesn't."""
     one_line = {t for v in verified if v["cand"]["is"] != "side code" for t in v["cand"].get("lines") or ()}
-    if not any(v["listings"] and (v["cand"].get("lines") or v["cand"].get("text") not in one_line) for v in main):
-        main += [v for v in verified if v["cand"]["is"] == "second guess"]
-    return any(v.get("error") and not any(o["listings"] and c.norm(v["text"]) in c.norm(o["text"]) for o in main)
-               for v in main)
+    so_far = []
+    for kind in OWN:
+        so_far += [v for v in verified if v["cand"]["is"] == kind]
+        if any(v.get("error") and not any(o["listings"] and c.norm(v["text"]) in c.norm(o["text"]) for o in so_far)
+               for v in so_far):
+            return True
+        if any(v["listings"] and (v["cand"].get("lines") or v["cand"].get("text") not in one_line) for v in so_far):
+            return False
+    return False
 
 
 def line_readings(live):

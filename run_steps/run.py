@@ -180,12 +180,11 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     ebay_errors = [f"{v['text']}: {v['error']}" for v in verified if v.get("error")]
     live = pick_and_price.drop_substring_readings(verified)
     if not main_listed:
-        # hard read: try confusable-character / revision-suffix rescues
+        # hard read: try confusable-character rescues
         with c.log_as(step="hard-read retry"):
             rescued = retry_hard_reads.rescue(s1, make, ebay_errors)
         tr["rescued"] = [{"text": v["text"], "n": len(v["listings"]), "from": v["cand"].get("read_as"),
                           "how": v["cand"].get("rescue")} for v in rescued]
-        main_listed = any(v["cand"].get("rescue") == "suffix-family" for v in rescued)   # without its revision letters
         live = pick_and_price.drop_substring_readings(live + rescued)
     one_line = check_on_ebay.line_readings(live)
     # The search by photo is only a fallback too: it never corrects a number that was read clearly

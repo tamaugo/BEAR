@@ -21,7 +21,7 @@ one used: nothing replaces it when it is on eBay, and no side code stands in for
 
 usage: python3 tests/test_wrong_lines_offline.py
 """
-import json, os, sys, tempfile
+import itertools, json, os, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-wrong-lines-"))
@@ -258,6 +258,18 @@ def main_number_or_none():
         ("not read clearly, on eBay without its revision letters: no look-alike",
          read(("3M51-6030-BA", "primary"), legibility="poor"), ["3M51-6030", "3M51-8030-BA", "3M51-6039-BA"],
          {"3M516039BA": 9}, "3M51-6030-BA"),
+        ("on eBay without its revision letters: not a second guess that is on eBay in full",
+         read(("3M51-6030-BA", "primary", "3M51-6039-BA")), ["3M51-6030", "3M51-6039-BA"], {}, "3M51-6030-BA"),
+        ("a short second line, not called main: never half of it", read(("39794-SDA", "primary"), ("A03", "secondary")),
+         ["39794-SDA", "39794-SDA-A03"], {}, "39794-SDA-A03"),
+        ("a second line ending like a current", read(("1K0 959", "primary"), ("801A", "secondary")),
+         ["1K0 959", "1K0 959 801 A"], {}, "1K0 959 801A"),
+        ("a rating is not its other line, even called main", read(("ACM33221", "primary"), ("13.5V", "primary")),
+         ["ACM33221", "ACM33221 13.5V"], {}, "ACM33221"),
+        ("nor is a rating the photo read isn't sure of", read(("ACM33221", "unclear"), ("12V 30A", "unclear")),
+         ["ACM33221", "ACM33221 12V 30A"], {}, "ACM33221"),
+        ("nor are the letters for its side", read(("ACM33221", "unclear"), ("LH", "unclear")),
+         ["ACM33221", "ACM33221 LH"], {}, "ACM33221"),
     ]
 
     def jev(state, qs, tag="", assets=None):
@@ -292,7 +304,8 @@ def main_number_or_none():
 
 def every_mix_of_reads_and_listings():
     """Every mix of: the number, and the photo read's second guess at it, on eBay, not on eBay or its search failed;
-    read clearly or not; called the main number or not sure; on one label line or two. eBay always lists a side code,
+    read clearly or not; called the main number or not sure; on one label line or two, the second one long or short;
+    and, for a Ford number, the same again for each without its revision letters. eBay always lists a side code,
     a look-alike (which the search by photo finds too) and other parts with either half of a two-line number, and
     Jev is tried picking each number it is offered."""
     pick = [0]
@@ -316,11 +329,13 @@ def every_mix_of_reads_and_listings():
     def two_lines(roles, first, second, guess, legibility):
         return [cand(first, roles[0], legibility), cand(second, roles[1], legibility, guess)]
 
-    mixes = []   # what, the photo read, the number, the second guess, the look-alike, what else is always listed, main number read?
+    # what, the photo read, the number, the second guess, the look-alike, what else is always listed, main number read?
+    mixes = []
     for legibility in ("clear", "poor"):
         for role in ("primary", "unclear"):
             for number, guess, alike, before, after in (("156700-2560", "156700-2568", "156700-2580", "AJ51", "LH"),
-                                                        ("ACM33221", "ACM33Z21", "ACM3322L", "K7", "12V")):
+                                                        ("ACM33221", "ACM33Z21", "ACM3322L", "K7", "12V"),
+                                                        ("3M51-6030-BA", "3M51-6039-BA", "3M51-6O30-BA", "K7", "12V")):
                 for g in (None, guess):
                     mixes.append((f"{number} {role} {legibility}", one_line(number, g, before, after, role, legibility),
                                   number, g, alike, ["K5458"], role == "primary", [f"{before} {number}", f"{number} {after}"]))
@@ -329,44 +344,45 @@ def every_mix_of_reads_and_listings():
                 mixes.append((f"84775 over 1P000 {roles} {legibility}", two_lines(roles, "84775", "1P000", g, legibility),
                               "84775-1P000", g and "84775-1P008", "84775-1PO00", ["84775-9X999", "70000 1P000"],
                               "primary" in roles, []))
-            mixes.append((f"LP1061 over KFA04 {roles} {legibility}", two_lines(roles, "LP1061", "KFA04", None, legibility),
-                          "LP1061 KFA04", None, "LP1061 KFAO4", ["LP1061", "KFA04"], "primary" in roles, []))
+            for first, second in (("LP1061", "KFA04"), ("39794-SDA", "A03"), ("1K0 959", "653C")):
+                mixes.append((f"{first} over {second} {roles} {legibility}", two_lines(roles, first, second, None, legibility),
+                              f"{first} {second}", None, "LP1061 KFAO4", [f"{first} 9X9", f"9X9 {second}"], "primary" in roles, []))
 
     saved = c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate
     c.jev, R.retry_hard_reads.visual_gate = jev, lambda photo, v: True
     try:
         for what, cands, number, guess, alike, always, main_read, beside in mixes:
-            for number_is in ("listed", "not listed", "failed"):
-                for guess_is in ("listed", "not listed", "failed") if guess else ("not listed",):
-                    if len(cands) == 2 and number_is == "not listed" and guess_is == "not listed":
-                        continue   # half of a two-line number that eBay doesn't have: issue 191
-                    unsure = guess or any(x["legibility"] == "poor" for x in cands)
-                    side = set() if main_read or len(cands) == 2 else {"K5458"}
-                    if number_is == "failed" or number_is == "not listed" and guess_is == "failed":
-                        want = {"FAILED"}
-                    elif number_is == "listed":
-                        want = {number} | side
-                    elif guess_is == "listed":
-                        want = {guess} | side
-                    else:
-                        want = ({alike} if unsure else set()) | side or {"FAILED"}
-                    titles = always + [alike] + (guess_is == "listed") * [guess] + (number_is == "listed") * [number, *beside]
-                    failing = {c.norm(t) for t, how in ((number, number_is), (guess or "", guess_is)) if how == "failed"}
+            # everything searched for the part's own number, best first, and the number the row then shows
+            searched = [(t, full) for full in (number, guess) if full
+                        for t in ([full, full[:-3]] if full.endswith("-BA") else [full])]
+            for found in itertools.product(("listed", "not listed", "failed"), repeat=len(searched)):
+                if len(cands) == 2 and set(found) == {"not listed"}:
+                    continue   # half of a two-line number that eBay doesn't have: issue 191
+                unsure = guess or any(x["legibility"] == "poor" for x in cands)
+                side = set() if main_read or len(cands) == 2 else {"K5458"}
+                first = next(((full, how) for (_, full), how in zip(searched, found) if how != "not listed"), None)
+                if first:
+                    want = {"FAILED"} if first[1] == "failed" else {first[0]} | side
+                else:
+                    want = ({alike} if unsure else set()) | side or {"FAILED"}
+                titles = always + [alike] + [t for (t, _), how in zip(searched, found) if how == "listed"]
+                titles += beside if found[0] == "listed" else []
+                failing = {c.norm(t) for (t, _), how in zip(searched, found) if how == "failed"}
 
-                    def search(q, **k):
-                        if c.norm(q) in failing:
-                            raise TimeoutError("timed out")
-                        return [{"itemId": t, "title": f"PART {t}", "price": {"value": "24.00"}} for t in titles]
-                    c.ebay_search_raw = search
-                    R.possible_matches.image_tokens = lambda photo: {c.norm(alike): 9}
-                    for pick[0] in range(4):
-                        line, _ = R.process_number("part.jpg", {"candidates": cands}, "MAZDA CX-5", "MAZDA", "part.jpg")
-                        got = line.split(" | ")[1]
-                        if c.norm(got) not in map(c.norm, want):
-                            FAILS.append(f"mix: {what}, {number_is}; second guess {guess and guess_is}: got {line!r}, want {want}")
-                            break
-                    if "FAILED" in want and (failing and c.norm(number) in failing or guess_is == "failed"):
-                        check(f"mix: {what}, a search failed", line, f"part.jpg | {R.FAIL_UN}")
+                def search(q, **k):
+                    if c.norm(q) in failing:
+                        raise TimeoutError("timed out")
+                    return [{"itemId": t, "title": f"PART {t}", "price": {"value": "24.00"}} for t in titles]
+                c.ebay_search_raw = search
+                R.possible_matches.image_tokens = lambda photo: {c.norm(alike): 9}
+                for pick[0] in range(4):
+                    line, _ = R.process_number("part.jpg", {"candidates": cands}, "MAZDA CX-5", "MAZDA", "part.jpg")
+                    got = line.split(" | ")[1]
+                    if c.norm(got) not in map(c.norm, want):
+                        FAILS.append(f"mix: {what}, guess {guess}, {found}: got {line!r}, want {want}")
+                        break
+                if first and first[1] == "failed":
+                    check(f"mix: {what}, a search failed", line, f"part.jpg | {R.FAIL_UN}")
     finally:
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 
