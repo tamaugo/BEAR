@@ -278,6 +278,8 @@ def main_number_or_none():
          ["1K0 959 653", "1K0 959 653 L"], {}, "1K0 959 653"),
         ("a side mark is not its end letters, Ford", read(("3M51-6030", "primary"), ("RH", "secondary")),
          ["3M51-6030", "3M51-6030 RH"], {}, "3M51-6030"),
+        *((f"{side} is not its end letters", read(("84775-1P000", "primary"), (side, "secondary")),
+           ["84775-1P000", f"84775-1P000 {side}"], {}, "84775-1P000") for side in ("LF", "RF", "LR")),
         ("a word that starts with the letter is not its end letter", read(("3M51-6030", "primary"), ("B", "secondary")),
          ["3M51-6030 BLACK"], {}, "3M51-6030"),
         ("a number in another layout takes no end letters", read(("ACM33221", "primary"), ("AB", "secondary")),

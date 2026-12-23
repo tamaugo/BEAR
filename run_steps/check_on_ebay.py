@@ -59,7 +59,7 @@ RATING = re.compile(r"(([1-9]\d?|0(?=\.))(\.\d+)?\s*(V|A|W|VDC|VOLTS?|AMPS?|WATT
 # A whole number whose one or two end letters may be on the next line: VW and Audi (1K0 959 653 over C) or two groups
 # with a dash, like Ford's (3M51-6030 over BA). The marks for a part's side are never end letters.
 TAKES_END_LETTERS = re.compile(r"\d(?=\d?[A-Z])[A-Z0-9]{2}[ .-]?\d{3}[ .-]?\d{3}|[A-Z0-9]{3,5}-[A-Z0-9]{3,6}")
-SIDE_MARKS = {"LH", "RH", "L", "R", "NS", "OS", "FL", "FR", "RL", "RR"}
+SIDE_MARKS = {"LH", "RH", "L", "R", "NS", "OS", "FL", "FR", "RL", "RR", "LF", "RF", "LR"}
 
 # What a reading of the part's own number can be, best first. Once eBay has one kind, the ones after it are never used.
 OWN = ("main", "main, no end letters", "second guess", "second guess, no end letters")
