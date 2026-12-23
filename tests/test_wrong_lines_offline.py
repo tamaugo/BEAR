@@ -204,6 +204,38 @@ def cut_short_number_never_priced():
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 
 
+def photo_check_replies():
+    """The photo check's own call: HY4 Flash with reasoning off. Only a clear YES or NO is an answer;
+    anything else is asked again, then the part's row says the model was unavailable."""
+    gate, sent, replies = R.retry_hard_reads, [], []
+
+    def fake_chat(model, messages, **kw):
+        sent.append((model, kw["extra"]["reasoning"]))
+        return replies.pop(0), {}
+
+    def ask(*given):
+        replies[:], sent[:] = given, []
+        try:
+            return gate.visual_gate("001.jpg", {"listings": [{"title": "Relay"}]})
+        except RuntimeError as e:
+            return R.fail_cause(e)
+
+    real_chat, real_photo = c.chat, c.img_data_uri
+    c.chat, c.img_data_uri = fake_chat, lambda path, side: "data:image/jpeg;base64,"
+    try:
+        for reply, want in (("YES", True), ("yes.", True), ("**YES**", True), ("The answer is YES", True),
+                            ("Answer: yes", True), ("NO", False), ("**No**", False),
+                            ("The answer is NO.", False)):
+            check(f"photo check: a reply of {reply!r}", (ask(reply), len(sent)), (want, 1))
+        for reply in ("", "I can't see the image", "YES or NO", "Yes and no.", "No idea", "Not sure",
+                      "No, I cannot see the photo", "No - can't see the image", "Yes, but I am not sure"):
+            check(f"photo check: {reply!r} twice", (ask(reply, reply), len(sent)), (R.FAIL_MODEL, 2))
+        check("photo check: unclear, then YES", (ask("", "YES"), len(sent)), (True, 2))
+        check("photo check: HY4 Flash with reasoning off", sent, [("tencent/hy4-flash", {"enabled": False})] * 2)
+    finally:
+        c.chat, c.img_data_uri = real_chat, real_photo
+
+
 def main():
     two_line_number()
     cut_short_number_never_priced()
@@ -243,6 +275,7 @@ def main():
     _, tr = replay(by[("199-20261027-114552", "017.jpeg")])
     check("engine mount: part-type check passes a one-part number", tr["type_check"][0]["ok"], True)
     check("engine mount: the photo check stops it", tr["gate"]["tried"][0], ("94775 03", False))
+    photo_check_replies()
     if "-v" in sys.argv:
         for where, old, new in rows:
             print(f"{where}\n  old: {old}\n  new: {new}")

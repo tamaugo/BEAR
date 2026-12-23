@@ -29,8 +29,9 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    start refusing searches for coming too fast.
 5. **Choose and price:** Jev (OpenRouter's Decisions API) picks the number. Before it is used, the number must pass
    three checks: the **part-type check** (Jev: do its listings sell one kind of part, or a mix like a factory
-   code printed on many parts?), the **photo check** (Gemini 3.5 Flash looks at the photo and the listings:
-   is it that kind of part?) and Jev's
+   code printed on many parts?), the **photo check** (HY4 Flash looks at the photo and the listings:
+   is it that kind of part? A reply that is not a clear yes or no is asked once more; if it is still unclear the
+   row says `Model Unavailable`) and Jev's
    **listing check** (it vetoes wrong listings, and if it vetoes them all the number is rejected). A number that
    fails, the next one is tried (up to 3). The price is the most common price rounded up to x.99, never below 19.99.
 6. **Name:** Qwen 3.8 Flash turns the listing title into a short part name (25 parts per call, all sent at the same time),

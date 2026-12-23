@@ -20,7 +20,6 @@ MAX_VARIANTS = 60
 CONF = {"0": "OD8", "O": "0D", "D": "0O", "Q": "0O", "8": "B36", "B": "8", "3": "8",
         "6": "85G", "5": "6S", "S": "5", "G": "6C", "C": "G", "1": "I7L", "I": "1", "7": "1",
         "L": "1", "2": "Z", "Z": "2", "U": "V0", "V": "U"}
-DESC_MODEL = "google/gemini-3.5-flash"
 
 
 def variants(text):
@@ -82,7 +81,14 @@ def rescue(s1, make, errors=None):
     return found
 
 
-GATE_MODEL = "google/gemini-3.5-flash"   # the component gate, on every number (default setup)
+GATE_MODEL = "tencent/hy4-flash"   # the component gate, on every number (default setup)
+# Reasoning must be off: left on, HY4 Flash can spend its whole answer thinking and reply with nothing
+# (docs/history/2026-12-09-openrouter-model-search.md).
+GATE_REASONING = {"enabled": False}
+GATE_ASKS = 2   # a reply that is not a clear YES or NO is asked again
+# A clear answer is the word and nothing else, bold or with a full stop, or "The answer is YES". Anything
+# longer may take the word back ("No, I can't see the photo"), so it is asked again.
+GATE_ANSWER = re.compile(r"(?:(?:the |my )?answer(?: is)?:? *)?(yes|no)", re.I)
 
 
 def gate_question(reading):
@@ -93,17 +99,24 @@ def gate_question(reading):
             "\n".join(titles))
 
 
+def gate_answer(reply):
+    """True for a clear YES, False for a clear NO, None for anything else."""
+    m = GATE_ANSWER.fullmatch(re.sub(r"[*_`\"']", "", reply).strip().rstrip(".!").strip())
+    return m.group(1).lower() == "yes" if m else None
+
+
 def visual_gate(photo_path, reading):
-    """Photo + the reading's eBay titles -> does the photo show that kind of component?
-    Runs on every number before it is used (gemini-3.5-flash YES/NO, about 0.28p)."""
-    return visual_gate_chat(photo_path, reading)
-
-
-def visual_gate_chat(photo_path, reading):
-    """The gate: gemini-3.5-flash answers YES/NO after seeing the photo and the listings."""
+    """Photo + the reading's eBay titles -> does the photo show that kind of component? Runs on every
+    number before it is used (HY4 Flash YES/NO, about 0.007p). No clear answer
+    raises, so the part's row says Model Unavailable instead of the number being turned down."""
     instructions, titles = gate_question(reading)
-    out, _ = c.chat(GATE_MODEL, [{"role": "user", "content": [
+    messages = [{"role": "user", "content": [
         {"type": "text", "text": instructions + " Reply with exactly one word: YES or NO.\nListings:\n" + titles},
-        {"type": "image_url", "image_url": {"url": c.img_data_uri(photo_path, 1600)}}]}],
-        max_tokens=1500, extra={"reasoning": {"effort": "low", "exclude": True}}, tag="visual_gate")
-    return out.strip().upper().startswith("YES")
+        {"type": "image_url", "image_url": {"url": c.img_data_uri(photo_path, 1600)}}]}]
+    for _ in range(GATE_ASKS):
+        out, _ = c.chat(GATE_MODEL, messages, max_tokens=1500, extra={"reasoning": GATE_REASONING},
+                        tag="visual_gate")
+        answer = gate_answer(out)
+        if answer is not None:
+            return answer
+    raise RuntimeError(f"OpenRouter: the photo check gave no clear YES or NO: {c.short(out, 80)!r}")
