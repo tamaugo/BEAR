@@ -31,12 +31,14 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    A number printed over two label lines is also searched joined up, and half of it isn't used when eBay has the
    whole one. A main number under 9 characters (or of any length, under a line of 5 digits) is joined to the text
    beside it when that text could be the other line: the photo read calls it a main number too, or it has 3 or
-   more characters with a digit (`39794-SDA` over `A03`, not `LH`). A rating such as `12V` or `10A` never is. When
-   the first line is 5 digits (Hyundai/Kia, some Honda), it is searched like a number on one line: every reading
-   of each line, each in full and with the letters on the end left off (`84775` over `1P0001S` is searched as
-   `847751P0001S` and `84775-1P000`). Other readings stop being joined at 120 per photo. Once eBay has the joined
-   number, what was read on either line alone is no longer a possible number, so another part's number that starts
-   or ends the same can't be used.
+   more characters with a digit (`39794-SDA` over `A03`, not `LH`). A rating such as `12V` or `0.5A` never is. One
+   or two letters on the next line are joined as end letters when the first line is laid out like a VW or Audi
+   number (`1K0 959 653` over `C`) or two groups with a dash, like Ford's (`3M51-6030` over `BA`), but never a
+   side mark such as `LH` or `R`. When the first line is 5 digits (Hyundai/Kia, some Honda), it is searched like a
+   number on one line: every reading of each line, each in full and with the letters on the end left off (`84775`
+   over `1P0001S` is searched as `847751P0001S` and `84775-1P000`). Other readings stop being joined at 120 per
+   photo. Once eBay has the joined number, what was read on either line alone is no longer a possible number, so
+   another part's number that starts or ends the same can't be used.
    Photos are read, and parts priced, 20 at a time. A part's eBay searches (its readings and their look-alike
    rescues, and turned re-reads) all go off at once, keeping the same order, so a hard read takes about as long as
    one search rather than dozens. No more than 16 eBay searches run at once across the whole run, so eBay doesn't

@@ -53,9 +53,13 @@ HY_SUFFIX = re.compile(r"^(\d{5}[A-Z0-9]{5})([A-Z0-9]{1,3})$")
 
 MAX_JOINED = 120   # other readings stop being joined at this many per photo; only a label with dozens of them gets there
 WHOLE = 9          # a main number this long is a whole number, never one line of a longer one
-# A voltage, current or power printed beside a number (12V, 24V 10A, 13.5V), never part of it. Three digits and a letter,
+# A voltage, current or power printed beside a number (12V, 24V 10A, 0.5A), never part of it. Three digits and a letter,
 # or a zero first, are not taken for one: VW and Audi numbers have those (1K0 959 over 801A, 06A over 906 461 L).
-RATING = re.compile(r"([1-9]\d?(\.\d+)?\s*(V|A|W|VDC|VOLTS?|AMPS?|WATTS?)[\s/,-]*)+", re.I)
+RATING = re.compile(r"(([1-9]\d?|0(?=\.))(\.\d+)?\s*(V|A|W|VDC|VOLTS?|AMPS?|WATTS?)[\s/,-]*)+", re.I)
+# A whole number whose one or two end letters may be on the next line: VW and Audi (1K0 959 653 over C) or two groups
+# with a dash, like Ford's (3M51-6030 over BA). The marks for a part's side are never end letters.
+TAKES_END_LETTERS = re.compile(r"\d(?=\d?[A-Z])[A-Z0-9]{2}[ .-]?\d{3}[ .-]?\d{3}|[A-Z0-9]{3,5}-[A-Z0-9]{3,6}")
+SIDE_MARKS = {"LH", "RH", "L", "R", "NS", "OS", "FL", "FR", "RL", "RR"}
 
 # What a reading of the part's own number can be, best first. Once eBay has one kind, the ones after it are never used.
 OWN = ("main", "main, no end letters", "second guess", "second guess, no end letters")
@@ -94,14 +98,27 @@ def can_be_a_line(cand):
         cand.get("role") == "primary" or len(n) >= 3 and any(ch.isdigit() for ch in n))
 
 
+def has_end_letters(pair):
+    """Whether the second of two neighbouring possible numbers looks like the end letters of the first."""
+    letters = c.norm(pair[1]["text"])
+    return bool(re.fullmatch(r"[A-Z]{1,2}", letters) and letters not in SIDE_MARKS
+                and TAKES_END_LETTERS.fullmatch(pair[0]["text"].strip().upper()))
+
+
+def ends_there(text, listing):
+    """Whether the listing has this number with nothing more after it: "3M51-6030 Black" doesn't have 3M51-6030 B."""
+    return re.search(r"[^A-Z0-9]*".join(c.norm(text)) + r"(?![A-Z0-9])", c.match_text(listing).upper()) is not None
+
+
 def is_main_joined(pair, own):
     """Whether two neighbouring possible numbers, joined, are the part's own number over two label lines: at least one
     is an own number, no own number is long enough to be whole already ("156700-2560" beside "AJ51"), and both can be
-    a line of it. Below a line of 5 digits a long number is still only a line (Honda "39794" over "SDA-A030-M1"). The
-    joined number is only used when eBay has it."""
+    a line of it. Below a line of 5 digits a long number is still only a line (Honda "39794" over "SDA-A030-M1"). End
+    letters on the second line (see has_end_letters) are always part of the number above. The joined number is only
+    used when eBay has it."""
     five_digits = re.fullmatch(r"\d{5}", c.norm(pair[0]["text"]))
-    return any(x in own for x in pair) and all(
-        can_be_a_line(x) and (five_digits or x not in own or len(c.norm(x["text"])) < WHOLE) for x in pair)
+    return any(x in own for x in pair) and (has_end_letters(pair) or all(
+        can_be_a_line(x) and (five_digits or x not in own or len(c.norm(x["text"])) < WHOLE) for x in pair))
 
 
 def expand_candidates(s1):
@@ -139,6 +156,8 @@ def expand_candidates(s1):
                       "is": "side code" if not main else "second guess" if i else "main"}
             if five_digits or main:
                 joined["lines"] = (first[0], second[0])   # on eBay, it replaces these (see line_readings)
+            if main and has_end_letters(rows[k:k + 2]):
+                joined["end_letters"] = True
             out.append((a + " " + b, joined))
             n_joined += 1
             m = HY_SUFFIX.match(whole)
@@ -233,6 +252,8 @@ def verify(s1, make="HYUNDAI"):
         if err:
             res.append({"text": text, "cand": cand, "listings": [], "error": err, "make_hits": 0})
             continue
+        if cand.get("end_letters"):
+            items = [it for it in items if ends_there(text, it)]
         mh = sum(1 for it in items if make.upper() in (it.get("title") or "").upper())
         res.append({"text": text, "cand": cand, "listings": items, "make_hits": mh})
     return res

@@ -268,6 +268,20 @@ def main_number_or_none():
          ["ACM33221", "ACM33221 13.5V"], {}, "ACM33221"),
         ("nor is a rating the photo read isn't sure of", read(("ACM33221", "unclear"), ("12V 30A", "unclear")),
          ["ACM33221", "ACM33221 12V 30A"], {}, "ACM33221"),
+        ("nor is a rating under 1", read(("ACM33221", "primary"), ("0.5A", "secondary")),
+         ["ACM33221", "ACM33221 0.5A"], {}, "ACM33221"),
+        ("end letters on the next line, VW", read(("1K0 959 653", "primary"), ("C", "secondary")),
+         ["1K0 959 653 D", "1K0959653C"], {}, "1K0 959 653C"),
+        ("end letters on the next line, Ford", read(("AV6N-14A067", "unclear"), ("AB", "unclear")),
+         ["AV6N-14A067", "AV6N 14A067 AB"], {}, "AV6N-14A067AB"),
+        ("a side mark is not its end letters, VW", read(("1K0 959 653", "primary"), ("L", "secondary")),
+         ["1K0 959 653", "1K0 959 653 L"], {}, "1K0 959 653"),
+        ("a side mark is not its end letters, Ford", read(("3M51-6030", "primary"), ("RH", "secondary")),
+         ["3M51-6030", "3M51-6030 RH"], {}, "3M51-6030"),
+        ("a word that starts with the letter is not its end letter", read(("3M51-6030", "primary"), ("B", "secondary")),
+         ["3M51-6030 BLACK"], {}, "3M51-6030"),
+        ("a number in another layout takes no end letters", read(("ACM33221", "primary"), ("AB", "secondary")),
+         ["ACM33221", "ACM33221 AB"], {}, "ACM33221"),
         ("nor are the letters for its side", read(("ACM33221", "unclear"), ("LH", "unclear")),
          ["ACM33221", "ACM33221 LH"], {}, "ACM33221"),
     ]
@@ -345,7 +359,7 @@ def every_mix_of_reads_and_listings():
                               "84775-1P000", g and "84775-1P008", "84775-1PO00", ["84775-9X999", "70000 1P000"],
                               "primary" in roles, []))
             for first, second in (("LP1061", "KFA04"), ("39794-SDA", "A03"), ("1K0 959", "653C"), ("06A", "906 461 L"),
-                                  ("39794", "SDA-A030-M1")):
+                                  ("39794", "SDA-A030-M1"), ("1K0 959 653", "C"), ("3M51-6030", "BA")):
                 mixes.append((f"{first} over {second} {roles} {legibility}", two_lines(roles, first, second, None, legibility),
                               f"{first} {second}", None, "LP1061 KFAO4", [f"{first} 9X9", f"9X9 {second}"], "primary" in roles, []))
 
