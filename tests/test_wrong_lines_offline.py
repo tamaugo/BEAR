@@ -304,7 +304,7 @@ def main_number_or_none():
 
 def every_mix_of_reads_and_listings():
     """Every mix of: the number, and the photo read's second guess at it, on eBay, not on eBay or its search failed;
-    read clearly or not; called the main number or not sure; on one label line or two, the second one long or short;
+    read clearly or not; called the main number or not sure; on one label line or two, either one long or short;
     and, for a Ford number, the same again for each without its revision letters. eBay always lists a side code,
     a look-alike (which the search by photo finds too) and other parts with either half of a two-line number, and
     Jev is tried picking each number it is offered."""
@@ -344,7 +344,8 @@ def every_mix_of_reads_and_listings():
                 mixes.append((f"84775 over 1P000 {roles} {legibility}", two_lines(roles, "84775", "1P000", g, legibility),
                               "84775-1P000", g and "84775-1P008", "84775-1PO00", ["84775-9X999", "70000 1P000"],
                               "primary" in roles, []))
-            for first, second in (("LP1061", "KFA04"), ("39794-SDA", "A03"), ("1K0 959", "653C")):
+            for first, second in (("LP1061", "KFA04"), ("39794-SDA", "A03"), ("1K0 959", "653C"), ("06A", "906 461 L"),
+                                  ("39794", "SDA-A030-M1")):
                 mixes.append((f"{first} over {second} {roles} {legibility}", two_lines(roles, first, second, None, legibility),
                               f"{first} {second}", None, "LP1061 KFAO4", [f"{first} 9X9", f"9X9 {second}"], "primary" in roles, []))
 

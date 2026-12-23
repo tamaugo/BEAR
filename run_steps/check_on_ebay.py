@@ -53,9 +53,9 @@ HY_SUFFIX = re.compile(r"^(\d{5}[A-Z0-9]{5})([A-Z0-9]{1,3})$")
 
 MAX_JOINED = 120   # other readings stop being joined at this many per photo; only a label with dozens of them gets there
 WHOLE = 9          # a main number this long is a whole number, never one line of a longer one
-# A voltage, current or power printed beside a number (12V, 24V 10A, 13.5V), never part of it. Three digits and a letter
-# are not taken for one: VW and Audi numbers end that way (1K0 959 over 801A).
-RATING = re.compile(r"(\d{1,2}(\.\d+)?\s*(V|A|W|VDC|VOLTS?|AMPS?|WATTS?)[\s/,-]*)+", re.I)
+# A voltage, current or power printed beside a number (12V, 24V 10A, 13.5V), never part of it. Three digits and a letter,
+# or a zero first, are not taken for one: VW and Audi numbers have those (1K0 959 over 801A, 06A over 906 461 L).
+RATING = re.compile(r"([1-9]\d?(\.\d+)?\s*(V|A|W|VDC|VOLTS?|AMPS?|WATTS?)[\s/,-]*)+", re.I)
 
 # What a reading of the part's own number can be, best first. Once eBay has one kind, the ones after it are never used.
 OWN = ("main", "main, no end letters", "second guess", "second guess, no end letters")
@@ -97,9 +97,11 @@ def can_be_a_line(cand):
 def is_main_joined(pair, own):
     """Whether two neighbouring possible numbers, joined, are the part's own number over two label lines: at least one
     is an own number, no own number is long enough to be whole already ("156700-2560" beside "AJ51"), and both can be
-    a line of it. The joined number is only used when eBay has it."""
+    a line of it. Below a line of 5 digits a long number is still only a line (Honda "39794" over "SDA-A030-M1"). The
+    joined number is only used when eBay has it."""
+    five_digits = re.fullmatch(r"\d{5}", c.norm(pair[0]["text"]))
     return any(x in own for x in pair) and all(
-        can_be_a_line(x) and (x not in own or len(c.norm(x["text"])) < WHOLE) for x in pair)
+        can_be_a_line(x) and (five_digits or x not in own or len(c.norm(x["text"])) < WHOLE) for x in pair)
 
 
 def expand_candidates(s1):
