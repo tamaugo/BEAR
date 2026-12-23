@@ -4,7 +4,7 @@
 On 30 parts HY4 Flash gave the same finished lines as Gemini 3.5 Flash, at 0.007p a check instead of 0.30p.
 Neither Jev 1.16 nor Gemini Decision 2 got more part numbers right than Jev 1.13.
 
-On the fixed 80-part baseline (23 Dec, below) HY4 Flash got 54 parts fully right against 53, and cost about 0.11p a
+On the fixed 80-part baseline (23 Dec, below) HY4 Flash got 57 parts fully right against 56, and cost about 0.11p a
 part against 0.33p. It also let through two bad matches that Gemini 3.5 Flash stopped. The owner accepted that.
 
 Follows the [9 Dec model search](2026-12-09-openrouter-model-search.md), which found HY4 Flash. Tracked in #149.
@@ -85,9 +85,12 @@ can fix that. #184 (keep a clearly read number) is the related issue.
 The same 80 parts, 40 from the exam cars and 40 others, run with each photo check and marked the same way (side and
 location words ignored). Totals only.
 
+A maker's number printed or moulded on a part counts as its part number. Three answers that had left one out were
+corrected, which moved both scores up by 3 (from 53 and 54).
+
 | | Gemini 3.5 Flash | HY4 Flash |
 |---|---:|---:|
-| Fully right (of 80) | 53 | 54 |
+| Fully right (of 80) | 56 | 57 |
 | Model cost per part, all steps | 0.33p | about 0.11p |
 
 The photo check answered differently on 3 parts: one was gained, and two were bad matches that Gemini 3.5 Flash had
