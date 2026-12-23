@@ -1,136 +1,697 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BEAR parts database</title><link rel="icon" href="data:,">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BEAR parts database</title>
+<link rel="icon" href="data:,">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f6f4,#161615);--card:light-dark(#fff,#20201e);--ink:light-dark(#1d1d1b,#ecebe7);
---dim:light-dark(#62615c,#a3a199);--line:light-dark(#dddcd6,#383733);--hot:light-dark(#1c5fb0,#83b7f5);--good:light-dark(#1d7a42,#72cf95);--bad:light-dark(#b3261e,#ff9a91)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
-header{padding:16px 20px 0}h1{font-size:20px;margin:0 0 10px}main{padding:14px 20px 90px}
-nav button{border:0;background:none;padding:8px 2px;margin-right:20px;color:var(--dim);border-bottom:2px solid transparent}
-nav button[aria-selected=true]{color:var(--ink);border-color:var(--hot);font-weight:600}
-button,select,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--hot);outline-offset:1px}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-.row select,.row input,.btn{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;text-decoration:none;color:inherit}
-#search{flex:1 1 220px}.dim{color:var(--dim)}
-#totals{display:flex;flex-wrap:wrap;gap:6px 26px;margin-bottom:14px}#totals b{font-size:20px;font-variant-numeric:tabular-nums;margin-right:5px}
-.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
-table{border-collapse:collapse;width:100%}#parts table{table-layout:fixed;min-width:1720px}th{text-align:left;font-size:13px;color:var(--dim);font-weight:600}
-th,td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
-td input:not([type=checkbox]),td select{width:100%;border:1px solid transparent;background:transparent;border-radius:4px;padding:5px}
-td select option{background:var(--card)}td input:hover,td select:hover{border-color:var(--line)}
-td input:focus{background:var(--bg)}.saved{box-shadow:inset 0 0 0 2px var(--good)}
-.num{font-family:ui-monospace,monospace;font-size:13px}td img{width:52px;height:52px;object-fit:cover;border-radius:4px;display:block;cursor:zoom-in}
-#bulk{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 20px;margin:0}
-body.matching{height:100dvh;overflow:hidden;display:flex;flex-direction:column}body.matching main{flex:1;min-height:0;padding:0}
-#match{height:100%;display:flex;flex-direction:column;border-top:1px solid var(--line)}#match .bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:9px 16px;background:var(--card);border-bottom:1px solid var(--line)}
-#match .bar select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:340px}#m-done{flex:1 1 180px}#m-track{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px}#m-fill{height:100%;background:var(--good);width:0}
-button:disabled{opacity:.45;cursor:default}kbd{font:12px ui-monospace,monospace;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:5px}
-.panes{flex:1;min-height:0;display:grid;grid-template-columns:170px minmax(0,1fr) 400px}.panes>*{min-height:0}
-#strip{overflow-y:auto;border-right:1px solid var(--line);padding:6px}.thumb{position:relative;display:block;width:100%;border:3px solid transparent;border-radius:8px;background:none;padding:3px;text-align:center;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
-.thumb img{width:100%;height:110px;object-fit:contain;display:block}.thumb[aria-current=true]{border-color:var(--hot);color:var(--ink)}.thumb.no img{opacity:.3}
-.tag{display:block;font-size:12px;color:var(--good);font-weight:600}.no .tag{color:var(--dim)}
-#stage{display:flex;flex-direction:column;background:light-dark(#e6e5e0,#0f0f0e)}#stage>.view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}#stage img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}
-#stage .bar button[aria-pressed=true]{border-color:var(--good);color:var(--good);font-weight:600}#m-says{flex:1 1 100%;min-height:22px}
-#lines{display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--card)}#lines .find{padding:10px;border-bottom:1px solid var(--line);display:grid;gap:7px}#lines .find input[type=search]{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 10px;width:100%}
-#m-lines{overflow-y:auto;flex:1}.line{display:flex;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;background:none;padding:9px 10px;align-items:center}
-.line[aria-current=true]{border-left-color:var(--hot);background:var(--bg)}.line>span:first-child{flex:1;min-width:0}.line b{display:block;font-weight:600}.line .num{display:block;font-size:14px}.line img{width:54px;height:54px;object-fit:cover;border-radius:4px}.line .none{color:var(--bad);font-size:13px;white-space:nowrap}
-#suggestions{height:100%;display:flex;flex-direction:column;border-top:1px solid var(--line)}#suggestions .bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:9px 16px;background:var(--card);border-bottom:1px solid var(--line)}
-#suggestions .bar select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:380px}#s-progress{flex:1 1 220px}#s-track{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px}#s-fill{height:100%;background:var(--good);width:0}#s-problems{flex:1 1 100%;color:var(--bad)}#s-problems:empty{display:none}
-#s-card{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 400px}#s-photos{display:flex;flex-direction:column;min-height:0;background:light-dark(#e6e5e0,#0f0f0e)}#s-view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}#s-view img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}
-#s-strip{display:flex;overflow-x:auto;background:var(--card);border-top:1px solid var(--line);padding:6px}#s-strip .thumb{flex:0 0 120px}#s-strip .thumb img{height:84px}
-#s-line{overflow-y:auto;padding:18px;border-left:1px solid var(--line);background:var(--card)}#s-line h2{font-size:19px;margin:0 0 4px}#s-line dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:16px 0}#s-line dt{color:var(--dim)}#s-line dd{margin:0;overflow-wrap:anywhere}#s-line dd.num{font-size:17px}
-#s-why{margin:14px 0;padding:10px 12px 10px 28px;border:1px solid var(--bad);border-radius:6px;color:var(--bad)}#s-says{min-height:44px}#s-line .row{margin:0 0 10px}#s-line .row .btn{flex:1 1 140px;padding:10px}#s-yes{border-color:var(--good)!important;color:var(--good)!important;font-weight:600}#s-main[aria-pressed=true]{border-color:var(--good);color:var(--good);font-weight:600}
-#check{height:100%;display:flex;flex-direction:column;border-top:1px solid var(--line)}#check>.bar,#c-tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:9px 16px;background:var(--card);border-bottom:1px solid var(--line)}
-#check>.bar select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:380px}#c-progress{flex:1 1 260px}#c-track{display:flex;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px}#c-fill{background:var(--good)}#c-fill-skipped{background:var(--dim)}
-#c-card{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 440px}#c-photos{display:flex;flex-direction:column;min-height:0;min-width:0}#c-view{position:relative;flex:1;min-height:0;overflow:hidden;background:light-dark(#e6e5e0,#0f0f0e);cursor:grab;touch-action:none;user-select:none}#c-view:active{cursor:grabbing}
-#c-view img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0}#c-view p{text-align:center;margin-top:60px;color:var(--bad)}#c-tools{padding:7px 12px;border-width:1px 0 0}#c-tools .btn{min-width:44px}#c-fit{font-variant-numeric:tabular-nums}
-#c-strip{display:flex;overflow-x:auto;background:var(--card);border-top:1px solid var(--line);padding:6px}#c-strip .thumb{flex:0 0 120px}#c-strip .thumb img{height:72px}
-#c-line{overflow-y:auto;padding:14px 18px;border-left:1px solid var(--line);background:var(--card)}#c-line h2{font-size:14px;margin:12px 0 4px}#c-where{color:var(--dim)}#c-where[data-said=yes]{color:var(--good);font-weight:600}#c-where[data-said=skipped]{color:var(--ink);font-weight:600}
-#c-title{overflow-wrap:anywhere}#c-line dl{display:grid;grid-template-columns:64px 1fr;gap:2px 12px;margin:8px 0 0}#c-line dt{color:var(--dim)}#c-line dd{margin:0;overflow-wrap:anywhere}#c-answer{display:grid;grid-template-columns:64px 1fr;gap:7px 12px;align-items:center}#c-answer label{color:var(--dim)}
-#c-answer input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px}#c-answer input.num{font-size:17px}#c-answer input.differs{border-color:var(--hot);box-shadow:inset 3px 0 0 var(--hot)}#c-line .row{margin:0 0 8px}#c-line .row .btn{flex:1 1 auto;padding:9px 6px;white-space:nowrap}#c-line .row .btn[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
-#c-says{min-height:22px;margin:8px 0}#c-yes{border-color:var(--good)!important;color:var(--good)!important;font-weight:600}#c-line .keys{font-size:13px;line-height:1.8;margin:4px 0 0}
-#m-empty,#s-empty,#c-empty{padding:60px 20px;text-align:center}#dropping{position:fixed;inset:12px;border:3px dashed var(--hot);border-radius:14px;background:var(--bg);opacity:.93;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:600;pointer-events:none;z-index:5}
-dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh}dialog img{display:block;max-width:96vw;max-height:94vh}
-#msg{position:fixed;top:14px;right:14px;max-width:min(560px,calc(100vw - 28px));background:var(--bad);color:light-dark(#fff,#111);padding:10px 14px;border-radius:6px}
-[hidden]{display:none!important}@media(max-width:900px){body.matching{height:auto;overflow:auto;display:block}.panes{display:block}#strip{display:flex;overflow-x:auto}.thumb{flex:0 0 110px}#stage>.view{height:45vh}#s-card{display:block}#s-view{height:45vh}#c-card{display:block}#c-view{height:45vh;flex:none}#m-lines{max-height:60vh}header,main{padding-left:12px;padding-right:12px}}
-</style></head><body>
-<header><h1>BEAR parts database</h1><nav role="tablist">
-<button role="tab" data-tab="parts">Parts</button><button role="tab" data-tab="match">Match photos</button><button role="tab" data-tab="suggestions">Check suggestions</button><button role="tab" data-tab="check">Check parts</button><button role="tab" data-tab="changes">Changes</button></nav></header>
+/* ---- colours and basics ---- */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f6f4, #161615);
+  --card: light-dark(#fff, #20201e);
+  --behind-photo: light-dark(#e6e5e0, #0f0f0e);
+  --ink: light-dark(#1d1d1b, #ecebe7);
+  --dim: light-dark(#62615c, #a3a199);
+  --line: light-dark(#dddcd6, #383733);
+  --hot: light-dark(#1c5fb0, #83b7f5);
+  --good: light-dark(#1d7a42, #72cf95);
+  --bad: light-dark(#b3261e, #ff9a91);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+header { padding: 16px 20px 0; }
+h1 { font-size: 20px; margin: 0 0 10px; }
+main { padding: 14px 20px 90px; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+nav { display: flex; flex-wrap: wrap; }
+nav button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 8px 2px; margin-right: 20px; color: var(--dim); }
+nav button[aria-selected=true] { color: var(--ink); border-color: var(--hot); font-weight: 600; }
+
+/* ---- shared by every tab ---- */
+.btn, .row select, .row input, .bar select {
+  background: var(--card); color: inherit; text-decoration: none;
+  border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px;
+}
+.btn[aria-pressed=true] { border-color: var(--good); color: var(--good); font-weight: 600; }
+.btn.yes { border-color: var(--good); color: var(--good); font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.dim { color: var(--dim); }
+.num { font-family: ui-monospace, monospace; font-size: 13px; }
+kbd {
+  font: 12px ui-monospace, monospace; color: var(--dim);
+  border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-left: 5px;
+}
+.empty { padding: 60px 20px; text-align: center; }
+#msg {
+  position: fixed; top: 14px; right: 14px; max-width: min(560px, calc(100vw - 28px));
+  background: var(--bad); color: light-dark(#fff, #111); padding: 10px 14px; border-radius: 6px;
+}
+dialog { border: 0; padding: 0; background: #000; max-width: 96vw; max-height: 96vh; }
+dialog img { display: block; max-width: 96vw; max-height: 94vh; }
+
+/* ---- Parts and Changes: tables ---- */
+#totals { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-bottom: 14px; }
+#totals b { font-size: 20px; font-variant-numeric: tabular-nums; margin-right: 5px; }
+#search { flex: 1 1 220px; }
+.wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; }
+#parts table { table-layout: fixed; min-width: 1740px; }
+th { text-align: left; font-size: 13px; color: var(--dim); font-weight: 600; }
+th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+td input:not([type=checkbox]), td select {
+  width: 100%; border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 5px;
+}
+td select option { background: var(--card); }
+td input:hover, td select:hover { border-color: var(--line); }
+td input:focus { background: var(--bg); }
+td img { width: 52px; height: 52px; object-fit: cover; border-radius: 4px; display: block; cursor: zoom-in; }
+.saved { box-shadow: inset 0 0 0 2px var(--good); }
+#bulk { position: fixed; inset: auto 0 0; background: var(--card); border-top: 1px solid var(--line); padding: 10px 20px; margin: 0; }
+
+/* ---- Match photos, Check suggestions and Check parts: fill the window ---- */
+body.full-height { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+body.full-height main { flex: 1; min-height: 0; padding: 0; }
+.photo-tab { height: 100%; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.bar {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  padding: 9px 16px; background: var(--card); border-bottom: 1px solid var(--line);
+}
+.bar select { max-width: min(380px, 100%); }
+.progress { flex: 1 1 220px; }
+.track { display: flex; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 4px; }
+.track > * { background: var(--good); }
+.photos { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--behind-photo); }
+.view { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.view > img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+.thumb {
+  position: relative; display: block; width: 100%; padding: 3px; text-align: center; overflow-wrap: anywhere;
+  border: 3px solid transparent; border-radius: 8px; background: none; font-size: 12px; color: var(--dim);
+}
+.thumb img { width: 100%; height: 110px; object-fit: contain; display: block; }
+.thumb[aria-current=true] { border-color: var(--hot); color: var(--ink); }
+.thumb.no img { opacity: .3; }
+.tag { display: block; font-size: 12px; color: var(--good); font-weight: 600; }
+.no .tag { color: var(--dim); }
+
+/* ---- Match photos ---- */
+.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 170px minmax(0, 1fr) 400px; }
+.panes > * { min-height: 0; }
+#strip { overflow-y: auto; border-right: 1px solid var(--line); padding: 6px; }
+#m-says { flex: 1 1 100%; min-height: 22px; }
+#lines { display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--card); }
+#lines .find { padding: 10px; border-bottom: 1px solid var(--line); display: grid; gap: 7px; }
+#m-search { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 7px 10px; }
+#m-lines { overflow-y: auto; flex: 1; }
+.line {
+  display: flex; gap: 10px; align-items: center; width: 100%; padding: 9px 10px; text-align: left; background: none;
+  border: 0; border-bottom: 1px solid var(--line); border-left: 4px solid transparent;
+}
+.line[aria-current=true] { border-left-color: var(--hot); background: var(--bg); }
+.line > span:first-child { flex: 1; min-width: 0; }
+.line b { display: block; font-weight: 600; }
+.line .num { display: block; font-size: 14px; }
+.line img { width: 54px; height: 54px; object-fit: cover; border-radius: 4px; }
+.line .none { color: var(--bad); font-size: 13px; white-space: nowrap; }
+#dropping {
+  position: fixed; inset: 12px; z-index: 5; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  border: 3px dashed var(--hot); border-radius: 14px; background: var(--bg); opacity: .93; font-size: 19px; font-weight: 600;
+}
+
+/* ---- Check suggestions and Check parts: one line at a time ---- */
+.card { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 400px; }
+.thumbs { display: flex; overflow-x: auto; background: var(--card); border-top: 1px solid var(--line); padding: 6px; }
+.thumbs .thumb { flex: 0 0 120px; }
+.thumbs .thumb img { height: 84px; }
+.side { overflow-y: auto; padding: 18px; border-left: 1px solid var(--line); background: var(--card); }
+.side h2 { font-size: 19px; margin: 0 0 4px; }
+.side dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 16px 0; }
+.side dt { color: var(--dim); }
+.side dd { margin: 0; overflow-wrap: anywhere; }
+.side .row { margin: 0 0 10px; }
+.side .row .btn { flex: 1 1 140px; padding: 10px; }
+
+/* ---- Check suggestions ---- */
+#s-problems { flex: 1 1 100%; color: var(--bad); }
+#s-problems:empty { display: none; }
+#s-line dd.num { font-size: 17px; }
+#s-why { margin: 14px 0; padding: 10px 12px 10px 28px; border: 1px solid var(--bad); border-radius: 6px; color: var(--bad); }
+#s-says { min-height: 44px; }
+
+/* ---- Check parts ---- */
+#c-fill-skipped { background: var(--dim); }
+#c-card { grid-template-columns: minmax(0, 1fr) 440px; }
+#c-view { position: relative; overflow: hidden; cursor: grab; user-select: none; }
+#c-view:active { cursor: grabbing; }
+#c-view img { position: absolute; inset: 0; width: 100%; height: 100%; cursor: inherit; transform-origin: 0 0; }
+#c-view p { color: var(--bad); }
+#c-tools { padding: 7px 12px; border-width: 1px 0 0; }
+#c-tools .btn { min-width: 44px; }
+#c-fit { font-variant-numeric: tabular-nums; }
+#c-strip .thumb img { height: 72px; }
+#c-line { padding: 14px 18px; }
+#c-line h2 { font-size: 14px; margin: 12px 0 4px; }
+#c-line dl, #c-answer { display: grid; grid-template-columns: 64px 1fr; gap: 2px 12px; margin: 8px 0 0; }
+#c-where { color: var(--dim); }
+#c-where[data-said=yes] { color: var(--good); font-weight: 600; }
+#c-where[data-said=skipped] { color: var(--ink); font-weight: 600; }
+#c-title { overflow-wrap: anywhere; }
+#c-answer { row-gap: 7px; margin: 0; align-items: center; }
+#c-answer label { color: var(--dim); }
+#c-answer input { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+#c-answer .num { font-size: 17px; }
+#c-answer .differs { border-color: var(--hot); box-shadow: inset 3px 0 0 var(--hot); }
+#c-line .row { margin: 0 0 8px; }
+#c-line .row .btn { flex: 1 1 auto; padding: 9px 6px; white-space: nowrap; }
+#c-line .btn[aria-pressed=true] { border-color: var(--hot); color: var(--hot); }
+#c-says { min-height: 22px; margin: 8px 0; }
+#c-keys { font-size: 13px; line-height: 1.8; margin: 4px 0 0; }
+
+/* ---- a phone or a narrow window: everything in one column ---- */
+@media (max-width: 900px) {
+  header, main { padding-left: 12px; padding-right: 12px; }
+  body.full-height { height: auto; overflow: auto; display: block; }
+  .panes, .card { display: block; }
+  .view { height: 45vh; }
+  #c-view { flex: none; }
+  .thumb { flex: 0 0 110px; }
+  #strip { display: flex; overflow-x: auto; }
+  #m-lines { max-height: 60vh; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>BEAR parts database</h1>
+  <nav role="tablist">
+    <button role="tab" data-tab="parts">Parts</button>
+    <button role="tab" data-tab="match">Match photos</button>
+    <button role="tab" data-tab="suggestions">Check suggestions</button>
+    <button role="tab" data-tab="check">Check parts</button>
+    <button role="tab" data-tab="changes">Changes</button>
+  </nav>
+</header>
+
 <main>
-<section id="parts"><div id="totals"></div>
-<div class="row"><input id="search" type="search" placeholder="Search name, number, folder, notes" aria-label="Search">
-<select id="f-car" aria-label="Car"></select><select id="f-folder" aria-label="Folder"></select><select id="f-use_for" aria-label="Use for"></select><select id="f-number_on_photo" aria-label="Number on photo"></select>
-<select id="f-has" aria-label="Number in title"><option value="">With or without a number</option><option value="y">Number in the title</option><option value="n">No number in the title</option></select>
-<a class="btn" href="/api/parts.csv">Download for Excel</a></div>
-<div class="wrap"><table><thead><tr><th style="width:36px"><input type="checkbox" id="all" aria-label="Tick every part shown"></th><th style="width:66px">Photo</th><th>Part name</th><th style="width:225px">Part number</th><th style="width:84px">Price</th><th style="width:130px">Car</th><th style="width:215px">Folder</th><th style="width:140px">Use for</th><th style="width:140px">Number on photo</th><th style="width:76px">Checked</th><th style="width:170px">Notes</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<section id="match" hidden>
-<div class="bar"><select id="m-folder" aria-label="Photo folder"></select><div id="m-done"><span id="m-count"></span><div id="m-track"><div id="m-fill"></div></div></div>
-<button class="btn" id="m-open">Add folders<kbd>O</kbd></button><button class="btn" id="find">Look for new photos</button><a class="btn" id="m-zip">Download main photos<kbd>S</kbd></a><input type="file" id="m-pick" webkitdirectory multiple hidden></div>
-<div id="m-empty" hidden>No photos yet. Drag folders of part photos onto this page, or press Add folders.</div>
-<div class="panes"><div id="strip"></div>
-<div id="stage"><div class="view"><img id="m-big" alt=""></div><div class="bar"><div id="m-says"></div>
-<button class="btn" id="m-match">Match to line<kbd>X</kbd></button><button class="btn" id="m-main">Main photo<kbd>M</kbd></button><button class="btn" id="m-no">Not needed<kbd>N</kbd></button></div></div>
-<div id="lines"><div class="find"><input type="search" id="m-search" placeholder="Search lines" aria-label="Search lines"><label><input type="checkbox" id="m-all"> Show lines from every folder</label><span class="dim">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd> &nbsp; Next line with no photo <kbd>Enter</kbd></span></div><div id="m-lines"></div></div></div></section>
-<section id="suggestions" hidden>
-<div class="bar"><select id="s-folder" aria-label="Folder"></select><div id="s-progress"><span id="s-count"></span><div id="s-track"><div id="s-fill"></div></div></div><button class="btn" id="s-undo">Undo last answer<kbd>U</kbd></button><div id="s-problems"></div></div>
-<div id="s-empty" hidden>No suggestions yet. They are files in the <code>suggestions</code> folder, next to the photos.</div>
-<div id="s-card"><div id="s-photos"><div id="s-view"><img id="s-big" alt=""><span id="s-none" class="dim">No photo was suggested</span></div><div id="s-strip"></div></div>
-<div id="s-line"><h2 id="s-name"></h2><div id="s-title" class="dim"></div><ul id="s-why"></ul>
-<dl><dt>Line's number</dt><dd class="num" id="s-number"></dd><dt>Read off photo</dt><dd class="num" id="s-read"></dd><dt>Price</dt><dd id="s-price"></dd><dt>Folder</dt><dd id="s-from"></dd></dl>
-<p id="s-says"></p><div class="row"><button class="btn" id="s-yes">Yes<kbd>Y</kbd></button><button class="btn" id="s-no">No<kbd>N</kbd></button></div>
-<div class="row"><button class="btn" id="s-main">Main photo<kbd>M</kbd></button><button class="btn" id="s-out">Leave out<kbd>X</kbd></button></div>
-<p class="dim">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd></p></div></div></section>
-<section id="check" hidden>
-<div class="bar"><select id="c-folder" aria-label="Folder to check"></select><div id="c-progress"><span id="c-count"></span><div id="c-track"><div id="c-fill"></div><div id="c-fill-skipped"></div></div></div><button class="btn" id="c-next-skipped">Next skipped line<kbd>K</kbd></button><button class="btn" id="c-undo">Undo last answer<kbd>U</kbd></button></div>
-<div id="c-empty" hidden>No line has a photo yet. Match some in Match photos or Check suggestions first.</div>
-<div id="c-card"><div id="c-photos"><div id="c-view"></div>
-<div id="c-tools"><button class="btn" id="c-out" aria-label="Zoom out">&minus;</button><button class="btn" id="c-fit" title="Show the whole photo">100%</button><button class="btn" id="c-in" aria-label="Zoom in">+</button><span class="dim">Scroll to zoom, drag to move <kbd>+</kbd><kbd>-</kbd><kbd>0</kbd></span></div><div id="c-strip"></div></div>
-<div id="c-line"><div id="c-where"></div>
-<h2>Original listing</h2><div id="c-title"></div><dl><dt>Name</dt><dd id="c-was-name"></dd><dt>Number</dt><dd class="num" id="c-was-number"></dd><dt>Price</dt><dd id="c-was-price"></dd><dt>Sheet</dt><dd class="dim" id="c-from"></dd></dl>
-<h2>Right answer</h2><div id="c-answer"><label for="c-name">Name</label><input id="c-name" autocomplete="off"><label for="c-number">Number</label><input id="c-number" class="num" autocomplete="off" spellcheck="false" placeholder="no number"><label for="c-price">Price £</label><input id="c-price" inputmode="decimal" autocomplete="off"><label for="c-notes">Note</label><input id="c-notes" autocomplete="off" placeholder="Such as why you skipped it"></div>
-<h2 id="c-ask">Can the part number be read in the main photo?</h2><div class="row" role="group" aria-labelledby="c-ask"><button class="btn" id="c-readable">Readable<kbd>1</kbd></button><button class="btn" id="c-hard">Hard to read<kbd>2</kbd></button><button class="btn" id="c-nonumber">No number<kbd>3</kbd></button></div>
-<p id="c-says" role="status"></p><div class="row"><button class="btn" id="c-yes">Confirm<kbd>Y</kbd></button><button class="btn" id="c-skip">Skip<kbd>S</kbd></button></div>
-<p class="dim keys">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd> &nbsp; Type in the boxes <kbd>E</kbd>, then <kbd>Enter</kbd> to go back to the keys</p></div></div></section>
-<section id="changes" hidden><div class="wrap"><table><thead><tr><th>When</th><th>What</th><th>Box</th><th>Was</th><th>Now</th><th></th></tr></thead><tbody id="log"></tbody></table></div></section>
+<section id="parts">
+  <div id="totals"></div>
+  <div class="row">
+    <input id="search" type="search" placeholder="Search name, number, folder, notes" aria-label="Search">
+    <select id="f-car" aria-label="Car"></select>
+    <select id="f-folder" aria-label="Folder"></select>
+    <select id="f-use_for" aria-label="Use for"></select>
+    <select id="f-number_on_photo" aria-label="Number on photo"></select>
+    <select id="f-has" aria-label="Number in title">
+      <option value="">With or without a number</option>
+      <option value="y">Number in the title</option>
+      <option value="n">No number in the title</option>
+    </select>
+    <a class="btn" href="/api/parts.csv">Download for Excel</a>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr>
+        <th style="width:36px"><input type="checkbox" id="all" aria-label="Tick every part shown"></th>
+        <th style="width:66px">Photo</th>
+        <th>Part name</th>
+        <th style="width:225px">Part number</th>
+        <th style="width:84px">Price</th>
+        <th style="width:130px">Car</th>
+        <th style="width:215px">Folder</th>
+        <th style="width:140px">Use for</th>
+        <th style="width:160px">Number on photo</th>
+        <th style="width:76px">Checked</th>
+        <th style="width:170px">Notes</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="match" class="photo-tab" hidden>
+  <div class="bar">
+    <select id="m-folder" aria-label="Photo folder"></select>
+    <div class="progress"><span id="m-count"></span><div class="track"><div id="m-fill"></div></div></div>
+    <button class="btn" id="m-open">Add folders<kbd>O</kbd></button>
+    <button class="btn" id="find">Look for new photos</button>
+    <a class="btn" id="m-zip">Download main photos<kbd>S</kbd></a>
+    <input type="file" id="m-pick" webkitdirectory multiple hidden>
+  </div>
+  <div class="empty" id="m-empty" hidden>No photos yet. Drag folders of part photos onto this page, or press Add folders.</div>
+  <div class="panes">
+    <div id="strip"></div>
+    <div class="photos">
+      <div class="view"><img id="m-big" alt=""></div>
+      <div class="bar">
+        <div id="m-says"></div>
+        <button class="btn" id="m-match">Match to line<kbd>X</kbd></button>
+        <button class="btn" id="m-main">Main photo<kbd>M</kbd></button>
+        <button class="btn" id="m-no">Not needed<kbd>N</kbd></button>
+      </div>
+    </div>
+    <div id="lines">
+      <div class="find">
+        <input type="search" id="m-search" placeholder="Search lines" aria-label="Search lines">
+        <label><input type="checkbox" id="m-all"> Show lines from every folder</label>
+        <span class="dim">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd> &nbsp; Next line with no photo <kbd>Enter</kbd></span>
+      </div>
+      <div id="m-lines"></div>
+    </div>
+  </div>
+</section>
+
+<section id="suggestions" class="photo-tab" hidden>
+  <div class="bar">
+    <select id="s-folder" aria-label="Folder"></select>
+    <div class="progress"><span id="s-count"></span><div class="track"><div id="s-fill"></div></div></div>
+    <button class="btn" id="s-undo">Undo last answer<kbd>U</kbd></button>
+    <div id="s-problems"></div>
+  </div>
+  <div class="empty" id="s-empty" hidden>No suggestions yet. They are files in the <code>suggestions</code> folder, next to the photos.</div>
+  <div class="card" id="s-card">
+    <div class="photos">
+      <div class="view"><img id="s-big" alt=""><span id="s-none" class="dim">No photo was suggested</span></div>
+      <div class="thumbs" id="s-strip"></div>
+    </div>
+    <div class="side" id="s-line">
+      <h2 id="s-name"></h2>
+      <div id="s-title" class="dim"></div>
+      <ul id="s-why"></ul>
+      <dl>
+        <dt>Line's number</dt><dd class="num" id="s-number"></dd>
+        <dt>Read off photo</dt><dd class="num" id="s-read"></dd>
+        <dt>Price</dt><dd id="s-price"></dd>
+        <dt>Folder</dt><dd id="s-from"></dd>
+      </dl>
+      <p id="s-says"></p>
+      <div class="row">
+        <button class="btn yes" id="s-yes">Yes<kbd>Y</kbd></button>
+        <button class="btn" id="s-no">No<kbd>N</kbd></button>
+      </div>
+      <div class="row">
+        <button class="btn" id="s-main">Main photo<kbd>M</kbd></button>
+        <button class="btn" id="s-out">Leave out<kbd>X</kbd></button>
+      </div>
+      <p class="dim">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd></p>
+    </div>
+  </div>
+</section>
+
+<section id="check" class="photo-tab" hidden>
+  <div class="bar">
+    <select id="c-folder" aria-label="Folder to check"></select>
+    <div class="progress"><span id="c-count"></span><div class="track"><div id="c-fill"></div><div id="c-fill-skipped"></div></div></div>
+    <button class="btn" id="c-next-skipped">Next skipped line<kbd>K</kbd></button>
+    <button class="btn" id="c-undo">Undo last answer<kbd>U</kbd></button>
+  </div>
+  <div class="empty" id="c-empty" hidden>No line has a photo yet. Match some in Match photos or Check suggestions first.</div>
+  <div class="card" id="c-card">
+    <div class="photos">
+      <div class="view" id="c-view"></div>
+      <div class="bar" id="c-tools">
+        <button class="btn" id="c-out" aria-label="Zoom out">&minus;</button>
+        <button class="btn" id="c-fit" title="Show the whole photo">100%</button>
+        <button class="btn" id="c-in" aria-label="Zoom in">+</button>
+        <span class="dim">Scroll to zoom, drag to move <kbd>+</kbd><kbd>-</kbd><kbd>0</kbd></span>
+      </div>
+      <div class="thumbs" id="c-strip"></div>
+    </div>
+    <div class="side" id="c-line">
+      <div id="c-where"></div>
+      <h2>Original listing</h2>
+      <div id="c-title"></div>
+      <dl>
+        <dt>Name</dt><dd id="c-was-name"></dd>
+        <dt>Number</dt><dd class="num" id="c-was-number"></dd>
+        <dt>Price</dt><dd id="c-was-price"></dd>
+        <dt>Sheet</dt><dd class="dim" id="c-from"></dd>
+      </dl>
+      <h2>Right answer</h2>
+      <div id="c-answer">
+        <label for="c-name">Name</label><input id="c-name" autocomplete="off">
+        <label for="c-number">Number</label><input id="c-number" class="num" autocomplete="off" spellcheck="false" placeholder="no number">
+        <label for="c-price">Price £</label><input id="c-price" inputmode="decimal" autocomplete="off">
+        <label for="c-notes">Note</label><input id="c-notes" autocomplete="off" placeholder="Such as why you skipped it">
+      </div>
+      <h2 id="c-ask">Can the part number be read in the main photo?</h2>
+      <div class="row" role="group" aria-labelledby="c-ask">
+        <button class="btn" id="c-readable">Readable<kbd>1</kbd></button>
+        <button class="btn" id="c-hard">Hard to read<kbd>2</kbd></button>
+        <button class="btn" id="c-nonumber">No number<kbd>3</kbd></button>
+      </div>
+      <p id="c-says" role="status"></p>
+      <div class="row">
+        <button class="btn yes" id="c-yes">Confirm<kbd>Y</kbd></button>
+        <button class="btn" id="c-skip">Skip<kbd>S</kbd></button>
+      </div>
+      <p class="dim" id="c-keys">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd> &nbsp; Type in the boxes <kbd>E</kbd>, then <kbd>Enter</kbd> to go back to the keys</p>
+    </div>
+  </div>
+</section>
+
+<section id="changes" hidden>
+  <div class="wrap">
+    <table>
+      <thead><tr><th>When</th><th>What</th><th>Box</th><th>Was</th><th>Now</th><th></th></tr></thead>
+      <tbody id="log"></tbody>
+    </table>
+  </div>
+</section>
 </main>
-<div id="bulk" class="row" hidden><b id="ticked"></b><span>Use for</span><select id="b-use_for" aria-label="Use for, ticked parts"></select><span>Number on photo</span><select id="b-number_on_photo" aria-label="Number on photo, ticked parts"></select><button class="btn" id="untick">Untick all</button></div>
-<dialog id="big"><img alt="Part photo, full size"></dialog><div id="dropping" hidden>Drop the folders to add their photos</div><div id="msg" role="alert" hidden></div>
-<script src="/match.js"></script><script src="/suggestions.js"></script><script src="/check.js"></script>
+
+<div id="bulk" class="row" hidden>
+  <b id="ticked"></b>
+  <span>Use for</span><select id="b-use_for" aria-label="Use for, ticked parts"></select>
+  <span>Number on photo</span><select id="b-number_on_photo" aria-label="Number on photo, ticked parts"></select>
+  <button class="btn" id="untick">Untick all</button>
+</div>
+<dialog id="big"><img alt="Part photo, full size"></dialog>
+<div id="dropping" hidden>Drop the folders to add their photos</div>
+<div id="msg" role="alert" hidden></div>
+
+<script src="/match.js"></script>
+<script src="/suggestions.js"></script>
+<script src="/check.js"></script>
 <script>
-const $=s=>document.querySelector(s),WORDS={part_name:'part name',part_number:'part number',use_for:'use for',number_on_photo:'number on photo',part_id:'part',label:'photo label',is_main:'main photo',suggested_photos:'suggested photos'};
-let D,ticked=new Set(),shown=[];
-const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
-const options=(sel,list,first)=>{const was=sel.value;sel.replaceChildren(...(first?[new Option(first,'')]:[]),...list.map(x=>Array.isArray(x)?new Option(x[0],x[1]):new Option(x,x)));if([...sel.options].some(o=>o.value===was))sel.value=was};
-let hide;const problem=t=>{$('#msg').textContent=t;$('#msg').hidden=false;clearTimeout(hide);hide=setTimeout(()=>$('#msg').hidden=true,6000)};
-async function post(url,body){try{const r=await fetch(url,{method:'POST',headers:{'X-BEAR':'1','Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);return j}catch(e){problem('Not saved: '+e.message);return null}}
-async function load(){const r=await fetch('/api/data');D=await r.json();draw()}
-const save=(ids,field,value)=>post('/api/change',{ids,field,value});
-const img=(p)=>{const i=el('img',{src:'/api/photo?id='+p.id,loading:'lazy',alt:p.path.split('/').pop(),tabIndex:0});i.onclick=()=>{$('#big img').src='/api/photo?big=1&id='+p.id;$('#big').showModal()};i.onkeydown=e=>{if(e.key==='Enter')i.onclick()};return i};
-$('#big').onclick=()=>$('#big').close();
-function box(p,f,cls=''){const i=el('input',{value:p[f],className:cls});i.setAttribute('aria-label',(WORDS[f]||f)+' of '+p.title);i.onchange=async()=>{const r=await save([p.id],f,i.value);if(r){p[f]=i.value=r.value;i.classList.add('saved');setTimeout(()=>i.classList.remove('saved'),900);totals()}else i.value=p[f]};return i}
-function choose(p,f){const s=el('select');options(s,D.choices[f]);s.value=p[f];s.setAttribute('aria-label',WORDS[f]+' for '+p.title);s.onchange=async()=>{if(await save([p.id],f,s.value)){p[f]=s.value;totals()}else s.value=p[f]};return s}
-function totals(){const n=f=>D.parts.filter(f).length,withPhoto=new Set(D.photos.map(p=>p.part_id));
-$('#totals').replaceChildren(...[[D.parts.length,'parts'],[n(p=>p.part_number),'with a number in the title'],[n(p=>withPhoto.has(p.id)),'matched to a photo'],[n(p=>p.use_for==='testing'),'for testing'],[n(p=>p.use_for==='exam'),'for the exam'],[n(p=>p.checked==='yes'),'checked'],[D.photos.length,'photos']].map(([a,b])=>el('span',{},el('b',{textContent:a}),b)))}
-function drawRows(){const q=$('#search').value.toLowerCase().split(/\s+/).filter(Boolean),v=id=>$('#f-'+id).value,first=mainPhotos();
-shown=D.parts.filter(p=>(!v('car')||p.car===v('car'))&&(!v('folder')||p.folder===(v('folder')==='-'?'':v('folder')))&&(!v('use_for')||p.use_for===v('use_for'))&&(!v('number_on_photo')||p.number_on_photo===v('number_on_photo'))&&(!v('has')||!!p.part_number===(v('has')==='y'))&&q.every(w=>(p.title+' '+p.part_name+' '+p.part_number+' '+p.folder+' '+p.notes).toLowerCase().includes(w)));
-$('#rows').replaceChildren(...shown.map(p=>{const t=el('input',{type:'checkbox',checked:ticked.has(p.id)});t.setAttribute('aria-label','Tick '+p.title);t.onchange=()=>{t.checked?ticked.add(p.id):ticked.delete(p.id);bulk()};
-const skip=p.checked==='skipped',c=el('input',{type:'checkbox',checked:p.checked==='yes',indeterminate:skip,disabled:p.checked!=='yes',title:skip?'Skipped in Check parts':p.checked==='yes'?'Untick to clear the check':'Confirm this line in Check parts'});c.setAttribute('aria-label',(skip?'Skipped: ':'Checked: ')+p.title);c.onchange=async()=>{if(await save([p.id],'checked','no')){p.checked='no';c.disabled=true;c.title='Confirm this line in Check parts';totals()}else c.checked=true};
-const onPhoto=choose(p,'number_on_photo');if(!first[p.id])Object.assign(onPhoto,{disabled:p.number_on_photo==='not looked',title:'Match a photo first'});
-return el('tr',{title:p.title},...[t,first[p.id]?img(first[p.id]):'',box(p,'part_name'),box(p,'part_number','num'),box(p,'price','num'),p.car,box(p,'folder'),choose(p,'use_for'),onPhoto,c,box(p,'notes')].map(x=>el('td',{},x)))}));
-if(!shown.length)$('#rows').append(el('tr',{},el('td',{colSpan:11,className:'dim',textContent:D.parts.length?'No parts match. Clear the search or a filter.':'No parts yet. Read a listing sheet in first (parts_database/README.md).'})));bulk()}
-function bulk(){$('#bulk').hidden=!ticked.size;$('#ticked').textContent=ticked.size+' ticked';$('#all').checked=shown.length>0&&shown.every(p=>ticked.has(p.id))}
-$('#all').onchange=e=>{shown.forEach(p=>e.target.checked?ticked.add(p.id):ticked.delete(p.id));drawRows()};$('#untick').onclick=()=>{ticked.clear();drawRows()};
-for(const f of['use_for','number_on_photo'])$('#b-'+f).onchange=async e=>{const x=e.target.value;e.target.value='';if(x&&await save([...ticked],f,x)){ticked.clear();load()}};
-function drawLog(){$('#log').replaceChildren(...D.changes.map(c=>{const row=(c.kind==='parts'?D.parts:D.photos).find(r=>r.id===c.row_id),name=id=>{const p=D.parts.find(r=>r.id==id);return p?p.part_name:'(none)'},say=v=>c.field==='part_id'?name(v):v||'(blank)';
-const b=c.undone?'undone':el('button',{className:'btn',textContent:'Undo',onclick:async()=>{const r=await post('/api/undo',{id:c.id});if(!r)return;await load();if(r.left.length)problem('Put back, except for '+r.left.slice(0,3).join(', ')+(r.left.length>3?' and '+(r.left.length-3)+' more':'')+', changed again since. '+(r.left.length>1?'Those are':'That one is')+' now on '+(r.left.length>1?'their':'its')+' own in this list')}});
-const all=[c,...c.also],lines=f=>el('div',{},...all.map(x=>el('div',{textContent:f(x)})));
-return el('tr',{},...[c.changed_at,(row?(row.title||row.path):'#'+c.row_id)+(c.more?', and '+c.more+' more':''),lines(x=>WORDS[x.field]||x.field),lines(x=>say(x.old)),lines(x=>say(x.new)),b].map(x=>el('td',{},x)))}));if(!D.changes.length)$('#log').append(el('tr',{},el('td',{colSpan:6,className:'dim',textContent:'Nothing has been changed yet.'})))}
-function draw(){const uniq=f=>[...new Set(D.parts.map(p=>p[f]))].filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-options($('#f-car'),uniq('car').map(c=>[c+' ('+D.parts.filter(p=>p.car===c).length+')',c]),'All cars');options($('#f-folder'),[['(no folder in the sheet)','-'],...uniq('folder')],'All folders');
-for(const[f,w]of[['use_for','Any use'],['number_on_photo','Number on photo: any']]){options($('#f-'+f),D.choices[f],w);options($('#b-'+f),D.choices[f],'choose')}
-totals();drawRows();drawMatch();drawSuggestions();drawCheck();drawLog()}
-$('#search').oninput=drawRows;document.querySelectorAll('[id^=f-]').forEach(s=>s.onchange=drawRows);
-function tab(t){if(!['parts','match','suggestions','check','changes'].includes(t))t='parts';document.body.classList.toggle('matching',['match','suggestions','check'].includes(t));document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==t);if(t==='match')showPhoto();if(t==='suggestions'&&D)drawSuggestions();if(t==='check'&&D)drawCheck();if(t!=='parts')$('#bulk').hidden=true;else if(D)bulk()}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=async()=>{history.replaceState(null,'','#'+b.dataset.tab);await load();tab(b.dataset.tab)});
-load().then(()=>tab(location.hash.slice(1)));startMatch();startSuggestions();startCheck();
-</script></body></html>
+let D;      // everything in the database, as the server last sent it
+
+// ---- helpers every tab uses ----
+
+const $ = selector => document.querySelector(selector);
+
+function el(tag, props = {}, ...kids) {
+  const made = Object.assign(document.createElement(tag), props);
+  made.append(...kids);
+  return made;
+}
+
+const inOrder = names => [...new Set(names)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+const percent = (n, of) => (of ? n / of * 100 : 0) + '%';
+const firstThree = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '');
+
+// The list from just after one place, going round to the start and stopping before it.
+const roundFrom = (list, at) => [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))];
+
+// Fills a menu, keeping what was chosen. Each choice is its text, or [text, value]; `first` is the text of the blank one.
+function options(menu, choices, first) {
+  const was = menu.value;
+  const made = choices.map(c => Array.isArray(c) ? new Option(...c) : new Option(c, c));
+  menu.replaceChildren(...(first ? [new Option(first, '')] : []), ...made);
+  if (made.some(o => o.value === was)) menu.value = was;
+}
+
+// Fills a tab's folder menu, starting on the folder this browser last had open there.
+function folderMenu(id, keptAs, folders, says, allSays) {
+  const names = inOrder(folders), was = $(id).options.length ? $(id).value : localStorage.getItem(keptAs) ?? '';
+  options($(id), names.map(name => [says(name), name]), allSays);
+  $(id).value = names.includes(was) ? was : '';
+}
+
+// Draws the row of small photos under a large one. say(photo) gives {tag: the words under it, off: whether it is faded}.
+function drawThumbs(id, photos, shown, pick, say) {
+  $(id).replaceChildren(...photos.map(p => {
+    const { tag, off } = say(p);
+    const thumb = el('button', { className: off ? 'thumb no' : 'thumb', onclick: () => pick(p.id) },
+      el('img', { src: '/api/photo?id=' + p.id, alt: '' }), photoName(p), el('span', { className: 'tag', textContent: tag }));
+    thumb.setAttribute('aria-current', p.id === shown);
+    return thumb;
+  }));
+  $(id).querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+// A tab's keys: {key: the button it presses, or what it does}. They wait while state.busy. Only arrows, + and - repeat when held.
+function tabKeys(tab, card, state, keys) {
+  document.addEventListener('keydown', e => {
+    if ($(tab).hidden || $(card).hidden || $('#big').open || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    const key = e.key.toLowerCase(), act = keys[key];
+    if (!act) return;
+    e.preventDefault();
+    if (state.busy || e.repeat && !/^(arrow.*|[-+=])$/.test(key)) return;
+    if (typeof act === 'string') $(act).click();
+    else act();
+  });
+}
+
+let hideProblem;
+function problem(text) {
+  $('#msg').textContent = text;
+  $('#msg').hidden = false;
+  clearTimeout(hideProblem);
+  hideProblem = setTimeout(() => { $('#msg').hidden = true; }, 6000);
+}
+
+async function post(url, body) {
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'X-BEAR': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const answer = await r.json();
+    if (!r.ok) throw Error(answer.error);
+    return answer;
+  } catch (e) {
+    problem('Not saved: ' + e.message);
+    return null;
+  }
+}
+
+const save = (ids, field, value) => post('/api/change', { ids, field, value });
+
+async function load() {
+  D = await (await fetch('/api/data')).json();
+  draw();
+}
+
+// ---- the Parts tab ----
+
+const WORDS = {
+  part_name: 'part name', part_number: 'part number', use_for: 'use for', number_on_photo: 'number on photo',
+  part_id: 'part', label: 'photo label', is_main: 'main photo', suggested_photos: 'suggested photos',
+};
+const ticked = new Set();      // the ids of the parts ticked for a bulk change
+let shown = [];                // the parts the search and filters leave
+
+function totals() {
+  const count = test => D.parts.filter(test).length, withPhoto = new Set(D.photos.map(p => p.part_id));
+  const says = [
+    [D.parts.length, 'parts'],
+    [count(p => p.part_number), 'with a number in the title'],
+    [count(p => withPhoto.has(p.id)), 'matched to a photo'],
+    [count(p => p.use_for === 'testing'), 'for testing'],
+    [count(p => p.use_for === 'exam'), 'for the exam'],
+    [count(p => p.checked === 'yes'), 'checked'],
+    [D.photos.length, 'photos'],
+  ];
+  $('#totals').replaceChildren(...says.map(([n, what]) => el('span', {}, el('b', { textContent: n }), what)));
+}
+
+function drawFilters() {
+  const names = field => inOrder(D.parts.map(p => p[field]).filter(Boolean));
+  options($('#f-car'), names('car').map(c => [c + ' (' + D.parts.filter(p => p.car === c).length + ')', c]), 'All cars');
+  options($('#f-folder'), [['(no folder in the sheet)', '-'], ...names('folder')], 'All folders');
+  for (const [field, any] of [['use_for', 'Any use'], ['number_on_photo', 'Number on photo: any']]) {
+    options($('#f-' + field), D.choices[field], any);
+    options($('#b-' + field), D.choices[field], 'choose');
+  }
+}
+
+function partsShown() {
+  const words = $('#search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const car = $('#f-car').value, folder = $('#f-folder').value, use = $('#f-use_for').value;
+  const onPhoto = $('#f-number_on_photo').value, has = $('#f-has').value;
+  return D.parts.filter(p => {
+    const text = [p.title, p.part_name, p.part_number, p.folder, p.notes].join(' ').toLowerCase();
+    return (!car || p.car === car)
+      && (!folder || p.folder === (folder === '-' ? '' : folder))
+      && (!use || p.use_for === use)
+      && (!onPhoto || p.number_on_photo === onPhoto)
+      && (!has || !!p.part_number === (has === 'y'))
+      && words.every(w => text.includes(w));
+  });
+}
+
+function drawRows() {
+  const main = mainPhotos();
+  shown = partsShown();
+  $('#rows').replaceChildren(...shown.map(p => el('tr', { title: p.title }, ...[
+    tickBox(p), main[p.id] ? smallPhoto(main[p.id]) : '', textBox(p, 'part_name'), textBox(p, 'part_number', 'num'), textBox(p, 'price', 'num'),
+    p.car, textBox(p, 'folder'), choiceBox(p, 'use_for'), onPhotoBox(p, main[p.id]), checkedBox(p), textBox(p, 'notes'),
+  ].map(cell => el('td', {}, cell)))));
+  if (!shown.length) {
+    $('#rows').append(emptyRow(11, D.parts.length ? 'No parts match. Clear the search or a filter.'
+      : 'No parts yet. Read a listing sheet in first (parts_database/README.md).'));
+  }
+  drawBulk();
+}
+
+const emptyRow = (columns, text) => el('tr', {}, el('td', { colSpan: columns, className: 'dim', textContent: text }));
+
+function tickBox(p) {
+  const box = el('input', { type: 'checkbox', checked: ticked.has(p.id), ariaLabel: 'Tick ' + p.title });
+  box.onchange = () => {
+    box.checked ? ticked.add(p.id) : ticked.delete(p.id);
+    drawBulk();
+  };
+  return box;
+}
+
+function smallPhoto(photo) {
+  const img = el('img', { src: '/api/photo?id=' + photo.id, loading: 'lazy', alt: photoName(photo), tabIndex: 0 });
+  img.onclick = () => {
+    $('#big img').src = '/api/photo?big=1&id=' + photo.id;
+    $('#big').showModal();
+  };
+  img.onkeydown = e => { if (e.key === 'Enter') img.onclick(); };
+  return img;
+}
+
+function textBox(p, field, className = '') {
+  const box = el('input', { value: p[field], className, ariaLabel: (WORDS[field] ?? field) + ' of ' + p.title });
+  box.onchange = async () => {
+    const saved = await save([p.id], field, box.value);
+    if (saved) p[field] = saved.value;
+    box.value = p[field];
+    if (!saved) return;
+    box.classList.add('saved');
+    setTimeout(() => box.classList.remove('saved'), 900);
+    totals();
+  };
+  return box;
+}
+
+function choiceBox(p, field) {
+  const menu = el('select', { ariaLabel: WORDS[field] + ' for ' + p.title });
+  options(menu, D.choices[field]);
+  menu.value = p[field];
+  menu.onchange = async () => {
+    if (await save([p.id], field, menu.value)) p[field] = menu.value;
+    menu.value = p[field];
+    totals();
+  };
+  return menu;
+}
+
+function onPhotoBox(p, photo) {
+  const menu = choiceBox(p, 'number_on_photo');
+  if (!photo) Object.assign(menu, { disabled: p.number_on_photo === 'not looked', title: 'Match a photo first' });
+  return menu;
+}
+
+// Only Check parts can check a line. Here the tick can be seen, and cleared.
+function checkedBox(p) {
+  const box = el('input', { type: 'checkbox' });
+  const show = () => Object.assign(box, {
+    checked: p.checked === 'yes', indeterminate: p.checked === 'skipped', disabled: p.checked !== 'yes',
+    title: { yes: 'Untick to clear the check', skipped: 'Skipped in Check parts', no: 'Confirm this line in Check parts' }[p.checked],
+    ariaLabel: (p.checked === 'skipped' ? 'Skipped: ' : 'Checked: ') + p.title,
+  });
+  box.onchange = async () => {
+    if (await save([p.id], 'checked', 'no')) p.checked = 'no';
+    show();
+    totals();
+  };
+  show();
+  return box;
+}
+
+function drawBulk() {
+  $('#bulk').hidden = !ticked.size || $('#parts').hidden;
+  $('#ticked').textContent = ticked.size + ' ticked';
+  $('#all').checked = shown.length > 0 && shown.every(p => ticked.has(p.id));
+}
+
+function startParts() {
+  $('#search').oninput = drawRows;
+  document.querySelectorAll('[id^=f-]').forEach(menu => { menu.onchange = drawRows; });
+  $('#all').onchange = e => {
+    shown.forEach(p => e.target.checked ? ticked.add(p.id) : ticked.delete(p.id));
+    drawRows();
+  };
+  $('#untick').onclick = () => {
+    ticked.clear();
+    drawRows();
+  };
+  for (const field of ['use_for', 'number_on_photo']) {
+    $('#b-' + field).onchange = async e => {
+      const value = e.target.value;
+      e.target.value = '';
+      if (!value || !await save([...ticked], field, value)) return;
+      ticked.clear();
+      load();
+    };
+  }
+  $('#big').onclick = () => $('#big').close();
+}
+
+// ---- the Changes tab ----
+
+function drawChanges() {
+  $('#log').replaceChildren(...D.changes.map(changeRow));
+  if (!D.changes.length) $('#log').append(emptyRow(6, 'Nothing has been changed yet.'));
+}
+
+// One press, with a line in each cell for every box it changed.
+function changeRow(change) {
+  const row = (change.kind === 'parts' ? D.parts : D.photos).find(r => r.id === change.row_id);
+  const partName = id => D.parts.find(p => p.id === Number(id))?.part_name ?? '(none)';
+  const say = value => change.field === 'part_id' ? partName(value) : value || '(blank)';
+  const each = text => el('div', {}, ...[change, ...change.also].map(c => el('div', { textContent: text(c) })));
+  return el('tr', {}, ...[
+    change.changed_at,
+    (row ? row.title || row.path : '#' + change.row_id) + (change.more ? ', and ' + change.more + ' more' : ''),
+    each(c => WORDS[c.field] ?? c.field), each(c => say(c.old)), each(c => say(c.new)),
+    change.undone ? 'undone' : el('button', { className: 'btn', textContent: 'Undo', onclick: () => undoChange(change.id) }),
+  ].map(cell => el('td', {}, cell)));
+}
+
+async function undoChange(id) {
+  const undone = await post('/api/undo', { id });
+  if (!undone) return;
+  await load();
+  const { left } = undone;
+  if (!left.length) return;
+  problem('Put back, except for ' + firstThree(left) + ', changed again since. '
+    + (left.length > 1 ? 'Those are now on their own in this list' : 'That one is now on its own in this list'));
+}
+
+// ---- the tabs ----
+
+const TABS = { parts: drawBulk, match: showPhoto, suggestions: drawSuggestions, check: drawCheck, changes: drawBulk };      // what to draw on opening one
+
+function draw() {
+  totals();
+  drawFilters();
+  drawRows();
+  drawMatch();
+  drawSuggestions();
+  drawCheck();
+  drawChanges();
+}
+
+function openTab(name) {
+  if (!Object.hasOwn(TABS, name)) name = 'parts';
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  document.querySelectorAll('main > section').forEach(s => { s.hidden = s.id !== name; });
+  document.body.classList.toggle('full-height', $('#' + name).classList.contains('photo-tab'));
+  drawBulk();
+  TABS[name]();
+}
+
+document.querySelectorAll('nav button').forEach(b => {
+  b.onclick = async () => {
+    history.replaceState(null, '', '#' + b.dataset.tab);
+    await load();
+    openTab(b.dataset.tab);
+  };
+});
+startParts();
+startMatch();
+startSuggestions();
+startCheck();
+load().then(() => openTab(location.hash.slice(1)));
+</script>
+</body>
+</html>

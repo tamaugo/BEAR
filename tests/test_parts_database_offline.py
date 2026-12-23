@@ -657,8 +657,9 @@ const part = { id: 1, title: 'T', part_name: 'Switch', part_number: '12345', pri
   checked: 'no', photo_folders: [], original: {}, sheet: 'S', sheet_row: 5 };
 const kept = {}, sent = [];
 const page = vm.createContext({ console, Image: function () {}, D: { parts: [part], photos: [photo], last_check: { id: null, passed: [] } },
-  $: id => boxes[id] ??= box(), el: (tag, props) => Object.assign(box(), { isConnected: true }, props), options() {}, totals() {}, load() {},
+  $: id => boxes[id] ??= box(), el: (tag, props) => Object.assign(box(), { isConnected: true }, props), totals() {}, load() {},
   problem() {}, mainPhotos: () => ({ 1: photo }), copyNumber: () => '', photoName: () => '1.jpg', photoById: () => photo,
+  folderMenu() {}, drawThumbs() {}, tabKeys() {}, percent: () => '', roundFrom: () => [], firstThree: () => '',
   localStorage: { getItem: k => kept[k] ?? null, setItem(k, v) { kept[k] = v; } }, document: { addEventListener() {} }, window: { addEventListener() {} },
   post: async (url, body) => { sent.push(body); return { part: { ...part, ...body.typed, checked: body.answer, original: { price: '24.99' } }, last_check: { id: 1, passed: [] } }; } });
 vm.runInContext(fs.readFileSync(process.argv[2], 'utf8') + ';this.run = { startCheck, drawCheck, type, saveCheck };', page);
