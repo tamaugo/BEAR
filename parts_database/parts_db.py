@@ -28,12 +28,13 @@ USE_FOR = ("not decided", "testing", "exam", "keep only")
 NUMBER_ON_PHOTO = ("not looked", "readable", "hard to read", "no number")
 PHOTO_LABELS = ("not looked", "useful", "not needed")
 YES_NO = ("no", "yes")
+CHECKED = ("no", "yes", "skipped")     # skipped: a person looked at it and wasn't sure
 SUGGESTION_ANSWERS = ("not answered", "yes", "no", "no photo found")     # to the AI's photo suggestions
 
 # Every box a change can be written down for, and the only values allowed where there is a fixed list.
 BOXES = {
     "parts": {"title": None, "car": None, "part_name": None, "part_number": None, "price": None, "folder": None,
-              "shelf": None, "use_for": USE_FOR, "number_on_photo": NUMBER_ON_PHOTO, "checked": YES_NO, "notes": None,
+              "shelf": None, "use_for": USE_FOR, "number_on_photo": NUMBER_ON_PHOTO, "checked": CHECKED, "notes": None,
               "suggested_photos": SUGGESTION_ANSWERS},
     "photos": {"label": PHOTO_LABELS, "part_id": None, "is_main": YES_NO},
 }
@@ -386,10 +387,19 @@ def change(db, kind, row_id, field, value):
 
 
 def change_parts(db, ids, field, value):
-    """The same change to several parts: all of them, or none if one is refused. Each can be undone on its own."""
+    """The same change to several parts: all of them, or none if one is refused. Each can be undone on its own.
+    This is the Parts tab, which can clear a tick but not make one: only check_lines.answer marks a line checked or skipped.
+    A new name, number, price or number answer hasn't been checked against the photo, so it clears the line's tick with it."""
+    if field == "checked" and value != "no":
+        raise Problem("Only Check parts can confirm a line. Here a tick can only be cleared")
     with db:
         for row_id in ids:
+            line = answers(db, row_id).get(row_id) if field in ANSWER[1:] else None
             change(db, "parts", row_id, field, value)
+            if line and line["checked"] == "yes" and answers(db, row_id)[row_id] != line:
+                change(db, "parts", row_id, "checked", "no")
+                edit = db.execute("SELECT MAX(id) - 1 FROM changes").fetchone()[0]
+                db.execute("UPDATE changes SET batch = ? WHERE id >= ?", (edit, edit))      # undone together
 
 
 def photos_of(db, part_ids, photo_id):
@@ -418,11 +428,63 @@ def keep_one_main(db, part_id, wanted=None):
             change(db, "photos", p["id"], "is_main", "no")
 
 
+def main_photos(db):
+    """{line: its main photo}"""
+    return dict(db.execute("SELECT part_id, id FROM photos WHERE part_id IS NOT NULL AND is_main = 'yes'").fetchall())
+
+
+def look_again(db, before, put_back=()):
+    """What a person said about a line's main photo doesn't hold for another one, nor what they said before it had one. So
+    where the main photo isn't the one in `before` any more, whether its number can be read has to be answered again, and a
+    checked line checked again.
+    `put_back` is the (line, box) pairs an undo has put back as they were: undo() looks at those itself."""
+    after = main_photos(db)
+    for part_id in before.keys() | after.keys():
+        if after.get(part_id) == before.get(part_id):
+            continue
+        if (part_id, "number_on_photo") not in put_back:
+            change(db, "parts", part_id, "number_on_photo", "not looked")
+        checked = db.execute("SELECT checked FROM parts WHERE id = ?", (part_id,)).fetchone()[0]
+        if checked == "yes" and (part_id, "checked") not in put_back:
+            change(db, "parts", part_id, "checked", "no")
+
+
+ANSWER = ("checked", "part_name", "part_number", "price", "number_on_photo")
+
+
+# A press of Confirm or Skip in Check parts, picked out of the changes. Other presses can change a line too, but start with
+# something else: the answer to a photo suggestion with suggested_photos, and a match or a new main photo with a photo. An
+# edit in the Parts tab has no batch, unless it cleared the tick, which no press in Check parts does.
+CHECK_PRESS = ("batch = id AND undone = 0 AND kind = 'parts' AND field != 'suggested_photos' AND NOT EXISTS (SELECT 1 FROM"
+               " changes AS cleared WHERE cleared.id = changes.id + 1 AND cleared.batch = changes.id"
+               " AND cleared.field = 'checked' AND cleared.new = 'no')")
+
+
+def answers(db, part_id=None):
+    """{line: its ANSWER boxes and its main photo}: everything a check is about. For every line, or one."""
+    return {r["id"]: dict(r) for r in db.execute(
+        f"SELECT id, {', '.join(ANSWER)}, (SELECT photos.id FROM photos WHERE part_id = parts.id AND is_main = 'yes') AS main"
+        " FROM parts WHERE ? IS NULL OR id = ?", (part_id, part_id))}
+
+
+def as_it_was(db, part_id, change_id):
+    """One line of answers(), just before a change: every change since is taken back."""
+    line = dict(db.execute(f"SELECT id, {', '.join(ANSWER)} FROM parts WHERE id = ?", (part_id,)).fetchone())
+    photos = {r["id"]: dict(r) for r in db.execute("SELECT id, part_id, is_main FROM photos")}
+    for c in db.execute("SELECT * FROM changes WHERE id >= ? ORDER BY id DESC", (change_id,)):
+        if c["kind"] == "photos" and c["field"] in ("part_id", "is_main"):
+            photos[c["row_id"]][c["field"]] = int(c["old"]) if c["field"] == "part_id" and c["old"] is not None else c["old"]
+        elif c["kind"] == "parts" and c["row_id"] == part_id and c["field"] in ANSWER:
+            line[c["field"]] = c["old"]
+    line["main"] = next((p["id"] for p in photos.values() if p["part_id"] == part_id and p["is_main"] == "yes"), None)
+    return line
+
+
 def match(db, photo_id, part_id):
     """Say which part a photo shows, or None to take it off its part. A part's first photo becomes its main photo.
     Returns the photos that may have changed."""
     with one_press(db):
-        photo = photo_row(db, photo_id)
+        photo, mains = photo_row(db, photo_id), main_photos(db)
         if photo["part_id"] != part_id:
             change(db, "photos", photo_id, "part_id", part_id)
             change(db, "photos", photo_id, "is_main", "no")
@@ -430,16 +492,18 @@ def match(db, photo_id, part_id):
         parts = [p for p in (photo["part_id"], part_id) if p is not None]
         for part in parts:
             keep_one_main(db, part)
+        look_again(db, mains)
     return photos_of(db, parts, photo_id)
 
 
 def make_main(db, photo_id):
     """Make this the photo of its part that BEAR is given. The part's other photos stay with it."""
     with one_press(db):
-        part_id = photo_row(db, photo_id)["part_id"]
+        part_id, mains = photo_row(db, photo_id)["part_id"], main_photos(db)
         if part_id is None:
             raise Problem("Match the photo to a line first")
         keep_one_main(db, part_id, photo_id)
+        look_again(db, mains)
     return photos_of(db, [part_id], photo_id)
 
 
@@ -472,26 +536,93 @@ def main_photos_zip(db, where, folder):
 
 
 def undo(db, change_id):
-    """Put one press back. Refused if a box it changed has been changed again since."""
+    """Put one press back, or raise Problem and change nothing. Refused if
+    - a box it changed has been changed again since, even back to the same value;
+    - it would bring a check back, unless that check was made in Check parts and the line's name, number, price, number
+      answer and main photo are exactly what was confirmed there (confirmed_as);
+    - it changes any of those on a line that stays checked, unless that puts them all back as they were just before the
+      press, with the line checked then too;
+    - it would bring back whether the number can be read in a main photo the line no longer has."""
     with one_press(db) as before:
-        c = db.execute("SELECT * FROM changes WHERE id = ? AND undone = 0", (change_id,)).fetchone()
-        if c is None:
-            raise Problem("That change was already undone")
-        together = db.execute("SELECT * FROM changes WHERE id = ? OR batch = ? ORDER BY id DESC",
-                              (change_id, c["batch"])).fetchall()
-        touched = set()        # parts whose photos changed
-        for c in together:
-            row = db.execute(f"SELECT * FROM {c['kind']} WHERE id = ?", (c["row_id"],)).fetchone()
-            if str(row[c["field"]]) != str(c["new"]):
-                raise Problem("That box has been changed again since. Undo the newer change first")
-            old = int(c["old"]) if c["field"] == "part_id" and c["old"] is not None else c["old"]
-            change(db, c["kind"], c["row_id"], c["field"], old)
-            if c["kind"] == "photos":
-                touched |= {row["part_id"], photo_row(db, c["row_id"])["part_id"]} - {None}
-            db.execute("UPDATE changes SET undone = 1 WHERE id = ?", (c["id"],))
-        for part in touched:
-            keep_one_main(db, part)
-        db.execute("UPDATE changes SET undone = 1 WHERE id > ?", (before,))
+        take_back(db, change_id, before)
+
+
+def can_undo(db, change_id):
+    """Would undo() work? Tries it and takes it back, so the two can't disagree."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        take_back(db, change_id, db.execute("SELECT MAX(id) FROM changes").fetchone()[0])
+        return True
+    except Problem:
+        return False
+    finally:
+        db.rollback()
+
+
+def confirmed_as(db, part_id, change_id):
+    """The line as a person confirmed it in Check parts, if that confirmation still stood just before a change. Or None, such
+    as for a tick made in the Parts tab of an older version."""
+    press = db.execute(f"SELECT batch FROM changes WHERE {CHECK_PRESS} AND row_id = ? AND id < ? ORDER BY id DESC LIMIT 1",
+                       (part_id, change_id)).fetchone()
+    if press is None:
+        return None
+    end = db.execute("SELECT MAX(id) FROM changes WHERE batch = ?", (press["batch"],)).fetchone()[0]
+    if db.execute("SELECT 1 FROM changes WHERE kind = 'parts' AND row_id = ? AND field = 'checked' AND undone = 0"
+                  " AND id > ? AND id < ?", (part_id, end, change_id)).fetchone():      # cleared or ticked in between
+        return None
+    line = as_it_was(db, part_id, end + 1)
+    return line if line["checked"] == "yes" else None
+
+
+def take_back(db, change_id, before):
+    """undo()'s work. `before` is the newest change there was when it started."""
+    c = db.execute("SELECT * FROM changes WHERE id = ? AND undone = 0", (change_id,)).fetchone()
+    if c is None:
+        raise Problem("That change was already undone")
+    together = db.execute("SELECT * FROM changes WHERE id = ? OR batch = ? ORDER BY id DESC",
+                          (change_id, c["batch"])).fetchall()
+    lines, mains = answers(db), main_photos(db)
+    touched, put_back = set(), set()        # touched: parts whose photos changed
+    for c in together:
+        row = db.execute(f"SELECT * FROM {c['kind']} WHERE id = ?", (c["row_id"],)).fetchone()
+        newer = db.execute("SELECT 1 FROM changes WHERE kind = ? AND row_id = ? AND field = ? AND undone = 0"
+                           " AND id > ? AND id <= ?", (c["kind"], c["row_id"], c["field"], c["id"], before)).fetchone()
+        if newer or str(row[c["field"]]) != str(c["new"]):
+            raise Problem("That box has been changed again since. Undo the newer change first" if newer else
+                          "An undo has changed that box since, so this can't be undone. Put it right by hand instead")
+        old = int(c["old"]) if c["field"] == "part_id" and c["old"] is not None else c["old"]
+        change(db, c["kind"], c["row_id"], c["field"], old)
+        if c["kind"] == "photos":
+            touched |= {row["part_id"], photo_row(db, c["row_id"])["part_id"]} - {None}
+        else:
+            put_back.add((c["row_id"], c["field"]))
+        db.execute("UPDATE changes SET undone = 1 WHERE id = ?", (c["id"],))
+    for part in touched:
+        keep_one_main(db, part)
+    ticks_back = {part_id for part_id, field in put_back if field == "checked"}
+    now_lines = answers(db)
+    for part_id, line in now_lines.items():
+        # A line exactly as it was before the press keeps what was said about it.
+        if line["main"] != mains.get(part_id) and line == as_it_was(db, part_id, together[-1]["id"]):
+            put_back |= {(part_id, "checked"), (part_id, "number_on_photo")}
+    look_again(db, mains, put_back)
+    for part_id, line in answers(db).items():
+        if line == lines[part_id]:
+            continue
+        number_back = (part_id, "number_on_photo") in put_back and line["number_on_photo"] != "not looked"
+        if line["checked"] != "yes" and not number_back:
+            continue
+        if line["checked"] == "yes" and part_id in ticks_back:
+            if line != confirmed_as(db, part_id, together[-1]["id"]):
+                raise Problem("That would tick a line that isn't as it was confirmed in Check parts. Check the line again there,"
+                              " or undo what changed on it since")
+            continue
+        was = as_it_was(db, part_id, together[-1]["id"])
+        if line["checked"] == "yes" and was["checked"] != "yes":
+            raise Problem("That line was checked after this change. Undo the check first")
+        if line["main"] != was["main"] or line["checked"] == "yes" and line != was:
+            raise Problem("Something else on that line has changed since. Undo that first in Changes, or check the line again")
+    db.execute("UPDATE changes SET undone = 1 WHERE id > ?", (before,))
 
 
 def everything(db):
@@ -502,11 +633,21 @@ def everything(db):
     for p in photos:
         folders.setdefault(p["folder"], p["path"])
     codes = car_codes(db)
+    originals = {}       # {part id: {box: what the sheet had}}, for the boxes changed since
+    for r in db.execute("SELECT row_id, field, old FROM changes WHERE id IN"
+                        " (SELECT MIN(id) FROM changes WHERE kind = 'parts' GROUP BY row_id, field)"
+                        " AND field IN ('title', 'part_name', 'part_number', 'price')"):
+        originals.setdefault(r["row_id"], {})[r["field"]] = r["old"]
     for part in parts:
+        part["original"] = originals.get(part["id"], {})
         part["photo_folders"] = [f for f, path in folders.items()
                                  if same_folder(part["folder"], f, part["car"], path, codes)]
     changes = [dict(r) for r in db.execute("SELECT * FROM changes WHERE batch IS NULL OR batch = id"
                                              " ORDER BY id DESC LIMIT 200")]
+    for c in changes:     # the other boxes of the same part changed by the same press, such as a corrected price
+        c["also"] = [dict(r) for r in db.execute(
+            "SELECT field, old, new FROM changes WHERE batch = ? AND id != ? AND kind = 'parts' AND row_id = ? ORDER BY id",
+            (c["id"], c["id"], c["row_id"]))] if c["kind"] == "parts" and c["batch"] else []
     return {"parts": parts, "photos": photos, "changes": changes,
             "choices": {"use_for": USE_FOR, "number_on_photo": NUMBER_ON_PHOTO, "label": PHOTO_LABELS}}
 

@@ -40,13 +40,22 @@ button:disabled{opacity:.45;cursor:default}kbd{font:12px ui-monospace,monospace;
 #s-strip{display:flex;overflow-x:auto;background:var(--card);border-top:1px solid var(--line);padding:6px}#s-strip .thumb{flex:0 0 120px}#s-strip .thumb img{height:84px}
 #s-line{overflow-y:auto;padding:18px;border-left:1px solid var(--line);background:var(--card)}#s-line h2{font-size:19px;margin:0 0 4px}#s-line dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:16px 0}#s-line dt{color:var(--dim)}#s-line dd{margin:0;overflow-wrap:anywhere}#s-line dd.num{font-size:17px}
 #s-why{margin:14px 0;padding:10px 12px 10px 28px;border:1px solid var(--bad);border-radius:6px;color:var(--bad)}#s-says{min-height:44px}#s-line .row{margin:0 0 10px}#s-line .row .btn{flex:1 1 140px;padding:10px}#s-yes{border-color:var(--good)!important;color:var(--good)!important;font-weight:600}#s-main[aria-pressed=true]{border-color:var(--good);color:var(--good);font-weight:600}
-#m-empty,#s-empty{padding:60px 20px;text-align:center}#dropping{position:fixed;inset:12px;border:3px dashed var(--hot);border-radius:14px;background:var(--bg);opacity:.93;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:600;pointer-events:none;z-index:5}
+#check{height:100%;display:flex;flex-direction:column;border-top:1px solid var(--line)}#check>.bar,#c-tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:9px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+#check>.bar select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:380px}#c-progress{flex:1 1 260px}#c-track{display:flex;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px}#c-fill{background:var(--good)}#c-fill-skipped{background:var(--dim)}
+#c-card{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 440px}#c-photos{display:flex;flex-direction:column;min-height:0;min-width:0}#c-view{position:relative;flex:1;min-height:0;overflow:hidden;background:light-dark(#e6e5e0,#0f0f0e);cursor:grab;touch-action:none;user-select:none}#c-view:active{cursor:grabbing}
+#c-view img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0}#c-view p{text-align:center;margin-top:60px;color:var(--bad)}#c-tools{padding:7px 12px;border-width:1px 0 0}#c-tools .btn{min-width:44px}#c-fit{font-variant-numeric:tabular-nums}
+#c-strip{display:flex;overflow-x:auto;background:var(--card);border-top:1px solid var(--line);padding:6px}#c-strip .thumb{flex:0 0 120px}#c-strip .thumb img{height:72px}
+#c-line{overflow-y:auto;padding:14px 18px;border-left:1px solid var(--line);background:var(--card)}#c-line h2{font-size:14px;margin:12px 0 4px}#c-where{color:var(--dim)}#c-where[data-said=yes]{color:var(--good);font-weight:600}#c-where[data-said=skipped]{color:var(--ink);font-weight:600}
+#c-title{overflow-wrap:anywhere}#c-line dl{display:grid;grid-template-columns:64px 1fr;gap:2px 12px;margin:8px 0 0}#c-line dt{color:var(--dim)}#c-line dd{margin:0;overflow-wrap:anywhere}#c-answer{display:grid;grid-template-columns:64px 1fr;gap:7px 12px;align-items:center}#c-answer label{color:var(--dim)}
+#c-answer input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px}#c-answer input.num{font-size:17px}#c-answer input.differs{border-color:var(--hot);box-shadow:inset 3px 0 0 var(--hot)}#c-line .row{margin:0 0 8px}#c-line .row .btn{flex:1 1 auto;padding:9px 6px;white-space:nowrap}#c-line .row .btn[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
+#c-says{min-height:22px;margin:8px 0}#c-yes{border-color:var(--good)!important;color:var(--good)!important;font-weight:600}#c-line .keys{font-size:13px;line-height:1.8;margin:4px 0 0}
+#m-empty,#s-empty,#c-empty{padding:60px 20px;text-align:center}#dropping{position:fixed;inset:12px;border:3px dashed var(--hot);border-radius:14px;background:var(--bg);opacity:.93;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:600;pointer-events:none;z-index:5}
 dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh}dialog img{display:block;max-width:96vw;max-height:94vh}
-#msg{position:fixed;top:14px;right:14px;background:var(--bad);color:light-dark(#fff,#111);padding:10px 14px;border-radius:6px}
-[hidden]{display:none!important}@media(max-width:900px){body.matching{height:auto;overflow:auto;display:block}.panes{display:block}#strip{display:flex;overflow-x:auto}.thumb{flex:0 0 110px}#stage>.view{height:45vh}#s-card{display:block}#s-view{height:45vh}#m-lines{max-height:60vh}header,main{padding-left:12px;padding-right:12px}}
+#msg{position:fixed;top:14px;right:14px;max-width:min(560px,calc(100vw - 28px));background:var(--bad);color:light-dark(#fff,#111);padding:10px 14px;border-radius:6px}
+[hidden]{display:none!important}@media(max-width:900px){body.matching{height:auto;overflow:auto;display:block}.panes{display:block}#strip{display:flex;overflow-x:auto}.thumb{flex:0 0 110px}#stage>.view{height:45vh}#s-card{display:block}#s-view{height:45vh}#c-card{display:block}#c-view{height:45vh;flex:none}#m-lines{max-height:60vh}header,main{padding-left:12px;padding-right:12px}}
 </style></head><body>
 <header><h1>BEAR parts database</h1><nav role="tablist">
-<button role="tab" data-tab="parts">Parts</button><button role="tab" data-tab="match">Match photos</button><button role="tab" data-tab="suggestions">Check suggestions</button><button role="tab" data-tab="changes">Changes</button></nav></header>
+<button role="tab" data-tab="parts">Parts</button><button role="tab" data-tab="match">Match photos</button><button role="tab" data-tab="suggestions">Check suggestions</button><button role="tab" data-tab="check">Check parts</button><button role="tab" data-tab="changes">Changes</button></nav></header>
 <main>
 <section id="parts"><div id="totals"></div>
 <div class="row"><input id="search" type="search" placeholder="Search name, number, folder, notes" aria-label="Search">
@@ -71,11 +80,22 @@ dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh}dialog 
 <p id="s-says"></p><div class="row"><button class="btn" id="s-yes">Yes<kbd>Y</kbd></button><button class="btn" id="s-no">No<kbd>N</kbd></button></div>
 <div class="row"><button class="btn" id="s-main">Main photo<kbd>M</kbd></button><button class="btn" id="s-out">Leave out<kbd>X</kbd></button></div>
 <p class="dim">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd></p></div></div></section>
+<section id="check" hidden>
+<div class="bar"><select id="c-folder" aria-label="Folder to check"></select><div id="c-progress"><span id="c-count"></span><div id="c-track"><div id="c-fill"></div><div id="c-fill-skipped"></div></div></div><button class="btn" id="c-next-skipped">Next skipped line<kbd>K</kbd></button><button class="btn" id="c-undo">Undo last answer<kbd>U</kbd></button></div>
+<div id="c-empty" hidden>No line has a photo yet. Match some in Match photos or Check suggestions first.</div>
+<div id="c-card"><div id="c-photos"><div id="c-view"></div>
+<div id="c-tools"><button class="btn" id="c-out" aria-label="Zoom out">&minus;</button><button class="btn" id="c-fit" title="Show the whole photo">100%</button><button class="btn" id="c-in" aria-label="Zoom in">+</button><span class="dim">Scroll to zoom, drag to move <kbd>+</kbd><kbd>-</kbd><kbd>0</kbd></span></div><div id="c-strip"></div></div>
+<div id="c-line"><div id="c-where"></div>
+<h2>Original listing</h2><div id="c-title"></div><dl><dt>Name</dt><dd id="c-was-name"></dd><dt>Number</dt><dd class="num" id="c-was-number"></dd><dt>Price</dt><dd id="c-was-price"></dd><dt>Sheet</dt><dd class="dim" id="c-from"></dd></dl>
+<h2>Right answer</h2><div id="c-answer"><label for="c-name">Name</label><input id="c-name" autocomplete="off"><label for="c-number">Number</label><input id="c-number" class="num" autocomplete="off" spellcheck="false" placeholder="no number"><label for="c-price">Price £</label><input id="c-price" inputmode="decimal" autocomplete="off"><label for="c-notes">Note</label><input id="c-notes" autocomplete="off" placeholder="Such as why you skipped it"></div>
+<h2 id="c-ask">Can the part number be read in the main photo?</h2><div class="row" role="group" aria-labelledby="c-ask"><button class="btn" id="c-readable">Readable<kbd>1</kbd></button><button class="btn" id="c-hard">Hard to read<kbd>2</kbd></button><button class="btn" id="c-nonumber">No number<kbd>3</kbd></button></div>
+<p id="c-says" role="status"></p><div class="row"><button class="btn" id="c-yes">Confirm<kbd>Y</kbd></button><button class="btn" id="c-skip">Skip<kbd>S</kbd></button></div>
+<p class="dim keys">Photos <kbd>↑</kbd><kbd>↓</kbd> &nbsp; Lines <kbd>←</kbd><kbd>→</kbd> &nbsp; Type in the boxes <kbd>E</kbd>, then <kbd>Enter</kbd> to go back to the keys</p></div></div></section>
 <section id="changes" hidden><div class="wrap"><table><thead><tr><th>When</th><th>What</th><th>Box</th><th>Was</th><th>Now</th><th></th></tr></thead><tbody id="log"></tbody></table></div></section>
 </main>
 <div id="bulk" class="row" hidden><b id="ticked"></b><span>Use for</span><select id="b-use_for" aria-label="Use for, ticked parts"></select><span>Number on photo</span><select id="b-number_on_photo" aria-label="Number on photo, ticked parts"></select><button class="btn" id="untick">Untick all</button></div>
 <dialog id="big"><img alt="Part photo, full size"></dialog><div id="dropping" hidden>Drop the folders to add their photos</div><div id="msg" role="alert" hidden></div>
-<script src="/match.js"></script><script src="/suggestions.js"></script>
+<script src="/match.js"></script><script src="/suggestions.js"></script><script src="/check.js"></script>
 <script>
 const $=s=>document.querySelector(s),WORDS={part_name:'part name',part_number:'part number',use_for:'use for',number_on_photo:'number on photo',part_id:'part',label:'photo label',is_main:'main photo',suggested_photos:'suggested photos'};
 let D,ticked=new Set(),shown=[];
@@ -85,16 +105,19 @@ let hide;const problem=t=>{$('#msg').textContent=t;$('#msg').hidden=false;clearT
 async function post(url,body){try{const r=await fetch(url,{method:'POST',headers:{'X-BEAR':'1','Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);return j}catch(e){problem('Not saved: '+e.message);return null}}
 async function load(){const r=await fetch('/api/data');D=await r.json();draw()}
 const save=(ids,field,value)=>post('/api/change',{ids,field,value});
+// The server clears a checked line's tick when its name, number, price or number answer changes, so the row's box does too.
+function showTick(c,p){const skip=p.checked==='skipped',yes=p.checked==='yes';Object.assign(c,{checked:yes,indeterminate:skip,disabled:!yes,title:skip?'Skipped in Check parts':yes?'Untick to clear the check':'Confirm this line in Check parts'})}
+function changed(p,f,value,at){if(p[f]!==value&&p.checked==='yes'&&f in{part_name:1,part_number:1,price:1,number_on_photo:1}){p.checked='no';showTick(at.closest('tr').querySelector('.tick'),p)}p[f]=value;totals()}
 const img=(p)=>{const i=el('img',{src:'/api/photo?id='+p.id,loading:'lazy',alt:p.path.split('/').pop(),tabIndex:0});i.onclick=()=>{$('#big img').src='/api/photo?big=1&id='+p.id;$('#big').showModal()};i.onkeydown=e=>{if(e.key==='Enter')i.onclick()};return i};
 $('#big').onclick=()=>$('#big').close();
-function box(p,f,cls=''){const i=el('input',{value:p[f],className:cls});i.setAttribute('aria-label',(WORDS[f]||f)+' of '+p.title);i.onchange=async()=>{if(await save([p.id],f,i.value)){p[f]=i.value.trim().replace(/\s+/g,' ');i.value=p[f];i.classList.add('saved');setTimeout(()=>i.classList.remove('saved'),900);totals()}else i.value=p[f]};return i}
-function choose(p,f){const s=el('select');options(s,D.choices[f]);s.value=p[f];s.setAttribute('aria-label',WORDS[f]+' for '+p.title);s.onchange=async()=>{if(await save([p.id],f,s.value)){p[f]=s.value;totals()}else s.value=p[f]};return s}
+function box(p,f,cls=''){const i=el('input',{value:p[f],className:cls});i.setAttribute('aria-label',(WORDS[f]||f)+' of '+p.title);i.onchange=async()=>{if(await save([p.id],f,i.value)){i.value=i.value.trim().replace(/\s+/g,' ');changed(p,f,i.value,i);i.classList.add('saved');setTimeout(()=>i.classList.remove('saved'),900)}else i.value=p[f]};return i}
+function choose(p,f){const s=el('select');options(s,D.choices[f]);s.value=p[f];s.setAttribute('aria-label',WORDS[f]+' for '+p.title);s.onchange=async()=>{if(await save([p.id],f,s.value))changed(p,f,s.value,s);else s.value=p[f]};return s}
 function totals(){const n=f=>D.parts.filter(f).length,withPhoto=new Set(D.photos.map(p=>p.part_id));
 $('#totals').replaceChildren(...[[D.parts.length,'parts'],[n(p=>p.part_number),'with a number in the title'],[n(p=>withPhoto.has(p.id)),'matched to a photo'],[n(p=>p.use_for==='testing'),'for testing'],[n(p=>p.use_for==='exam'),'for the exam'],[n(p=>p.checked==='yes'),'checked'],[D.photos.length,'photos']].map(([a,b])=>el('span',{},el('b',{textContent:a}),b)))}
 function drawRows(){const q=$('#search').value.toLowerCase().split(/\s+/).filter(Boolean),v=id=>$('#f-'+id).value,first=mainPhotos();
 shown=D.parts.filter(p=>(!v('car')||p.car===v('car'))&&(!v('folder')||p.folder===(v('folder')==='-'?'':v('folder')))&&(!v('use_for')||p.use_for===v('use_for'))&&(!v('number_on_photo')||p.number_on_photo===v('number_on_photo'))&&(!v('has')||!!p.part_number===(v('has')==='y'))&&q.every(w=>(p.title+' '+p.part_name+' '+p.part_number+' '+p.folder+' '+p.notes).toLowerCase().includes(w)));
 $('#rows').replaceChildren(...shown.map(p=>{const t=el('input',{type:'checkbox',checked:ticked.has(p.id)});t.setAttribute('aria-label','Tick '+p.title);t.onchange=()=>{t.checked?ticked.add(p.id):ticked.delete(p.id);bulk()};
-const c=el('input',{type:'checkbox',checked:p.checked==='yes'});c.setAttribute('aria-label','Checked: '+p.title);c.onchange=async()=>{const x=c.checked?'yes':'no';if(await save([p.id],'checked',x)){p.checked=x;totals()}else c.checked=!c.checked};
+const c=el('input',{type:'checkbox',className:'tick'});showTick(c,p);c.setAttribute('aria-label',(p.checked==='skipped'?'Skipped: ':'Checked: ')+p.title);c.onchange=async()=>{if(await save([p.id],'checked','no')){p.checked='no';showTick(c,p);totals()}else c.checked=true};
 return el('tr',{title:p.title},...[t,first[p.id]?img(first[p.id]):'',box(p,'part_name'),box(p,'part_number','num'),box(p,'price','num'),p.car,box(p,'folder'),choose(p,'use_for'),choose(p,'number_on_photo'),c,box(p,'notes')].map(x=>el('td',{},x)))}));
 if(!shown.length)$('#rows').append(el('tr',{},el('td',{colSpan:11,className:'dim',textContent:D.parts.length?'No parts match. Clear the search or a filter.':'No parts yet. Read a listing sheet in first (parts_database/README.md).'})));bulk()}
 function bulk(){$('#bulk').hidden=!ticked.size;$('#ticked').textContent=ticked.size+' ticked';$('#all').checked=shown.length>0&&shown.every(p=>ticked.has(p.id))}
@@ -102,13 +125,14 @@ $('#all').onchange=e=>{shown.forEach(p=>e.target.checked?ticked.add(p.id):ticked
 for(const f of['use_for','number_on_photo'])$('#b-'+f).onchange=async e=>{const x=e.target.value;e.target.value='';if(x&&await save([...ticked],f,x)){ticked.clear();load()}};
 function drawLog(){$('#log').replaceChildren(...D.changes.map(c=>{const row=(c.kind==='parts'?D.parts:D.photos).find(r=>r.id===c.row_id),name=id=>{const p=D.parts.find(r=>r.id==id);return p?p.part_name:'(none)'},say=v=>c.field==='part_id'?name(v):v||'(blank)';
 const b=c.undone?'undone':el('button',{className:'btn',textContent:'Undo',onclick:async()=>{if(await post('/api/undo',{id:c.id}))load()}});
-return el('tr',{},...[c.changed_at,row?(row.title||row.path):'#'+c.row_id,WORDS[c.field]||c.field,say(c.old),say(c.new),b].map(x=>el('td',{},x)))}));if(!D.changes.length)$('#log').append(el('tr',{},el('td',{colSpan:6,className:'dim',textContent:'Nothing has been changed yet.'})))}
+const all=[c,...c.also],lines=f=>el('div',{},...all.map(x=>el('div',{textContent:f(x)})));
+return el('tr',{},...[c.changed_at,row?(row.title||row.path):'#'+c.row_id,lines(x=>WORDS[x.field]||x.field),lines(x=>say(x.old)),lines(x=>say(x.new)),b].map(x=>el('td',{},x)))}));if(!D.changes.length)$('#log').append(el('tr',{},el('td',{colSpan:6,className:'dim',textContent:'Nothing has been changed yet.'})))}
 function draw(){const uniq=f=>[...new Set(D.parts.map(p=>p[f]))].filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
 options($('#f-car'),uniq('car').map(c=>[c+' ('+D.parts.filter(p=>p.car===c).length+')',c]),'All cars');options($('#f-folder'),[['(no folder in the sheet)','-'],...uniq('folder')],'All folders');
 for(const[f,w]of[['use_for','Any use'],['number_on_photo','Number on photo: any']]){options($('#f-'+f),D.choices[f],w);options($('#b-'+f),D.choices[f],'choose')}
-totals();drawRows();drawMatch();drawSuggestions();drawLog()}
+totals();drawRows();drawMatch();drawSuggestions();drawCheck();drawLog()}
 $('#search').oninput=drawRows;document.querySelectorAll('[id^=f-]').forEach(s=>s.onchange=drawRows);
-function tab(t){if(!['parts','match','suggestions','changes'].includes(t))t='parts';document.body.classList.toggle('matching',t==='match'||t==='suggestions');document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==t);if(t==='match')showPhoto();if(t==='suggestions'&&D)drawSuggestions();if(t!=='parts')$('#bulk').hidden=true;else if(D)bulk()}
+function tab(t){if(!['parts','match','suggestions','check','changes'].includes(t))t='parts';document.body.classList.toggle('matching',['match','suggestions','check'].includes(t));document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==t);if(t==='match')showPhoto();if(t==='suggestions'&&D)drawSuggestions();if(t==='check'&&D)drawCheck();if(t!=='parts')$('#bulk').hidden=true;else if(D)bulk()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=async()=>{history.replaceState(null,'','#'+b.dataset.tab);await load();tab(b.dataset.tab)});
-load().then(()=>tab(location.hash.slice(1)));startMatch();startSuggestions();
+load().then(()=>tab(location.hash.slice(1)));startMatch();startSuggestions();startCheck();
 </script></body></html>

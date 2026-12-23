@@ -33,6 +33,8 @@ others: for example say "folder", never "box", and "part photo", never "job phot
 | **Parts database** | Every part from the listing sheets and every part photo, in one file you can see, search and change on a page (`parts_database/`). It keeps everything; only parts marked for **testing** or the **exam** are meant for testing BEAR. |
 | **Main photo** | The one photo of a line in the **parts database** that BEAR is given. The line's other photos are kept with it to check by eye. |
 | **Photo suggestion** | The photos an AI thinks show one line in the **parts database**, with the one it would make the **main photo**. Nothing is matched until a person says yes. |
+| **Checked line** | A line in the **parts database** whose name, number and price a person has confirmed or corrected beside its **main photo** in **Check parts**, the only place a line can be confirmed. **Parts** shows the tick and can clear it, and changing the name, number, price or number answer there clears it too. Never marked by AI. Accepting a **photo suggestion** doesn't make a line checked. |
+| **Skipped line** | A line in the **parts database** a person looked at and wasn't sure about. It isn't checked, and its name, number and price are left as they were. The note and whether the number can be read in the **main photo** are saved. |
 | **Fast check** | The 30–40 working parts (`"fast_check": true`) run while working on a fix: the hardest cases and some easy ones. |
 | **Exam parts** | Hand-checked parts from cars never looked at while writing fixes. Only run at a milestone, never mixed with the working parts. |
 | **Side-by-side run** | Two versions of BEAR run on the same test parts on the same day (`run_steps/side_by_side.py`), so eBay's changes can't fake a better score. |
