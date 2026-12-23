@@ -297,12 +297,63 @@ def line_number_checks():
     check("a tyre size is not a number", S.line_number("MAZDA 6 - Alloy Wheel 205/55R16"), None)
 
 
+def hand_checked_checks():
+    """The hand-checked answers (JSON lines) load as answer key rows, and a row with no right words is judged by
+    its part name."""
+    key = TMP / "hand-checked.jsonl"
+    rows = [{"photo": "0164.JPEG", "photo_sha256": "ab", "car": "MAZDA 6 MK2 2008", "part_name": "Light Control Module Relay",
+             "part_number": "GS1G 67890A", "price": "29.99", "null_part": False, "skipped": False, "set": "working",
+             "confirmed": "yes", "fast_check": True},
+            {"photo": "014.JPEG", "car": "MAZDA 6 MK2 2008", "part_name": "Bumper Mounting Bracket", "part_number": "none",
+             "null_part": True, "skipped": False, "set": "exam", "confirmed": "yes"},
+            {"photo": "015.JPEG", "car": "MAZDA 6 MK2 2008", "part_name": "", "part_number": "", "skipped": True}]
+    key.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    got = S.load_answer_key(key)
+    check("hand-checked: skipped photos left out", [a["photo"] for a in got], ["0164.JPEG", "014.JPEG"])
+    check("hand-checked: number as BEAR writes it", got[0]["right_numbers"], ["GS1G67890A"])
+    check("hand-checked: none", got[1]["right_numbers"], [])
+    check("hand-checked: set, fast check, sha", (got[1]["set"], got[0]["fast_check"], got[0]["photo_sha256"]),
+          ("exam", True, "ab"))
+    check("hand-checked: the repo's answers load", all(a["confirmed"] for a in S.load_answer_key(
+        ROOT / "docs" / "hand-checked-answers.jsonl")), True)
+
+    car = "MAZDA 6 MK2 2008 - "
+    check("name: every word there", S.name_right("Light Control Module Relay", car + "Light Control Module Relay GS1G67890A"), True)
+    check("name: plural endings don't matter", S.name_right("Steering Wheel Button Switches", car + "Steering Wheel Button Switch"), True)
+    check("name: -es plurals", (S.name_right("Coolant Hose", car + "Coolant Hoses"), S.name_right("Brake Pipes", car + "Brake Pipe")),
+          (True, True))
+    check("name: a missing word is a different name", S.name_right("White Fuel Filler Flap", car + "Fuel Filler Flap"), False)
+    check("name: the car half doesn't count", S.name_right("Mazda Relay", "MAZDA 6 - Light Relay"), False)
+    check("title: clean", S.title_result(car + "Fuel Cap"), "clean")
+    check("title: over 80", S.title_result("X" * 81), "over 80 (81)")
+    check("title: a car-card label left in", S.title_result("KIA VENGA ENGINE CODE: G4FA - Fuel Cap"),
+          "label left in (ENGINE CODE)")
+
+    run = make_run("mazda-6-mk2-2008-555/H1", [], [line("001.jpg", "MAZDA 6 RELAY", 1, "GS1G67890A"),
+                                                line("002.jpg", "MAZDA 6 BUMPER BRACKET", 2)], {})
+    (run / "results" / "agent3_results.txt").write_text(
+        f"{car}Light Control Module Relay GS1G67890A | 29.99 | 1 | u | 001.jpg\n"
+        f"{car}Bumper Bracket | 19.99 | 1 | u | 002.jpg\n")
+    (run / "spend.jsonl").write_text('{"cost": 0.004}\n{"cost": 0.002}\n')
+    answers = [dict(a, photo=p) for a, p in zip(got, ("001.jpg", "002.jpg"))]
+    scored = {r["photo"]: r for r in S.score_rows(answers, [run])}
+    check("--all hand-checked: right by name and number", (scored["001.jpg"]["result"], scored["001.jpg"]["part"]),
+          ("right", "right"))
+    check("--all hand-checked: name differs", (scored["002.jpg"]["result"], scored["002.jpg"]["part"]),
+          ("not right", "name differs"))
+    check("cost from spend.jsonl", S.run_cost([run]), (0.006, True))
+    text = S.rows_summary(scored.values(), S.run_cost([run]))
+    check("--all summary: cost per part", "$0.0060, $0.00300 a part" in text, True)
+    check("--all summary: clean titles", "Clean titles: 2 of 2" in text, True)
+
+
 if __name__ == "__main__":
     answer_key_file_checks()
     words_checks()
     score_checks()
     whole_run_checks()
     line_number_checks()
+    hand_checked_checks()
     if FAILS:
         print("\n".join(FAILS))
         sys.exit(f"null part scoring checks: {len(FAILS)} failed")
