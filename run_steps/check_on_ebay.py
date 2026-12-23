@@ -5,7 +5,7 @@ UK with several punctuation variants and keep the exact-match listings. A readin
 that no UK seller lists is not a sellable part number. Jev only arbitrates when
 more than one reading survives.
 """
-import re, sys
+import itertools, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
@@ -63,20 +63,22 @@ def expand_candidates(s1):
             m = HY_SUFFIX.match(c.norm(t))       # Hyundai revision/colour suffix
             if m:
                 out.append((m.group(1), cand))
-    # split codes printed on two lines: join adjacent short possible numbers
+    # A number printed over two label lines: join neighbouring possible numbers. When the first line is 5 digits
+    # (Hyundai/Kia "84775" over "1P0001S", Honda "39794" over "SDA-A03") the joined number is treated like one read
+    # on one line: every reading of each line, each searched in full and without its suffix.
     lines = [[x["text"]] + [t for t in x.get("alt_readings") or [] if t and not is_brand(t)]
              for x in cands if x.get("text") and not is_brand(x["text"])]
     for first, second in zip(lines, lines[1:]):
-        joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}
-        if 7 <= len(c.norm(first[0]) + c.norm(second[0])) <= 14:
-            out.append((first[0] + " " + second[0], joined))
-        # Hyundai/Kia "84775" over "1P000", or "1P0001S" with colour letters: 84775-1P000, with every
-        # reading of each line
-        for a in first:
-            for b in second:
-                m = re.fullmatch(r"([A-Z0-9]{5})[A-Z0-9]{0,3}", c.norm(b))
-                if m and re.fullmatch(r"\d{5}", c.norm(a)):
-                    out.append((c.norm(a) + "-" + m.group(1), dict(joined)))
+        for i, (a, b) in enumerate(itertools.product(first, second)):
+            five_digits = re.fullmatch(r"\d{5}", c.norm(a))
+            whole = c.norm(a) + c.norm(b)
+            if not 7 <= len(whole) <= 14 or (i > 0 and not five_digits):
+                continue
+            joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}
+            out.append((a + " " + b, joined))
+            m = HY_SUFFIX.match(whole)
+            if m and five_digits:
+                out.append((m.group(1)[:5] + "-" + m.group(1)[5:], dict(joined)))
     seen, res = set(), []
     for t, cand in out:
         k = c.norm(t)
