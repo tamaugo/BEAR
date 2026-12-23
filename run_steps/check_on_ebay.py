@@ -53,6 +53,7 @@ HY_SUFFIX = re.compile(r"^(\d{5}[A-Z0-9]{5})([A-Z0-9]{1,3})$")
 
 MAX_JOINED = 120   # other readings stop being joined at this many per photo; only a label with dozens of them gets there
 WHOLE = 9          # a main number this long is a whole number, never one line of a longer one
+SECOND_LINE = 5    # a code shorter than this beside a main number (12V, LH) is never its other line
 
 
 def main_numbers(s1):
@@ -63,7 +64,8 @@ def main_numbers(s1):
 def own_numbers(s1):
     """The possible numbers that can be the part's own: its main numbers or, when none was read, the ones the photo
     read isn't sure are ("unclear")."""
-    return main_numbers(s1) or [x for x in s1.get("candidates") or [] if x.get("role") == "unclear" and x.get("text")]
+    return main_numbers(s1) or [x for x in s1.get("candidates") or []
+                                if x.get("role") == "unclear" and x.get("text") and not is_brand(x["text"])]
 
 
 def read_clearly(cand):
@@ -73,23 +75,24 @@ def read_clearly(cand):
     return cand.get("legibility") == "clear" and not guesses
 
 
-def is_main_joined(pair):
-    """Whether two neighbouring possible numbers, joined, are the part's main number over two label lines: both are
-    called the part's own, or one is and is too short to be whole. "AJ51" beside "156700-2560" is not."""
-    main = main_numbers({"candidates": pair})
-    return len(main) == 2 or len(main) == 1 and len(c.norm(main[0]["text"])) < WHOLE
+def is_main_joined(pair, own):
+    """Whether two neighbouring possible numbers, joined, are the part's own number over two label lines: at least one
+    of them is an own number, none of those is long enough to be whole, and any other is long enough to be a line of
+    it. "AJ51" beside "156700-2560" is not, nor is "12V" beside "ACM33221"."""
+    return any(x in own for x in pair) and all(
+        len(c.norm(x["text"])) < WHOLE if x in own else len(c.norm(x["text"])) >= SECOND_LINE for x in pair)
 
 
 def expand_candidates(s1):
     """All readings worth checking, normalised-deduped, in vision's priority order. Each one's "is" says what it is:
-    "main" (the part's main number as read), "second guess" (another reading of it) or "side code"."""
-    out = []
+    "main" (one of the part's own_numbers, as read), "second guess" (another reading of one) or "side code"."""
+    out, own = [], own_numbers(s1)
     cands = s1.get("candidates") or []
     for cand in cands:
         for i, t in enumerate([cand.get("text")] + list(cand.get("alt_readings") or [])):
             if not t or len(c.norm(t)) < 5 or JUNK.match(c.norm(t)) or is_brand(t):
                 continue
-            kind = "side code" if cand.get("role") != "primary" else "second guess" if i else "main"
+            kind = "side code" if cand not in own else "second guess" if i else "main"
             out.append((t, {**cand, "is": kind}))
             m = HY_SUFFIX.match(c.norm(t))       # Hyundai revision/colour suffix
             if m:
@@ -101,7 +104,7 @@ def expand_candidates(s1):
     lines = [[x["text"]] + [t for t in x.get("alt_readings") or [] if t and not is_brand(t)] for x in rows]
     n_joined = 0
     for k, (first, second) in enumerate(zip(lines, lines[1:])):
-        main = is_main_joined(rows[k:k + 2])
+        main = is_main_joined(rows[k:k + 2], own)
         for i, (a, b) in enumerate(itertools.product(first, second)):
             five_digits = re.fullmatch(r"\d{5}", c.norm(a))
             whole = c.norm(a) + c.norm(b)
@@ -133,25 +136,30 @@ def expand_candidates(s1):
 
 
 def main_number_only(s1, verified):
-    """(the readings the part's number may come from, True when one of them is on eBay). The part's main number comes
-    first and, on eBay, nothing replaces it. Next come the photo read's second guesses at it. Side codes (a factory
-    code such as Mazda's K5458 is on many different parts) are only used when no main number was read. Half of a
-    main number printed over two lines is never used when eBay has the whole number."""
-    if not main_numbers(s1):
-        return verified, False
-    own = [v for v in verified if v["cand"]["is"] != "side code"]
-    halves = line_readings([v for v in own if v["listings"]])
-    own = [v for v in own if v["cand"].get("lines") or v["cand"].get("text") not in halves]
-    for kind in ("main", "second guess"):
-        if any(v["cand"]["is"] == kind and v["listings"] for v in own):
-            return [v for v in own if v["cand"]["is"] == kind], True
-    return own, False
+    """(the readings the part's number may come from, True when its own number is on eBay). On eBay as read, nothing
+    replaces it. Next come the photo read's second guesses at it. Half of a number printed over two lines is never
+    used when eBay has the whole number. Side codes (a factory code such as Mazda's K5458 is on many different parts)
+    are only used when no main number was read, and never joined to a number that is on eBay."""
+    halves = line_readings([v for v in verified if v["listings"] and v["cand"]["is"] != "side code"])
+    whole = [v for v in verified if v["cand"].get("lines") or v["cand"].get("text") not in halves]
+    listed = next((kind for kind in ("main", "second guess")
+                   if any(v["cand"]["is"] == kind and v["listings"] for v in whole)), None)
+
+    def can_use(v):
+        if v["cand"]["is"] == "side code":
+            return not main_numbers(s1) and not (listed and v["cand"].get("role") == "joined")
+        return listed in (None, v["cand"]["is"])
+    return [v for v in whole if can_use(v)], bool(listed)
 
 
-def main_search_failed(s1, verified):
-    """Whether eBay failed on a search for the part's main number, so it can't be called "not on eBay". A failed search
-    for part of a number eBay did find doesn't matter."""
-    main = [v for v in verified if v["cand"]["is"] == "main"] if main_numbers(s1) else []
+def own_search_failed(verified):
+    """Whether eBay failed on a search for the part's own number, so it can't be called "not on eBay". A second guess
+    only matters when the number as read isn't on eBay (what is on eBay may be only one line of it), and a failed search
+    for part of a number eBay did find doesn't."""
+    main = [v for v in verified if v["cand"]["is"] == "main"]
+    one_line = {t for v in verified if v["cand"]["is"] != "side code" for t in v["cand"].get("lines") or ()}
+    if not any(v["listings"] and (v["cand"].get("lines") or v["cand"].get("text") not in one_line) for v in main):
+        main += [v for v in verified if v["cand"]["is"] == "second guess"]
     return any(v.get("error") and not any(o["listings"] and c.norm(v["text"]) in c.norm(o["text"]) for o in main)
                for v in main)
 

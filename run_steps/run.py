@@ -173,7 +173,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
                        "err": v.get("error")} for v in verified]
     if verified and all(v.get("error") for v in verified):
         return f"{name} | {FAIL_UN}", tr
-    if check_on_ebay.main_search_failed(s1, verified):
+    if check_on_ebay.own_search_failed(verified):
         tr["ebay_errors"] = [f"{v['text']}: {v['error']}" for v in verified if v.get("error")][:20]
         return f"{name} | {FAIL_UN}", tr
     verified, main_listed = check_on_ebay.main_number_only(s1, verified)
@@ -185,6 +185,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
             rescued = retry_hard_reads.rescue(s1, make, ebay_errors)
         tr["rescued"] = [{"text": v["text"], "n": len(v["listings"]), "from": v["cand"].get("read_as"),
                           "how": v["cand"].get("rescue")} for v in rescued]
+        main_listed = any(v["cand"].get("rescue") == "suffix-family" for v in rescued)   # without its revision letters
         live = pick_and_price.drop_substring_readings(live + rescued)
     one_line = check_on_ebay.line_readings(live)
     # The search by photo is only a fallback too: it never corrects a number that was read clearly

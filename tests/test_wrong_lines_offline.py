@@ -250,6 +250,16 @@ def main_number_or_none():
         ("no main number read: a side code can be used", read(("00054X", "secondary")), ["00054X"], {}, "00054X"),
     ]
 
+    cases += [
+        ("a short code beside it is not its other line", read(("ACM33221", "primary"), ("12V", "secondary")),
+         ["ACM33221", "ACM33221 12V"], {}, "ACM33221"),
+        ("no main number read: a look-alike never replaces one on eBay", read(("156700-2560", "unclear"), legibility="poor"),
+         ["156700-2560", "156700-2580", "156700-2660"], {}, "156700-2560"),
+        ("not read clearly, on eBay without its revision letters: no look-alike",
+         read(("3M51-6030-BA", "primary"), legibility="poor"), ["3M51-6030", "3M51-8030-BA", "3M51-6039-BA"],
+         {"3M516039BA": 9}, "3M51-6030-BA"),
+    ]
+
     def jev(state, qs, tag="", assets=None):
         if tag == "choose_number":
             pick = next((k for k, x in state["readings"].items() if x["vision_role"] != "primary" or "2660" in x["reading"] or "1P111" in x["reading"]), "R1")
@@ -268,15 +278,95 @@ def main_number_or_none():
             line, _ = R.process_number("part.jpg", s1, "MAZDA CX-5", "MAZDA", "part.jpg")
             check(f"main number: {what}", c.norm(line.split(" | ")[1]), c.norm(want))
 
-        # eBay fails on the main number only: it may well be listed, so no look-alike is used
-        def main_fails(q, **k):
-            if c.norm(q) == "1567002560":
+        # eBay fails on the number without its revision letters: it may well be listed, so no look-alike is used
+        def family_fails(q, **k):
+            if c.norm(q) == "3M516030":
                 raise TimeoutError("timed out")
-            return [{"itemId": q, "title": f"PART {q}", "price": {"value": "24.00"}}]
-        c.ebay_search_raw = main_fails
-        line, _ = R.process_number("part.jpg", read(
-            ("156700-2560", "primary"), ("AJ51", "secondary"), legibility="poor"), "MAZDA CX-5", "MAZDA", "part.jpg")
-        check("main number: its eBay search failed", line, f"part.jpg | {R.FAIL_UN}")
+            return [{"itemId": "1", "title": "PART 3M51-8030-BA", "price": {"value": "24.00"}}]
+        c.ebay_search_raw = family_fails
+        line, _ = R.process_number("part.jpg", read(("3M51-6030-BA", "primary"), legibility="poor"), "FORD FOCUS", "FORD", "part.jpg")
+        check("main number: the search without its revision letters failed", line, f"part.jpg | {R.FAIL_UN}")
+    finally:
+        c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
+
+
+def every_mix_of_reads_and_listings():
+    """Every mix of: the number, and the photo read's second guess at it, on eBay, not on eBay or its search failed;
+    read clearly or not; called the main number or not sure; on one label line or two. eBay always lists a side code,
+    a look-alike (which the search by photo finds too) and other parts with either half of a two-line number, and
+    Jev is tried picking each number it is offered."""
+    pick = [0]
+
+    def jev(state, qs, tag="", assets=None):
+        if tag == "choose_number":
+            keys = list(state["readings"])
+            key = keys[pick[0] % len(keys)]
+            return {"answers": {"number": {"type": "choice", "choice": key, "confidence": 0.4,
+                                           "probabilities": {k: float(k == key) for k in keys}}}}
+        if tag == "best_title":
+            return {"answers": {"title": {"type": "choice", "choice": "T1", "confidence": 0.9}}}
+        return {"answers": {k: {"type": "noul", "noul": 0.9} for k in qs}}
+
+    def cand(text, role, legibility="clear", guess=None):
+        return {"text": text, "role": role, "legibility": legibility, "alt_readings": [guess] if guess else []}
+
+    def one_line(number, guess, before, after, role, legibility):
+        return [cand(before, "secondary"), cand(number, role, legibility, guess), cand(after, "secondary"), cand("K5458", "secondary")]
+
+    def two_lines(roles, first, second, guess, legibility):
+        return [cand(first, roles[0], legibility), cand(second, roles[1], legibility, guess)]
+
+    mixes = []   # what, the photo read, the number, the second guess, the look-alike, what else is always listed, main number read?
+    for legibility in ("clear", "poor"):
+        for role in ("primary", "unclear"):
+            for number, guess, alike, before, after in (("156700-2560", "156700-2568", "156700-2580", "AJ51", "LH"),
+                                                        ("ACM33221", "ACM33Z21", "ACM3322L", "K7", "12V")):
+                for g in (None, guess):
+                    mixes.append((f"{number} {role} {legibility}", one_line(number, g, before, after, role, legibility),
+                                  number, g, alike, ["K5458"], role == "primary", [f"{before} {number}", f"{number} {after}"]))
+        for roles in (("primary", "primary"), ("primary", "secondary"), ("secondary", "primary"), ("unclear", "unclear")):
+            for g in (None, "1P008"):
+                mixes.append((f"84775 over 1P000 {roles} {legibility}", two_lines(roles, "84775", "1P000", g, legibility),
+                              "84775-1P000", g and "84775-1P008", "84775-1PO00", ["84775-9X999", "70000 1P000"],
+                              "primary" in roles, []))
+            mixes.append((f"LP1061 over KFA04 {roles} {legibility}", two_lines(roles, "LP1061", "KFA04", None, legibility),
+                          "LP1061 KFA04", None, "LP1061 KFAO4", ["LP1061", "KFA04"], "primary" in roles, []))
+
+    saved = c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate
+    c.jev, R.retry_hard_reads.visual_gate = jev, lambda photo, v: True
+    try:
+        for what, cands, number, guess, alike, always, main_read, beside in mixes:
+            for number_is in ("listed", "not listed", "failed"):
+                for guess_is in ("listed", "not listed", "failed") if guess else ("not listed",):
+                    if len(cands) == 2 and number_is == "not listed" and guess_is == "not listed":
+                        continue   # half of a two-line number that eBay doesn't have: issue 191
+                    unsure = guess or any(x["legibility"] == "poor" for x in cands)
+                    side = set() if main_read or len(cands) == 2 else {"K5458"}
+                    if number_is == "failed" or number_is == "not listed" and guess_is == "failed":
+                        want = {"FAILED"}
+                    elif number_is == "listed":
+                        want = {number} | side
+                    elif guess_is == "listed":
+                        want = {guess} | side
+                    else:
+                        want = ({alike} if unsure else set()) | side or {"FAILED"}
+                    titles = always + [alike] + (guess_is == "listed") * [guess] + (number_is == "listed") * [number, *beside]
+                    failing = {c.norm(t) for t, how in ((number, number_is), (guess or "", guess_is)) if how == "failed"}
+
+                    def search(q, **k):
+                        if c.norm(q) in failing:
+                            raise TimeoutError("timed out")
+                        return [{"itemId": t, "title": f"PART {t}", "price": {"value": "24.00"}} for t in titles]
+                    c.ebay_search_raw = search
+                    R.possible_matches.image_tokens = lambda photo: {c.norm(alike): 9}
+                    for pick[0] in range(4):
+                        line, _ = R.process_number("part.jpg", {"candidates": cands}, "MAZDA CX-5", "MAZDA", "part.jpg")
+                        got = line.split(" | ")[1]
+                        if c.norm(got) not in map(c.norm, want):
+                            FAILS.append(f"mix: {what}, {number_is}; second guess {guess and guess_is}: got {line!r}, want {want}")
+                            break
+                    if "FAILED" in want and (failing and c.norm(number) in failing or guess_is == "failed"):
+                        check(f"mix: {what}, a search failed", line, f"part.jpg | {R.FAIL_UN}")
     finally:
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 
@@ -317,6 +407,7 @@ def main():
     two_line_number()
     cut_short_number_never_priced()
     main_number_or_none()
+    every_mix_of_reads_and_listings()
     from PIL import Image
     for case in DATA:
         Image.new("RGB", (32, 32)).save(TMP / case["photo"])
