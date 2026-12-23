@@ -1,5 +1,5 @@
 // The Match photos tab: a folder's photos on the left, one of them large in the middle, its lines on the right.
-// page.html loads this first; D (everything in the database), $, el, options, post, save, problem, load and totals are there.
+// page.html loads this first; D (everything in the database) and the helpers every tab uses are there.
 const matching = { folder: null, photo: null, line: null, waiting: Promise.resolve(), uploading: false };
 
 // {part id: its main photo}
@@ -33,7 +33,7 @@ function linesShown() {
 }
 
 function drawMatch() {
-  const names = [...new Set(D.photos.map(p => p.folder))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const names = inOrder(D.photos.map(p => p.folder));
   $('#m-empty').hidden = names.length > 0;
   document.querySelector('.panes').hidden = !names.length;
   if (!names.includes(matching.folder)) matching.folder = names[0] ?? null;
@@ -87,7 +87,7 @@ function drawLines() {
   const done = lines.filter(p => main[p.id]).length;
   if (!matching.uploading) {
     $('#m-count').textContent = done + ' of ' + lines.length + ' lines have a photo, ' + folderPhotos().filter(p => p.label === 'not looked').length + ' photos to look at';
-    $('#m-fill').style.width = (lines.length ? done / lines.length * 100 : 0) + '%';
+    $('#m-fill').style.width = percent(done, lines.length);
   }
   for (const o of $('#m-folder').options) if (o.value === matching.folder) o.textContent = folderSays(matching.folder, main);
   const any = folderPhotos().some(p => main[p.part_id] === p);
@@ -161,8 +161,8 @@ function stepLine(by) {
 }
 
 function nextEmptyLine() {
-  const list = linesShown(), main = mainPhotos(), at = list.findIndex(p => p.id === matching.line);
-  const to = [...list.slice(at + 1), ...list.slice(0, at)].find(p => !main[p.id]);
+  const list = linesShown(), main = mainPhotos();
+  const to = roundFrom(list, list.findIndex(p => p.id === matching.line)).find(p => !main[p.id]);
   to ? pickLine(to.id) : problem('Every line shown has a photo');
 }
 
@@ -201,7 +201,7 @@ async function addFolders(files) {   // [{name: "folder/sub/photo.jpg", file}]
       } catch (e) { failed.push(f.name + ' (' + e.message + ')'); }
       const done = photos.length - queue.length;
       $('#m-count').textContent = 'Adding photos: ' + done + ' of ' + photos.length + '. Keep this page open.';
-      $('#m-fill').style.width = done / photos.length * 100 + '%';
+      $('#m-fill').style.width = percent(done, photos.length);
     }
   };
   await Promise.all([worker(), worker(), worker()]);
