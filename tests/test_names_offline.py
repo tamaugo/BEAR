@@ -535,6 +535,64 @@ def spend_checks():
         check("turned read", ([(x["text"], x["note"]) for x in got["candidates"]], got["_cost"]),
               ([("1K0615601", "(read after rotating 90deg) ")], 0.004))
 
+        # b3. a reply that is not a proper answer is asked again, and is never taken as "no number"
+        none = json.dumps({"part_description": "fuel cap", "has_any_text": False, "candidates": []})
+        number = json.dumps({"candidates": [{"text": "1K0615601", "role": "primary"}]})
+        cut = '{"part_description": "pump", "candidates": [{"text": "1K0615601", "role": "primary", "alt_'
+        bad = {"blank": "", "prose": "I can't make out a number on this part.",
+               "cut off": '{"part_description": "pump", "candidates": [{"te', "empty object": "{}",
+               "a part name and no list": '{"part_description": "fuel cap"}',
+               "numbers as bare text": '{"candidates": ["1K0615601"]}',
+               "a number under another name": '{"candidates": [{"number": "1K0615601"}]}',
+               "a list that isn't one": '{"candidates": "1K0615601"}'}
+        real_chat, sent = c.chat, []
+
+        def reading(replies, fn=read_photos.read_photo):
+            queue = list(replies)
+            sent.clear()
+
+            def chat(*a, **k):
+                sent.append(1)
+                return queue.pop(0) if queue else none, {"usage": {"cost": 0.001}}
+            c.chat = chat
+            try:
+                d = fn(blank, "VW GOLF")
+                return [x["text"] for x in d["candidates"]], len(sent)
+            except read_photos.NoAnswer:
+                return "no answer", len(sent)
+            finally:
+                c.chat = real_chat
+        for what, reply in bad.items():
+            check(f"{what} twice", reading([reply, reply]), ("no answer", 2))
+            check(f"{what} then a number", reading([reply, number]), (["1K0615601"], 2))
+            check(f"{what}: no turned reads", reading([reply, reply], real_read), ("no answer", 2))
+        check("a real no number", reading([none]), ([], 1))
+        check("a normal number", reading([number]), (["1K0615601"], 1))
+        check("cut off with a number, then blank: number kept", reading([cut, ""]), (["1K0615601"], 2))
+        check("cut off with a number, then no number: number kept", reading([cut, none]), (["1K0615601"], 2))
+        half = '{"part_description": "pump", "candidates": [{"text": "1K0615'
+        check("half a number is not kept", reading([half, none]), ([], 2))
+        check("half a number twice", reading([half, half]), ("no answer", 2))
+        check("no number upright: turned three ways as before", reading([none], real_read), ([], 4))
+        check("one bad turned read is asked again", reading([none, ""], real_read), ([], 5))
+        check("turned reads all bad: not a no number", reading([none] + [""] * 6, real_read), ("no answer", 7))
+        ok_view, turned_number = read_photos.read_photo, {"candidates": [{"text": "1K0615601"}], "_cost": 0}
+        for found, want in ((False, "no answer"), (True, ["1K0615601"])):
+            def view(p, v, model=None, rotate=0, found=found):
+                if rotate == 180:
+                    raise read_photos.NoAnswer("x")
+                return dict(turned_number) if found and rotate == 90 else {"candidates": [], "_cost": 0}
+            read_photos.read_photo = view
+            try:
+                got = [x["text"] for x in real_read(blank, "VW GOLF")["candidates"]]
+            except read_photos.NoAnswer:
+                got = "no answer"
+            finally:
+                read_photos.read_photo = ok_view
+            check(f"one turned view fails, number found elsewhere: {found}", got, want)
+        check("no proper answer is Model Unavailable",
+              R.read_failure(blank, read_photos.NoAnswer("x")), R.FAIL_MODEL)
+
         # c. one listing: no Jev listing call (the part-type check judges it instead), and it is picked
         calls = []
         c.jev = lambda *a, **k: calls.append(1)
