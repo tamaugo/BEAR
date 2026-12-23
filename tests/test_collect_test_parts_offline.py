@@ -75,7 +75,7 @@ run, photos = make_run("r1", [
     part("008.jpg", "1810A001", b"h"),                                              # same number as 001
     part("009.jpg", "9990I009", b"a"),                                              # same photo as 001
     part("010.jpg", "1010J010", b"j", image_corroboration=["same", "1010J010"]),    # search by photo agreed: fine
-    ("011.jpg", agent2("011.jpg", "3M51-6030-BA"), final("011.jpg", "3M51-6030-BA"), notes("3M51-6030"), b"m"),  # on eBay only without its end letters
+    ("011.jpg", agent2("011.jpg", "3M51-6030-BA"), final("011.jpg", "3M516030BA"), notes("3M51-6030"), b"m"),  # on eBay only without its end letters
 ])
 check("collect added", T.collect(run, photos, CAR), 3)
 got = T.read_parts()
