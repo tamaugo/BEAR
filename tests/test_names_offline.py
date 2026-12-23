@@ -535,6 +535,43 @@ def spend_checks():
         check("turned read", ([(x["text"], x["note"]) for x in got["candidates"]], got["_cost"]),
               ([("1K0615601", "(read after rotating 90deg) ")], 0.004))
 
+        # b3. a reply that is not a proper answer is asked again, and is never taken as "no number"
+        none = json.dumps({"part_description": "fuel cap", "has_any_text": False, "candidates": []})
+        number = json.dumps({"candidates": [{"text": "1K0615601", "role": "primary"}]})
+        cut = '{"part_description": "pump", "candidates": [{"text": "1K0615601", "role": "primary", "alt_'
+        bad = {"blank": "", "prose": "I can't make out a number on this part.",
+               "cut off": '{"part_description": "pump", "candidates": [{"te', "empty object": "{}"}
+        real_chat, sent = c.chat, []
+
+        def reading(replies, fn=read_photos.read_photo):
+            queue = list(replies)
+            sent.clear()
+
+            def chat(*a, **k):
+                sent.append(1)
+                return queue.pop(0) if queue else none, {"usage": {"cost": 0.001}}
+            c.chat = chat
+            try:
+                d = fn(blank, "VW GOLF")
+                return [x["text"] for x in d["candidates"]], len(sent)
+            except read_photos.NoAnswer:
+                return "no answer", len(sent)
+            finally:
+                c.chat = real_chat
+        for what, reply in bad.items():
+            check(f"{what} twice", reading([reply, reply]), ("no answer", 2))
+            check(f"{what} then a number", reading([reply, number]), (["1K0615601"], 2))
+            check(f"{what}: no turned reads", reading([reply, reply], real_read), ("no answer", 2))
+        check("a real no number", reading([none]), ([], 1))
+        check("a part name alone is an answer", reading(['{"part_description": "fuel cap"}']), ([], 1))
+        check("a normal number", reading([number]), (["1K0615601"], 1))
+        check("cut off with a number, then blank: number kept", reading([cut, ""]), (["1K0615601"], 2))
+        check("no number upright: turned three ways as before", reading([none], real_read), ([], 4))
+        check("one bad turned read is asked again", reading([none, ""], real_read), ([], 5))
+        check("turned reads all bad: the upright answer stands", reading([none] + [""] * 6, real_read), ([], 7))
+        check("no proper answer is Model Unavailable",
+              R.read_failure(blank, read_photos.NoAnswer("x")), R.FAIL_MODEL)
+
         # c. one listing: no Jev listing call (the part-type check judges it instead), and it is picked
         calls = []
         c.jev = lambda *a, **k: calls.append(1)

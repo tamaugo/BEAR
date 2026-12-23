@@ -28,14 +28,15 @@ def stops_run(e):
 
 
 def read_failure(path, e):
-    """The FAILED reason for a photo whose read raised e: the photo itself, or the reading model."""
+    """The FAILED reason for a photo whose read raised e: the photo itself, the reading model not
+    answering, or its replies being unusable."""
     try:
         from PIL import Image
         with Image.open(path) as im:
             im.load()
     except Exception:
         return FAIL_PHOTO
-    return FAIL_READ
+    return FAIL_MODEL if isinstance(e, read_photos.NoAnswer) else FAIL_READ
 
 
 READ_WORKERS = 20    # photos read at once in read_all
@@ -72,7 +73,7 @@ def read_all(photos, read, tick=None):
         except Exception as e:
             if stops_run(e):
                 raise
-            errors[p.name] = (FAIL_READ, e)
+            errors[p.name] = (read_failure(p, e), e)
     if errors and len(errors) == len(photos) and any(why != FAIL_PHOTO for why, _ in errors.values()):
         raise next(iter(errors.values()))[1]   # nothing was read at all: an outage, not a photo
     reads = {k: v for k, v in reads.items() if k not in errors}   # the photo read.json holds real reads only
@@ -80,7 +81,7 @@ def read_all(photos, read, tick=None):
 
 
 FAIL_JEV = "FAILED | Agent 2 | Jev Unavailable"
-FAIL_MODEL = "FAILED | Agent 2 | Model Unavailable"        # an OpenRouter chat call (the photo check)
+FAIL_MODEL = "FAILED | Agent 2 | Model Unavailable"        # an OpenRouter chat call (the photo read or check)
 FAIL_MONEY = "FAILED | Agent 2 | Spend Limit Reached"      # BEAR's cap or OpenRouter credit (K02 / K01)
 FAIL_ERR = "FAILED | Agent 2 | Unexpected Error"
 

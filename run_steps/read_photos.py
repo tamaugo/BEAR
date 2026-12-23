@@ -50,23 +50,47 @@ def parse_json(s):
     return json.loads(m.group(0)) if m else None
 
 
+class NoAnswer(RuntimeError):
+    """The model replied, but with nothing that can be used: blank, prose, or cut off before any
+    number. It is not the same as "there is no number on this part"."""
+    cost = 0
+
+
+def whole_answer(reply):
+    """The reply as a read when it is a proper answer, else None. A proper answer lists the possible
+    numbers (an empty list: no number on the part) or says what the part is."""
+    try:
+        d = parse_json(reply)
+    except ValueError:
+        return None
+    ok = isinstance(d, dict) and (isinstance(d.get("candidates"), list) or d.get("part_description"))
+    return d if ok else None
+
+
 def read_photo(path, vehicle, model=MODEL, max_side=1600, rotate=0):
     msgs = [{"role": "user", "content": [
         {"type": "text", "text": prompt_for(vehicle)},
         {"type": "image_url", "image_url": {"url": c.img_data_uri(path, max_side, rotate)}}]}]
-    cost = 0
+    cost, cut_off = 0, None
     for attempt in range(2):
         with c.log_as(why="first read" if attempt == 0 else "read again: the first answer was broken"):
             out, raw = c.chat(model, msgs, max_tokens=1200, response_format={"type": "json_object"},
                               temperature=0 if attempt == 0 else 0.3, tag=f"s1:{Path(path).name}")
         cost += (raw.get("usage") or {}).get("cost") or 0
-        try:
-            d = parse_json(out) or {}
+        d = whole_answer(out)
+        if d is not None:
             break
-        except Exception:
-            # Measured r9: flash-lite sometimes repeats its list of possible numbers until max_tokens,
-            # truncating the JSON. The readings are still there - salvage them, then retry.
-            d = salvage(out)
+        # Measured r9: flash-lite sometimes repeats its list of possible numbers until max_tokens,
+        # truncating the JSON. The readings are still there: keep them in case the second ask fails too.
+        part = salvage(out)
+        if part["candidates"]:
+            cut_off = part
+    else:
+        if not cut_off:
+            e = NoAnswer(f"OpenRouter: the photo read gave no proper answer: {c.short(out, 80)!r}")
+            e.cost = cost
+            raise e
+        d = cut_off
     d["candidates"] = dedupe(usable(d.get("candidates")))
     d["_cost"] = cost
     return d
@@ -118,7 +142,8 @@ def salvage(text):
 
 def read_photo_robust(path, vehicle, model=MODEL):
     """First pass upright. If it finds no possible number, re-read the photo rotated
-    90/180/270 degrees and merge. Measured: flash-lite returned [] for a 90-degree-rotated
+    90/180/270 degrees and merge. An upright read with no proper answer raises NoAnswer, with no
+    turned reads; a turned read with none is left out, as the upright answer stands. Measured: flash-lite returned [] for a 90-degree-rotated
     wiring-loom label (r4rot, IMG_4866) that it reads fine upright. A no-number part
     (fuel cap) costs 3 extra cheap calls, ~$0.002."""
     d = read_photo(path, vehicle, model)
@@ -127,7 +152,10 @@ def read_photo_robust(path, vehicle, model=MODEL):
     extra, cost = [], d.get("_cost") or 0
     def turned(rot):
         with c.log_as(why=f"turned {rot}°: nothing read upright"):
-            return rot, read_photo(path, vehicle, model, rotate=rot)
+            try:
+                return rot, read_photo(path, vehicle, model, rotate=rot)
+            except NoAnswer as e:
+                return rot, {"_cost": e.cost}
     for rot, r in c.all_at_once(turned, (90, 180, 270), workers=3):
         cost += r.get("_cost") or 0
         for cand in r.get("candidates") or []:

@@ -27,6 +27,9 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    rescues, and turned re-reads) all go off at once, keeping the same order, so a hard read takes about as long as
    one search rather than dozens. No more than 16 eBay searches run at once across the whole run, so eBay doesn't
    start refusing searches for coming too fast.
+   A photo read that comes back blank, as prose or cut off before any number is not taken as "no number": it
+   is asked once more, and if that fails too the row says `Model Unavailable`. A turned re-read that fails the
+   same way is left out, and the part is priced on the upright answer.
 5. **Choose and price:** Jev (OpenRouter's Decisions API) picks the number. Before it is used, the number must pass
    three checks: the **part-type check** (Jev: do its listings sell one kind of part, or a mix like a factory
    code printed on many parts?), the **photo check** (HY4 Flash looks at the photo and the listings:
