@@ -20,7 +20,6 @@ MAX_VARIANTS = 60
 CONF = {"0": "OD8", "O": "0D", "D": "0O", "Q": "0O", "8": "B36", "B": "8", "3": "8",
         "6": "85G", "5": "6S", "S": "5", "G": "6C", "C": "G", "1": "I7L", "I": "1", "7": "1",
         "L": "1", "2": "Z", "Z": "2", "U": "V0", "V": "U"}
-DESC_MODEL = "google/gemini-3.5-flash"
 
 
 def variants(text):
@@ -87,9 +86,9 @@ GATE_MODEL = "tencent/hy4-flash"   # the component gate, on every number (defaul
 # (docs/history/2026-12-09-openrouter-model-search.md).
 GATE_REASONING = {"enabled": False}
 GATE_ASKS = 2   # a reply that is not a clear YES or NO is asked again
-# A clear answer starts with the word, alone or followed by punctuation: "NO.", "**Yes**, it is",
-# "The answer is YES".
-GATE_ANSWER = re.compile(r"(?:(?:the |my )?answer(?: is)?:? *)?(yes|no)(?=$|[.,!:;(\n]| *[–—]| +-)", re.I)
+# A clear answer is the word and nothing else, bold or with a full stop, or "The answer is YES". Anything
+# longer may take the word back ("No, I can't see the photo"), so it is asked again.
+GATE_ANSWER = re.compile(r"(?:(?:the |my )?answer(?: is)?:? *)?(yes|no)", re.I)
 
 
 def gate_question(reading):
@@ -100,23 +99,15 @@ def gate_question(reading):
             "\n".join(titles))
 
 
-def visual_gate(photo_path, reading):
-    """Photo + the reading's eBay titles -> does the photo show that kind of component?
-    Runs on every number before it is used (HY4 Flash YES/NO, about 0.007p)."""
-    return visual_gate_chat(photo_path, reading)
-
-
 def gate_answer(reply):
     """True for a clear YES, False for a clear NO, None for anything else."""
-    text = re.sub(r"[*_`\"']", "", reply).strip()
-    m = GATE_ANSWER.match(text)
-    if not m or {"yes", "no"} <= set(re.findall(r"[a-z]+", text.lower())):
-        return None
-    return m.group(1).lower() == "yes"
+    m = GATE_ANSWER.fullmatch(re.sub(r"[*_`\"']", "", reply).strip().rstrip(".!").strip())
+    return m.group(1).lower() == "yes" if m else None
 
 
-def visual_gate_chat(photo_path, reading):
-    """The gate: HY4 Flash answers YES/NO after seeing the photo and the listings. No clear answer
+def visual_gate(photo_path, reading):
+    """Photo + the reading's eBay titles -> does the photo show that kind of component? Runs on every
+    number before it is used (HY4 Flash YES/NO, about 0.007p). No clear answer
     raises, so the part's row says Model Unavailable instead of the number being turned down."""
     instructions, titles = gate_question(reading)
     messages = [{"role": "user", "content": [

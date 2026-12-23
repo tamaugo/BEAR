@@ -224,10 +224,11 @@ def photo_check_replies():
     c.chat, c.img_data_uri = fake_chat, lambda path, side: "data:image/jpeg;base64,"
     try:
         for reply, want in (("YES", True), ("yes.", True), ("**YES**", True), ("The answer is YES", True),
-                            ("Yes, it is the same component.", True), ("NO", False), ("**No**", False),
+                            ("Answer: yes", True), ("NO", False), ("**No**", False),
                             ("The answer is NO.", False)):
             check(f"photo check: a reply of {reply!r}", (ask(reply), len(sent)), (want, 1))
-        for reply in ("", "I can't see the image", "YES or NO", "Yes and no.", "No idea", "Not sure"):
+        for reply in ("", "I can't see the image", "YES or NO", "Yes and no.", "No idea", "Not sure",
+                      "No, I cannot see the photo", "No - can't see the image", "Yes, but I am not sure"):
             check(f"photo check: {reply!r} twice", (ask(reply, reply), len(sent)), (R.FAIL_MODEL, 2))
         check("photo check: unclear, then YES", (ask("", "YES"), len(sent)), (True, 2))
         check("photo check: HY4 Flash with reasoning off", sent, [("tencent/hy4-flash", {"enabled": False})] * 2)
