@@ -83,9 +83,13 @@ def rescue(s1, make, errors=None):
 
 
 GATE_MODEL = "tencent/hy4-flash"   # the component gate, on every number (default setup)
-# Reasoning must be off: left on, HY4 Flash can spend its whole answer thinking and reply with nothing,
-# which counts as a NO (docs/history/2026-12-09-openrouter-model-search.md).
+# Reasoning must be off: left on, HY4 Flash can spend its whole answer thinking and reply with nothing
+# (docs/history/2026-12-09-openrouter-model-search.md).
 GATE_REASONING = {"enabled": False}
+GATE_ASKS = 2   # a reply that is not a clear YES or NO is asked again
+# A clear answer starts with the word, alone or followed by punctuation: "NO.", "**Yes**, it is",
+# "The answer is YES".
+GATE_ANSWER = re.compile(r"(?:(?:the |my )?answer(?: is)?:? *)?(yes|no)(?=$|[.,!:;(\n]| *[–—]| +-)", re.I)
 
 
 def gate_question(reading):
@@ -102,11 +106,26 @@ def visual_gate(photo_path, reading):
     return visual_gate_chat(photo_path, reading)
 
 
+def gate_answer(reply):
+    """True for a clear YES, False for a clear NO, None for anything else."""
+    text = re.sub(r"[*_`\"']", "", reply).strip()
+    m = GATE_ANSWER.match(text)
+    if not m or {"yes", "no"} <= set(re.findall(r"[a-z]+", text.lower())):
+        return None
+    return m.group(1).lower() == "yes"
+
+
 def visual_gate_chat(photo_path, reading):
-    """The gate: HY4 Flash answers YES/NO after seeing the photo and the listings."""
+    """The gate: HY4 Flash answers YES/NO after seeing the photo and the listings. No clear answer
+    raises, so the part's row says Model Unavailable instead of the number being turned down."""
     instructions, titles = gate_question(reading)
-    out, _ = c.chat(GATE_MODEL, [{"role": "user", "content": [
+    messages = [{"role": "user", "content": [
         {"type": "text", "text": instructions + " Reply with exactly one word: YES or NO.\nListings:\n" + titles},
-        {"type": "image_url", "image_url": {"url": c.img_data_uri(photo_path, 1600)}}]}],
-        max_tokens=1500, extra={"reasoning": GATE_REASONING}, tag="visual_gate")
-    return out.strip().upper().startswith("YES")
+        {"type": "image_url", "image_url": {"url": c.img_data_uri(photo_path, 1600)}}]}]
+    for _ in range(GATE_ASKS):
+        out, _ = c.chat(GATE_MODEL, messages, max_tokens=1500, extra={"reasoning": GATE_REASONING},
+                        tag="visual_gate")
+        answer = gate_answer(out)
+        if answer is not None:
+            return answer
+    raise RuntimeError(f"OpenRouter: the photo check gave no clear YES or NO: {c.short(out, 80)!r}")

@@ -4,6 +4,9 @@
 On 30 parts HY4 Flash gave the same finished lines as Gemini 3.5 Flash, at 0.007p a check instead of 0.30p.
 Neither Jev 1.16 nor Gemini Decision 2 got more part numbers right than Jev 1.13.
 
+On the fixed 80-part baseline (23 Dec, below) HY4 Flash got 54 parts fully right against 53, and cost about 0.11p a
+part against 0.33p. It also let through two bad matches that Gemini 3.5 Flash stopped. The owner accepted that.
+
 Follows the [9 Dec model search](2026-12-09-openrouter-model-search.md), which found HY4 Flash. Tracked in #149.
 
 ## How the work went
@@ -77,21 +80,31 @@ the number, so BEAR dropped it: 93790-1P900, 97480-1P000EQ, 610884500 and 96700-
 last one, the hard-read retry then tried the look-alike 98700-1P000, and both photo checks rightly rejected it. No decision model or photo check
 can fix that. #184 (keep a clearly read number) is the related issue.
 
+## 4. The 80-part baseline, 23 Dec
+
+The same 80 parts, 40 from the exam cars and 40 others, run with each photo check and marked the same way (side and
+location words ignored). Totals only.
+
+| | Gemini 3.5 Flash | HY4 Flash |
+|---|---:|---:|
+| Fully right (of 80) | 53 | 54 |
+| Model cost per part, all steps | 0.33p | about 0.11p |
+
+The photo check answered differently on 3 parts: one was gained, and two were bad matches that Gemini 3.5 Flash had
+stopped (a wrong number and a wrong listing). All 62 photo checks in the HY4 Flash run came back as a plain YES or
+NO: none was blank or unclear. A reply that is not a clear YES or NO is asked once more, and if it is still unclear
+the row says `Model Unavailable`.
+
 ## Not tested yet
 
 From the list in #149:
 
-- **Wrong parts let through, against Gemini 3.5 Flash:** #149 asks that HY4 Flash lets through no more than Gemini 3.5
-  Flash. Only the 9 Dec cases compare the two on that (0 against 1, of 20); the 50 mismatches here ran on HY4 Flash alone.
 - **The full 120-part test set, past wrong lines and close look-alikes (#153):** including Mazda's factory codes K4238
   and K3006.
-- **Busy running (#155):** a live `/run` makes up to 20 photo checks at once. These tests made far fewer at once, and
-  didn't check each OpenRouter host on its own, count "busy" (429) answers or measure the slowest calls. A blank
-  reply counts as a "no", so a host that gave blanks would lose right numbers.
+- **Busy running (#155):** a live `/run` makes up to 20 photo checks at once. No run here checked each OpenRouter
+  host on its own, counted "busy" (429) answers or measured the slowest calls.
 - **Repeats:** the hardest cases run three times.
 - **HY4 Flash as the name model:** the replay on 200+ saved titles, and the decision on it, are still open.
-- **A full side-by-side run** on the working test parts ([side-by-side-runs.md](../side-by-side-runs.md)). Because this
-  changes how BEAR picks, it is needed before merging.
 
 ## Every part
 
