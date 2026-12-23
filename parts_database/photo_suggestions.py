@@ -91,7 +91,6 @@ def answer(db, part_id, said, photo_ids=(), main_id=None):
         raise pdb.Problem(f"The answer has to be one of: {', '.join(pdb.SUGGESTION_ANSWERS[1:])}")
     yes = said == "yes"
     with pdb.one_press(db) as before:
-        mains = pdb.main_photos(db)
         if db.execute("SELECT 1 FROM photos WHERE part_id = ?", (part_id,)).fetchone():
             raise pdb.Problem("That line already has photos. Change them in Match photos")
         if yes and main_id not in photo_ids:
@@ -109,7 +108,6 @@ def answer(db, part_id, said, photo_ids=(), main_id=None):
             pdb.change(db, "photos", photo_id, "label", "useful")
         if yes:
             pdb.keep_one_main(db, part_id, main_id)
-            pdb.look_again(db, mains)
         change_id = db.execute("SELECT MIN(id) FROM changes WHERE id > ?", (before,)).fetchone()[0]
         if change_id is None:      # answered already, on a page open somewhere else
             raise pdb.Problem("That line already has that answer")

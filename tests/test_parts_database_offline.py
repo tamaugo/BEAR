@@ -324,7 +324,9 @@ def line_checks(where):
     check("corrected", boxes(2), ("yes", "Window Switch", "", "29.99", "no number", "worn"))
     check("the title stays as it was", line(2)["title"], "FORD FOCUS - Switch 12345 #2")
     shown = lambda: {p["id"]: p for p in pdb.everything(db)["parts"]}  # noqa: E731
-    check("what the sheet had is kept", shown()[2]["original"], {"part_name": "Switch", "part_number": "12345", "price": "24.99"})
+    sheet_had = {"part_name": "Switch", "part_number": "12345", "price": "24.99"}
+    check("what the sheet had is kept", shown()[2]["original"], sheet_had)
+    check("and comes back with the answer, so the page never shows the correction as the original", fixed["part"]["original"], sheet_had)
     newest = pdb.everything(db)["changes"][0]
     check("a correction is one entry in Changes", (newest["field"], [c["field"] for c in newest["also"]]),
           ("checked", ["number_on_photo", "notes", "part_name", "part_number", "price"]))
@@ -424,11 +426,8 @@ def undo_check_checks(where):
     check("a checked line with another main photo", state(4), ("no", "not looked", 1))
     changed = newest()
     pdb.change_parts(db, [4], "price", "19.99")
-    refused("undo bringing back a check with another price", lambda: pdb.undo(db, changed))
-    check("the line stays unchecked with its new price", (state(4), line(4)["price"]), (("no", "not looked", 1), "19.99"))
-    pdb.undo(db, db.execute("SELECT MAX(id) FROM changes WHERE undone = 0").fetchone()[0])
     pdb.undo(db, changed)
-    check("the main photo and the check come back together", state(4), ("yes", "readable", 0))
+    check("the main photo and the check come back together, and a new price stays", (state(4), line(4)["price"]), (("yes", "readable", 0), "19.99"))
     say(4, "skipped", "hard to read")
     pdb.match(db, 40, None)
     check("a skipped line whose main photo was taken off", state(4), ("skipped", "not looked", 1))
@@ -446,182 +445,70 @@ def undo_check_checks(where):
     db.close()
 
 
-def first_photo_checks(where):
-    """What was said about a line before it had a photo is asked again when it gets one, and comes back if that is undone."""
+def parts_tab_checks(where):
+    """What the Parts tab can do to a line: clear a tick but not make one, keep the tick when something is changed, and say
+    whether a number can be read only once the line has a photo. A change to several lines is undone in one go."""
     db = pdb.connect(where)
     with db:
         for n in range(1, 7):
             db.execute("INSERT INTO parts (id, title, part_name, part_number, price, added_at) VALUES (?,'T','Switch','12345','24.99','')", (n,))
-            for photo in (n * 10, n * 10 + 1):
-                db.execute("INSERT INTO photos (id, path, folder, sha256, added_at) VALUES (?,?,'Q1','','')", (photo, f"car/Q1/{photo}.jpg"))
-    state = lambda i: tuple(pdb.answers(db)[i][f] for f in ("checked", "number_on_photo", "main"))  # noqa: E731
-    newest = lambda: db.execute("SELECT MAX(COALESCE(batch, id)) FROM changes WHERE undone = 0").fetchone()[0]  # noqa: E731
-
-    def edit(i, box, value):
-        with db:      # not change_parts, so it can be a tick from an older version of the Parts tab
-            pdb.change(db, "parts", i, box, value)
-        return newest()
-
-    def matched(photo, i):
-        pdb.match(db, photo, i)
-        return newest()
-
-    def confirm(i, **typed):
-        part = dict(db.execute("SELECT * FROM parts WHERE id = ?", (i,)).fetchone())
-        cl.answer(db, i, "yes", {**part, "number_on_photo": "readable", **typed}, {**part, "main": state(i)[2]})
-
-    answered = edit(1, "number_on_photo", "readable")
-    first = matched(10, 1)
-    check("a first photo is asked about the number again", state(1), ("no", "not looked", 10))
-    pdb.undo(db, first)
-    check("undoing the match puts the answer back", state(1), ("no", "readable", None))
-    pdb.undo(db, answered)
-    check("which can then be undone itself", state(1), ("no", "not looked", None))
-
-    answered = edit(2, "number_on_photo", "hard to read")
-    shown = ps.answer(db, 2, "yes", [20, 21], 20)["part"]
-    check("so is one from a yes to its photos", (state(2), shown["number_on_photo"]), (("no", "not looked", 20), "not looked"))
-    pdb.undo(db, newest())
-    check("and undoing the yes puts the answer back", state(2), ("no", "hard to read", None))
-    pdb.undo(db, answered)
-
-    edit(3, "number_on_photo", "readable")
-    first = matched(30, 3)
-    pdb.match(db, 31, 3)
-    refused("undo moving an answer to a replacement photo nobody looked at", lambda: pdb.undo(db, first))
-    check("nothing was changed", state(3), ("no", "not looked", 30))
-
-    first = matched(40, 4)
-    confirm(4)
-    check_id = cl.last(db)["id"]
-    pdb.undo(db, first)
-    check("a check made on the photo goes with it", state(4), ("no", "not looked", None))
-    try:
-        pdb.undo(db, check_id)
-        FAILS.append("FAIL undoing a check whose photo has gone: was allowed")
-    except pdb.Problem as e:
-        check("the reason doesn't send anyone after a newer change that isn't there", "newer" in str(e), False)
-    check("Undo names the line", (cl.last(db)["id"], cl.last(db)["passed"]), (None, [4]))
-    pdb.match(db, 40, 4)
-    confirm(4)
-    check("checking it again is the way out", (cl.last(db)["row_id"], cl.last(db)["passed"]), (4, []))
-
-    edit(5, "checked", "yes")
-    first = matched(50, 5)
-    check("an old tick from before the first photo is cleared", state(5), ("no", "not looked", 50))
-    confirm(5, price="29.99")
-    refused("undoing a first match under a check", lambda: pdb.undo(db, first))
-    check("the check stays", state(5), ("yes", "readable", 50))
-    db.close()
-
-
-def only_check_parts_checks(where):
-    """Only Check parts marks a line checked. The Parts tab can clear a tick, and undo brings back only a real, unchanged check."""
-    db = pdb.connect(where)
-    with db:
-        for n in range(1, 7):
-            db.execute("INSERT INTO parts (id, title, part_name, part_number, price, added_at) VALUES (?,'T','Switch','12345','24.99','')", (n,))
-            for photo in (n * 10, n * 10 + 1):
-                db.execute("INSERT INTO photos (id, path, folder, sha256, added_at) VALUES (?,?,'Q1','','')", (photo, f"car/Q1/{photo}.jpg"))
-    for n in range(1, 7):
+            db.execute("INSERT INTO photos (id, path, folder, sha256, added_at) VALUES (?,?,'Q1','','')", (n * 10, f"car/Q1/{n}.jpg"))
+    for n in range(1, 5):
         pdb.match(db, n * 10, n)
-        pdb.match(db, n * 10 + 1, n)
-    state = lambda i: tuple(pdb.answers(db)[i][f] for f in ("checked", "number_on_photo", "price"))  # noqa: E731
+    line = lambda i: dict(db.execute("SELECT * FROM parts WHERE id = ?", (i,)).fetchone())  # noqa: E731
+    state = lambda i: tuple(line(i)[f] for f in ("checked", "number_on_photo", "price"))  # noqa: E731
+    count = lambda: db.execute("SELECT COUNT(*) FROM changes").fetchone()[0]  # noqa: E731
     newest = lambda: db.execute("SELECT MAX(COALESCE(batch, id)) FROM changes WHERE undone = 0").fetchone()[0]  # noqa: E731
 
-    def say(i, said="yes", **typed):
-        part = dict(db.execute("SELECT * FROM parts WHERE id = ?", (i,)).fetchone())
-        cl.answer(db, i, said, {**part, "number_on_photo": "readable", **typed}, {**part, "main": pdb.main_photos(db)[i]})
+    def say(i, said="yes"):
+        cl.answer(db, i, said, {**line(i), "number_on_photo": "readable"}, {**line(i), "main": pdb.main_photos(db)[i]})
 
-    def edit(i, box, value):
-        pdb.change_parts(db, [i], box, value)
-        return newest()
-
-    changes = db.execute("SELECT COUNT(*) FROM changes").fetchone()[0]
+    before = count()
     for ids in ([1], [1, 2, 3], []):
         for value in ("yes", "skipped", " yes ", "Yes", None, True):
             refused(f"marking {ids} {value!r} from the Parts tab", lambda: pdb.change_parts(db, ids, "checked", value))
-    check("none of them changed anything", db.execute("SELECT COUNT(*) FROM changes").fetchone()[0], changes)
+    for ids in ([5], [1, 5, 6]):
+        for value in ("readable", "hard to read", "no number", " readable "):
+            refused(f"{value!r} for {ids}, with no photo", lambda: pdb.change_parts(db, ids, "number_on_photo", value))
+    check("none of them changed anything", count(), before)
 
-    say(1)
-    say(2)
+    for i in (1, 2, 3):
+        say(i)
+    last = cl.last(db)
+    for box, value in (("part_name", "Knob"), ("part_number", "99999"), ("price", "29.99"), ("number_on_photo", "hard to read"), ("notes", "x")):
+        pdb.change_parts(db, [1], box, value)
+        check(f"a new {box} keeps the tick", (line(1)["checked"], line(1)[box]), ("yes", value))
+        check("and isn't the last answer", cl.last(db)["passed"] + [cl.last(db)["row_id"]], [3])
+        pdb.undo(db, newest())
+        check("undoing it keeps the tick too", state(1), ("yes", "readable", "24.99"))
+
+    pdb.change_parts(db, [4, 1, 2, 3], "number_on_photo", "hard to read")
+    check("a change to several lines clears no tick", [state(i)[:2] for i in (1, 2, 3, 4)], [("yes", "hard to read")] * 3 + [("no", "hard to read")])
+    entry = pdb.everything(db)["changes"][0]
+    check("it is one entry in Changes, which says how many", (entry["row_id"], entry["more"], entry["also"]), (4, 3, []))
+    check("and isn't taken for an answer", cl.last(db)["row_id"] != 4 and 4 not in cl.last(db)["passed"], True)
+    pdb.undo(db, entry["id"])
+    check("one undo puts every line back", [state(i)[:2] for i in (1, 2, 3, 4)], [("yes", "readable")] * 3 + [("no", "not looked")])
+    check("and the last answer can be undone again", cl.last(db), last)
+    pdb.change_parts(db, [1, 4], "number_on_photo", "readable")
+    check("only one line really changed", (cl.last(db), state(4)[1]), (last, "readable"))
+
     pdb.change_parts(db, [1, 2, 3], "checked", "no")
     check("ticks can be cleared together", [state(i)[0] for i in (1, 2, 3)], ["no"] * 3)
-    check("Undo in Check parts says which lines it passes over", cl.last(db), {"id": None, "row_id": None, "passed": [2, 1]})
+    check("Undo in Check parts says which lines it passes over", cl.last(db), {"id": None, "row_id": None, "passed": [3, 2, 1]})
     pdb.undo(db, newest())
-    check("undoing a clear brings back an unchanged check", state(2), ("yes", "readable", "24.99"))
-    check("and that check can be undone", (cl.last(db)["row_id"], cl.last(db)["passed"]), (2, []))
+    check("one undo brings them all back", [state(i) for i in (1, 2, 3)], [("yes", "readable", "24.99")] * 3)
 
-    for box, value in (("part_name", "Knob"), ("part_number", "99999"), ("price", "29.99"), ("number_on_photo", "no number")):
-        say(3)
-        confirmed = cl.last(db)
-        new = edit(3, box, " " + value + " ")
-        check(f"a new {box} in the Parts tab clears the tick", (state(3)[0], pdb.answers(db)[3][box]), ("no", value))
-        check("Undo in Check parts passes over that check, and doesn't take the edit for an answer", cl.last(db)["passed"][0], 3)
-        shown = next(c for c in pdb.everything(db)["changes"] if c["id"] == new)
-        check("Changes shows the edit with the tick it cleared", (shown["field"], [c["field"] for c in shown["also"]]), (box, ["checked"]))
-        pdb.undo(db, new)
-        check("undoing the edit puts the tick back", (state(3), cl.last(db)), (("yes", "readable", "24.99"), confirmed))
-        pdb.undo(db, confirmed["id"])
-    say(3)
-    for box, value in (("price", " 24.99 "), ("notes", "a note"), ("folder", "Q9"), ("use_for", "testing")):
-        edit(3, box, value)
-        check(f"{box} {value!r} keeps the tick", state(3), ("yes", "readable", "24.99"))
-    pdb.undo(db, cl.last(db)["id"])
-    say(3)
+    first = db.execute("SELECT MIN(id) FROM changes WHERE kind = 'photos' AND row_id = 40").fetchone()[0]
     say(4)
-    pdb.change_parts(db, [3, 4, 5], "number_on_photo", "hard to read")
-    check("a change to several lines clears each tick", [state(i)[:2] for i in (3, 4, 5)], [("no", "hard to read")] * 3)
-    pdb.undo(db, db.execute("SELECT batch FROM changes WHERE row_id = 3 AND kind = 'parts' ORDER BY id DESC").fetchone()[0])
-    check("and each is undone on its own", [state(i)[:2] for i in (3, 4)], [("yes", "readable"), ("no", "hard to read")])
-
-    def old_edit(i, box, value):
-        """An edit that kept the tick, as an older version of the Parts tab made it."""
-        with db:
-            pdb.change(db, "parts", i, box, value)
-        return newest()
-
-    price = old_edit(3, "price", "29.99")
-    clear = edit(3, "checked", "no")
-    refused("undo bringing back a check with a price edited since", lambda: pdb.undo(db, clear))
-    check("it stays cleared", state(3), ("no", "readable", "29.99"))
-    pdb.undo(db, price)
-    pdb.undo(db, clear)
-    check("until the price is what was confirmed", state(3), ("yes", "readable", "24.99"))
-    old_edit(3, "price", "29.99")
-    say(3, "skipped")
-    refused("undoing a skip onto a price nobody confirmed", lambda: pdb.undo(db, newest()))
-    pdb.make_main(db, 31)
-
-    say(4)
-    old_edit(4, "price", "29.99")
-    pdb.make_main(db, 41)
-    refused("undoing a main photo onto a price nobody confirmed", lambda: pdb.undo(db, newest()))
-    check("the photo and the line stay as they were", (pdb.main_photos(db)[4], state(4)), (41, ("no", "not looked", "29.99")))
-
-    with db:      # a tick from an older version of the Parts tab
-        for i in (5, 6):
-            pdb.change(db, "parts", i, "checked", "yes")
-    pdb.connect(where).close()
-    check("an old tick is left as it is", state(5)[0], "yes")
-    clear = edit(5, "checked", "no")
-    refused("undo bringing back a tick that was never a check", lambda: pdb.undo(db, clear))
-    check("the line stays cleared", state(5)[0], "no")
-    say(6, price="19.99")
-    edit(6, "checked", "no")
-    pdb.undo(db, newest())
-    check("an old tick checked again in Check parts is a real check", state(6), ("yes", "readable", "19.99"))
-    edit(6, "checked", "no")
-    with db:
-        pdb.change(db, "parts", 6, "checked", "yes")
-    clear = edit(6, "checked", "no")
-    refused("an old tick after a cleared check isn't that check", lambda: pdb.undo(db, clear))
+    pdb.undo(db, first)
+    check("a check and a number answer go with the only photo", state(4), ("no", "not looked", "24.99"))
     db.close()
 
 
 def undo_order_checks(where):
-    """Older changes undone from the Changes tab, around checks: no line stays checked with an answer nobody confirmed, and
-    the Undo button never gets stuck."""
+    """Checks undone around other changes: no line stays checked on a main photo nobody checked, or without an answer about
+    its number, and the Undo button never gets stuck."""
     db = pdb.connect(where)
     with db:
         for n in range(1, 9):
@@ -632,7 +519,6 @@ def undo_order_checks(where):
         pdb.match(db, n * 10, n)
         pdb.match(db, n * 10 + 1, n)
     start = db.execute("SELECT MAX(id) FROM changes").fetchone()[0]
-    newest = lambda: db.execute("SELECT MAX(id) FROM changes WHERE undone = 0").fetchone()[0]  # noqa: E731
     line = lambda i: dict(db.execute("SELECT * FROM parts WHERE id = ?", (i,)).fetchone())  # noqa: E731
     boxes = lambda i: tuple(line(i)[f] for f in ("checked", "number_on_photo", "price"))  # noqa: E731
 
@@ -644,36 +530,15 @@ def undo_order_checks(where):
         return db.execute("SELECT MAX(batch) FROM changes").fetchone()[0]
 
     say(1, "skipped", "hard to read")
-    second = say(1, "skipped", "readable")
+    say(1, "skipped", "readable")
     say(1, "yes", "readable")
-    refused("undoing a skip from before the check", lambda: pdb.undo(db, second))
+    refused("undoing a number answer under a check", lambda: pdb.undo(db, db.execute(
+        "SELECT MIN(id) FROM changes WHERE row_id = 1 AND kind = 'parts'").fetchone()[0]))
     check("keeps what was confirmed", boxes(1), ("yes", "readable", "24.99"))
-
-    say(2, "yes", "no number")
-    first = say(2, "skipped", "no number")
-    say(2, "skipped", "hard to read")
-    refused("undoing a skip that would check another number answer", lambda: pdb.undo(db, first))
-    check("the line stays skipped", boxes(2), ("skipped", "hard to read", "24.99"))
-
-    pdb.change_parts(db, [3], "price", "19.99")
-    edit = newest()
-    say(3, "yes", "readable")
-    refused("undoing a price edit from before the check", lambda: pdb.undo(db, edit))
-    check("the price stays as it was confirmed", boxes(3), ("yes", "readable", "19.99"))
-    pdb.undo(db, cl.last(db)["id"])
-    pdb.undo(db, edit)
-    check("it can be undone after the check is", boxes(3), ("no", "not looked", "24.99"))
-    say(3, "yes", "readable")
-    pdb.change_parts(db, [3], "price", "29.99")
-    pdb.undo(db, newest())
-    check("undoing an edit from after the check goes back to what was confirmed", boxes(3), ("yes", "readable", "24.99"))
     skip = say(3, "skipped", "readable")
     pdb.change_parts(db, [3], "part_name", "Another Name")
-    refused("undoing a skip that would check another name", lambda: pdb.undo(db, skip))
-    pdb.undo(db, newest())
-    pdb.change_parts(db, [3], "notes", "a later note")
     pdb.undo(db, skip)
-    check("a later note doesn't stop an undo", boxes(3), ("yes", "readable", "24.99"))
+    check("a later edit doesn't stop an undo", (boxes(3), line(3)["part_name"]), (("no", "not looked", "24.99"), "Another Name"))
 
     # Undo after answers that no longer apply.
     four = say(4, "yes", "readable")
@@ -699,20 +564,27 @@ def undo_order_checks(where):
 
     # Many presses in any order.
     chance, confirmed, undone = random.Random(218), set(), 0
-    answer = lambda i: tuple(pdb.answers(db)[i].values())  # noqa: E731
+    main = lambda i: pdb.main_photos(db).get(i)  # noqa: E731
     for _ in range(500):
-        i, do = chance.choice((7, 8)), chance.choice(("yes", "skipped", "edit", "clear", "main", "undo", "undo", "last"))
+        i, do = chance.choice((7, 8)), chance.choice(("yes", "skipped", "edit", "edit both", "clear", "main", "off", "undo", "undo", "last"))
+        box = chance.choice((("price", "19.99"), ("price", "24.99"), ("number_on_photo", "readable"), ("number_on_photo", "hard to read")))
         try:
-            if do in ("yes", "skipped"):
+            if do in ("yes", "skipped") and main(i):
                 say(i, do, chance.choice(("readable", "hard to read", "no number")), price=chance.choice(("19.99", "24.99")))
                 if do == "yes":
-                    confirmed.add(answer(i))
+                    confirmed.add((i, main(i)))
             elif do == "edit":
-                pdb.change_parts(db, [i], *chance.choice((("price", "19.99"), ("price", "24.99"), ("number_on_photo", "readable"))))
+                pdb.change_parts(db, [i], *box)
+            elif do == "edit both":
+                pdb.change_parts(db, [7, 8], *box)
             elif do == "clear":
                 pdb.change_parts(db, [i], "checked", "no")
             elif do == "main":
-                pdb.make_main(db, i * 10 + chance.choice((0, 1)))
+                photo = i * 10 + chance.choice((0, 1))
+                pdb.match(db, photo, i)
+                pdb.make_main(db, photo)
+            elif do == "off":
+                pdb.match(db, i * 10 + chance.choice((0, 1)), None)
             elif do == "undo":
                 ids = [r[0] for r in db.execute("SELECT id FROM changes WHERE undone = 0 AND (batch IS NULL OR batch = id) AND id > ?", (other,))]
                 if ids:
@@ -723,10 +595,14 @@ def undo_order_checks(where):
         if do == "last" and cl.last(db)["id"]:
             pdb.undo(db, cl.last(db)["id"])      # raises, and fails the test, if Undo offers something it can't do
         for n in (7, 8):
-            if line(n)["checked"] == "yes" and answer(n) not in confirmed:
-                FAILS.append(f"FAIL after {do}: line {n} is checked as {answer(n)}, which nobody confirmed")
+            checked, number, _ = boxes(n)
+            if checked == "yes" and ((n, main(n)) not in confirmed or number == "not looked"):
+                FAILS.append(f"FAIL after {do}: line {n} is checked on photo {main(n)} ({number}), which nobody confirmed")
                 return db.close()
-    check("plenty were undone", undone > 30, True)
+            if number != "not looked" and main(n) is None:
+                FAILS.append(f"FAIL after {do}: line {n} has a number answer and no photo")
+                return db.close()
+    check("plenty were undone", undone > 20, True)
     db.close()
 
 
@@ -822,9 +698,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         undo_order_checks(Path(d))
     with tempfile.TemporaryDirectory() as d:
-        first_photo_checks(Path(d))
-    with tempfile.TemporaryDirectory() as d:
-        only_check_parts_checks(Path(d))
+        parts_tab_checks(Path(d))
     if FAILS:
         print("\n".join(FAILS))
         sys.exit(1)

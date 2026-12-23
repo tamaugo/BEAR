@@ -26,9 +26,10 @@ python3 parts_database/serve_database.py                   # the page, on http:/
 
 It needs Pillow (`requirements.txt`) to show photos. Set `BEAR_PARTS_HOME` to keep the data somewhere else.
 
-- **Parts:** search and filter; change any box and it saves straight away; tick several parts to change them together.
-  **Checked** can only be cleared here, because a line is confirmed in **Check parts**. Changing a checked line's name,
-  number, price or **Number on photo** clears its tick. **Download for Excel** saves every part.
+- **Parts:** search and filter; change any box and it saves straight away; tick several parts to change them together, undone in one go.
+  **Checked** can only be cleared here, because a line is confirmed in **Check parts**. A checked line stays checked when
+  you change something on it. **Number on photo** can't be filled in until the part has a photo.
+  **Download for Excel** saves every part.
 - **Match photos:** says which photos show which line (see below).
 - **Check suggestions:** the AI's photos for each line, to say yes or no to (see below).
 - **Check parts:** each line beside its photos, to confirm, correct or skip (see below).
@@ -111,19 +112,11 @@ all of them. A line whose sheet names no folder you have photos of is only count
   typed but not saved is still in the boxes, marked **Not saved yet**.
 - **Confirm waits until the main photo has been shown** and you have said whether the number can be read.
 - **A line changed somewhere else since the page was loaded is refused**, so you never confirm something you didn't see.
-- **If a line gets its first main photo, or another one, it has to be looked at again.** A checked line goes back to not
-  checked, and on any line the answer about the number is cleared, saved or not. A skipped line stays skipped.
-- **If a checked line's name, number, price or answer about the number is changed in Parts, it has to be checked again**,
-  because nobody has compared the new one with the photo. Undoing the change puts the check back.
-- **Undo puts a line back as it was just before that answer.** It is refused, with the reason, if:
-  - a box that answer changed has been changed again;
-  - it would bring a check back, but the name, number, price, number answer or main photo isn't exactly what was confirmed
-    in **Check parts**;
-  - it would bring back an answer about the number for a main photo the line no longer has.
-
-  So a change to the name, number, price or number answer from before a check can't be undone until the check is. An older
-  photo change can be, but if that changes the main photo, the line has to be checked again. A changed note doesn't matter,
-  unless the answer changed the note too.
+- **If a line's main photo changes, it has to be looked at again.** A checked line goes back to not checked, and on any
+  line the answer about the number is cleared, saved or not. A skipped line stays skipped.
+- **Changing a checked line in Parts keeps its tick**: the new name, number or price doesn't have to be checked again.
+- **Undo puts back what that answer changed.** It is refused, with the reason, if one of those boxes has been changed again
+  since, or if the line's main photo isn't the one the answer was about any more.
 - **If your last answers can't be undone any more, U says so first**: how many lines, which ones, and the older answer it
   would undo instead. Press it again to undo that one. To put the others right, check those lines again.
 
@@ -135,7 +128,7 @@ To try it without touching the real database, set `BEAR_PARTS_HOME` to an empty 
 |---|---|
 | Use for | **testing** (run BEAR against it), **exam** (kept back, never looked at while writing fixes), **keep only** (kept, never tested), not decided |
 | Number on photo | **readable**, **hard to read**, **no number**, not looked. This is about the photo: the sheet can have a number the photo doesn't show |
-| Checked | **yes**: a person has checked the part against its photo. **skipped**: a person looked and wasn't sure (a dash in the **Parts** tick box). Otherwise no. Only **Check parts** sets yes or skipped; unticking it in **Parts**, or changing the line's answer there, sets no |
+| Checked | **yes**: a person has checked the part against its photo. **skipped**: a person looked and wasn't sure (a dash in the **Parts** tick box). Otherwise no. Only **Check parts** sets yes or skipped; unticking it in **Parts** sets no |
 
 ## Why it works this way
 
@@ -151,8 +144,7 @@ To try it without touching the real database, set `BEAR_PARTS_HOME` to an empty 
   the suggestions were made. Spaces, dots and dashes don't count, but a missing letter on the end does.
 - **Only a person can mark a line checked.** Nothing does it automatically: not a yes to a photo suggestion, not reading a
   sheet in. Only **Check parts** can do it, because it shows the photo and asks about the number. The page's server refuses
-  it from **Parts**, for one line or many, and undo only brings back a check made in **Check parts**. A tick made in
-  **Parts** by an older version is left as it is: to confirm that line properly, untick it and check it.
+  it from **Parts**, for one line or many.
 - **It doesn't feed the scorer.** Side-by-side runs still read `docs/hand-checked-answers.jsonl`.
 
 Test: `python3 tests/test_parts_database_offline.py`.

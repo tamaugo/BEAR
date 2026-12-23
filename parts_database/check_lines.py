@@ -1,7 +1,7 @@
 """A person's answer about one line, after looking at its main photo: checked (with any corrections), or skipped.
 
 Only the Check parts tab calls this, one line for each press, and nothing else marks a line checked: the Parts tab can only
-clear a tick, and an undo only brings back a check made here.
+clear a tick.
 """
 import re
 
@@ -52,7 +52,8 @@ def answer(db, part_id, said, typed, seen):
             pdb.change(db, "parts", part_id, field, value)
         if not db.execute("SELECT 1 FROM changes WHERE id > ?", (before,)).fetchone():
             raise pdb.Problem("Nothing has changed on that line")
-    return {"part": dict(db.execute("SELECT * FROM parts WHERE id = ?", (part_id,)).fetchone()), "last_check": last(db)}
+    part = dict(db.execute("SELECT * FROM parts WHERE id = ?", (part_id,)).fetchone())
+    return {"part": {**part, "original": pdb.originals(db, part_id).get(part_id, {})}, "last_check": last(db)}
 
 
 def last(db):
