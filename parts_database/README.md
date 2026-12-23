@@ -28,7 +28,7 @@ It needs Pillow (`requirements.txt`) to show photos. Set `BEAR_PARTS_HOME` to ke
 
 - **Parts:** search and filter; change any box and it saves straight away; tick several parts to change them together, undone in one go.
   **Checked** can only be cleared here, because a line is confirmed in **Check parts**. A checked line stays checked when
-  you change something on it. **Number on photo** can't be filled in until the part has a photo.
+  you change something on it, but can't be left with half an answer, such as no price. **Number on photo** can't be filled in until the part has a photo.
   **Download for Excel** saves every part.
 - **Match photos:** says which photos show which line (see below).
 - **Check suggestions:** the AI's photos for each line, to say yes or no to (see below).
@@ -110,13 +110,15 @@ all of them. A line whose sheet names no folder you have photos of is only count
 
 - **Stop whenever you like.** Every answer is saved, and the same browser opens the same folder and line again. Anything
   typed but not saved is still in the boxes, marked **Not saved yet**.
-- **Confirm waits until the main photo has been shown** and you have said whether the number can be read.
+- **Confirm waits until the main photo has been shown** and you have said whether the number can be read. You can't say that
+  before the photo is shown either, so a line whose photo is broken can only be skipped.
 - **A line changed somewhere else since the page was loaded is refused**, so you never confirm something you didn't see.
 - **If a line's main photo changes, it has to be looked at again.** A checked line goes back to not checked, and on any
   line the answer about the number is cleared, saved or not. A skipped line stays skipped.
 - **Changing a checked line in Parts keeps its tick**: the new name, number or price doesn't have to be checked again.
 - **Undo puts back what that answer changed.** It is refused, with the reason, if one of those boxes has been changed again
   since, or if the line's main photo isn't the one the answer was about any more.
+  Undoing a change to several parts puts back every part it can, names the others, and leaves those in **Changes** on their own.
 - **If your last answers can't be undone any more, U says so first**: how many lines, which ones, and the older answer it
   would undo instead. Press it again to undo that one. To put the others right, check those lines again.
 

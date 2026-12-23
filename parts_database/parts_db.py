@@ -386,10 +386,37 @@ def change(db, kind, row_id, field, value):
                (now(), kind, row_id, field, row["was"], value))
 
 
+def price(text):
+    """24.99 from "24.99", "£24.99" or "1,299.99". Anything unclear is refused, such as "24,99" or a blank."""
+    text = str(text).strip().removeprefix("£").strip()
+    if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", text, re.ASCII):
+        text = text.replace(",", "")
+    if not re.fullmatch(r"\d+(\.\d{1,2})?", text, re.ASCII) or float(text) == 0:
+        raise Problem("The price has to be a number, such as 24.99")
+    return tidy_price(text)
+
+
+def whole_answer(line):
+    """Refuse a line that can't be a checked one, because part of its answer is missing."""
+    price(line["price"])
+    if not line["part_name"]:
+        raise Problem("The part needs a name")
+    if line["number_on_photo"] == "not looked":
+        raise Problem("Say whether the number can be read in the main photo")
+    if line["number_on_photo"] == "readable" and not line["part_number"]:
+        raise Problem("Type in the number you can read. If the part has no usable number, choose No number")
+
+
+def called(db, part_id):
+    """How a message names a line."""
+    line = db.execute("SELECT part_name, sheet_row FROM parts WHERE id = ?", (part_id,)).fetchone()
+    return (line["part_name"] or "a part with no name") + (f" (row {line['sheet_row']})" if line["sheet_row"] else "")
+
+
 def change_parts(db, ids, field, value):
-    """The same change to one part or several: all of them, or none if one is refused. Undone together.
+    """The same change to one part or several: all of them, or none if one is refused. Undone together. Returns the value saved.
     This is the Parts tab, which can clear a tick but not make one: only check_lines.answer marks a line checked or skipped.
-    A checked line stays checked when a person changes something on it."""
+    A checked line stays checked when a person changes something on it, so it can't be left with half an answer."""
     if field == "checked" and value != "no":
         raise Problem("Only Check parts can confirm a line. Here a tick can only be cleared")
     with db:
@@ -401,12 +428,23 @@ def change_parts(db, ids, field, value):
                 raise Problem("That part has no photo yet, so nobody can say whether its number can be read" if len(ids) == 1
                               else f"{without} of those {len(ids)} parts have no photo yet, so nobody can say whether their number"
                                    " can be read. Untick them first")
+        checked = [i for i in ids if db.execute("SELECT 1 FROM parts WHERE id = ? AND checked = 'yes'", (i,)).fetchone()]
+        if field == "price" and checked:
+            value = price(value)
         before = db.execute("SELECT COALESCE(MAX(id), 0) FROM changes").fetchone()[0]
         for row_id in ids:
             change(db, "parts", row_id, field, value)
+        if field in ("part_name", "part_number", "price", "number_on_photo"):
+            for row_id in checked:
+                try:
+                    whole_answer(db.execute("SELECT * FROM parts WHERE id = ?", (row_id,)).fetchone())
+                except Problem as e:
+                    which = "That part" if len(ids) == 1 else called(db, row_id)
+                    raise Problem(f"{which} is checked, so it needs a whole answer. {e}. Or untick Checked first") from None
         first, count = db.execute("SELECT MIN(id), COUNT(*) FROM changes WHERE id > ?", (before,)).fetchone()
         if count > 1:
             db.execute("UPDATE changes SET batch = ? WHERE id > ?", (first, before))
+    return " ".join(str(value if value is not None else "").split())
 
 
 def photos_of(db, part_ids, photo_id):
@@ -531,16 +569,48 @@ def undo(db, change_id):
     """Put one press back, or raise Problem and change nothing. Refused if
     - a box it changed has been changed again since, even back to the same value;
     - it would bring back a check, or an answer about the number, for a main photo the line no longer has;
-    - it would leave a line checked with no answer about the number."""
+    - it would leave a checked line with half an answer.
+    A change to several parts is put back on every part it can be. Returns the names of the others, which stay in the changes
+    to be undone one by one."""
+    try:
+        with one_press(db) as before:
+            take_back(db, press_of(db, change_id), before)
+        return []
+    except Problem:
+        together = press_of(db, change_id)
+        if {c["kind"] for c in together} != {"parts"} or len({c["row_id"] for c in together}) == 1:
+            raise
     with one_press(db) as before:
-        take_back(db, change_id, before)
+        done, left = [], []
+        for c in reversed(press_of(db, change_id)):
+            db.execute("SAVEPOINT one_part")
+            try:
+                take_back(db, [c], before)
+                done.append(c["id"])
+            except Problem:
+                db.execute("ROLLBACK TO one_part")
+                left.append(c)
+            db.execute("RELEASE one_part")
+        if not done:
+            raise Problem("None of those parts can be put back, because each has changed since. Undo the newer changes first")
+        db.execute(f"UPDATE changes SET batch = ? WHERE id IN ({','.join('?' * len(done))})", (done[0], *done))
+        db.executemany("UPDATE changes SET batch = NULL WHERE id = ?", [(c["id"],) for c in left])
+        return [called(db, c["row_id"]) for c in left]
+
+
+def press_of(db, change_id):
+    """Everything one press changed, newest first."""
+    c = db.execute("SELECT * FROM changes WHERE id = ? AND undone = 0", (change_id,)).fetchone()
+    if c is None:
+        raise Problem("That change was already undone")
+    return db.execute("SELECT * FROM changes WHERE id = ? OR batch = ? ORDER BY id DESC", (change_id, c["batch"])).fetchall()
 
 
 def can_undo(db, change_id):
     """Would undo() work? Tries it and takes it back, so the two can't disagree."""
     db.execute("BEGIN IMMEDIATE")
     try:
-        take_back(db, change_id, db.execute("SELECT MAX(id) FROM changes").fetchone()[0])
+        take_back(db, press_of(db, change_id), db.execute("SELECT MAX(id) FROM changes").fetchone()[0])
         return True
     except Problem:
         return False
@@ -548,13 +618,8 @@ def can_undo(db, change_id):
         db.rollback()
 
 
-def take_back(db, change_id, before):
-    """undo()'s work. `before` is the newest change there was when it started."""
-    c = db.execute("SELECT * FROM changes WHERE id = ? AND undone = 0", (change_id,)).fetchone()
-    if c is None:
-        raise Problem("That change was already undone")
-    together = db.execute("SELECT * FROM changes WHERE id = ? OR batch = ? ORDER BY id DESC",
-                          (change_id, c["batch"])).fetchall()
+def take_back(db, together, before):
+    """undo()'s work, on the changes in `together`. `before` is the newest change there was when it started."""
     mains = main_photos(db)
     touched, put_back = set(), set()        # touched: parts whose photos changed
     for c in together:
@@ -578,10 +643,15 @@ def take_back(db, change_id, before):
     was, main = (main_photos_before(db, together[-1]["id"]), main_photos(db)) if said else ({}, {})
     for part_id in said:
         line = db.execute("SELECT checked, number_on_photo FROM parts WHERE id = ?", (part_id,)).fetchone()
-        checked, answered = line["checked"] == "yes", line["number_on_photo"] != "not looked"
-        if (checked or answered) and main.get(part_id) != was.get(part_id) or checked and not answered:
-            raise Problem("That line's main photo, or the answer about its number, has changed since. Look at the line again in"
-                          " Check parts")
+        if (line["checked"] == "yes" or line["number_on_photo"] != "not looked") and main.get(part_id) != was.get(part_id):
+            raise Problem("That line's main photo has changed since. Look at the line again in Check parts")
+    for part_id in {part_id for part_id, _ in put_back}:
+        line = db.execute("SELECT * FROM parts WHERE id = ?", (part_id,)).fetchone()
+        if line["checked"] == "yes":
+            try:
+                whole_answer(line)
+            except Problem:
+                raise Problem("That would leave a checked line with half an answer. Look at the line again in Check parts") from None
     db.execute("UPDATE changes SET undone = 1 WHERE id > ?", (before,))
 
 

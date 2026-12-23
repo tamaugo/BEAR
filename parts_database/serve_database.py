@@ -144,11 +144,9 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path == "/api/check":
                     return self.send(200, check_lines.answer(db, int(body["line"]), body["answer"], body["typed"], body["seen"]))
                 if self.path == "/api/change":
-                    pdb.change_parts(db, [int(i) for i in body["ids"]], body["field"], body["value"])
-                    return self.send(200, {"ok": True})
+                    return self.send(200, {"value": pdb.change_parts(db, [int(i) for i in body["ids"]], body["field"], body["value"])})
                 if self.path == "/api/undo":
-                    pdb.undo(db, int(body["id"]))
-                    return self.send(200, {"ok": True})
+                    return self.send(200, {"left": pdb.undo(db, int(body["id"]))})
                 if self.path == "/api/find-photos":
                     return self.send(200, {"new": pdb.find_photos(db, self.where)})
             self.send(404, {"error": "No such page"})

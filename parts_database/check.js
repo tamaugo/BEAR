@@ -96,7 +96,10 @@ function drawCheckCard() {
     $(id).classList.toggle('differs', field !== 'notes' && tidied(value) !== first[field]);
   }
   const onPhoto = valueNow(part, 'number_on_photo');
-  for (const [id, value] of Object.entries(ON_PHOTO)) $(id).setAttribute('aria-pressed', onPhoto === value);
+  for (const [id, value] of Object.entries(ON_PHOTO)) {
+    $(id).setAttribute('aria-pressed', onPhoto === value);
+    $(id).disabled = !lineCheck.loaded.has(main.id);      // nobody can say before seeing it
+  }
   const unsaved = Object.keys(lineCheck.typed[part.id] ?? {}).length > 0, left = here.some(l => l.part.checked === 'no');
   const wait = !lineCheck.loaded.has(main.id) ? 'Look at the main photo first.'
     : !tidied(valueNow(part, 'part_name')) ? 'The part needs a name.'

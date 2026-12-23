@@ -4,7 +4,7 @@ suggestions, checking each line, backups, the page's server.
 
 usage: python3 tests/test_parts_database_offline.py
 """
-import io, json, random, sys, tempfile, threading, urllib.error, urllib.request, zipfile
+import io, json, os, random, shutil, subprocess, sys, tempfile, threading, urllib.error, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -314,7 +314,7 @@ def line_checks(where):
     refused("a line changed since the page was loaded", lambda: say(1, seen={"price": "19.99"}))
     refused("another main photo since the page was loaded", lambda: say(1, main=2))
     check("and none of it was saved", (boxes(1), cl.last(db)), (untouched, nothing))
-    check("a price", [cl.price(x) for x in ("24.99", "£1,299.99", " 24 ")], ["24.99", "1299.99", "24.00"])
+    check("a price", [pdb.price(x) for x in ("24.99", "£1,299.99", " 24 ")], ["24.99", "1299.99", "24.00"])
 
     done = say(1)
     check("confirmed as it was", boxes(1), ("yes", "Switch", "12345", "24.99", "readable", ""))
@@ -499,6 +499,47 @@ def parts_tab_checks(where):
     pdb.undo(db, newest())
     check("one undo brings them all back", [state(i) for i in (1, 2, 3)], [("yes", "readable", "24.99")] * 3)
 
+    # A checked line can't be left with half an answer, and one refused line refuses a change to several.
+    before = count()
+    for ids, box, value in (([1], "price", ""), ([1], "price", "24,99"), ([1], "price", "0"), ([1], "part_name", " "), ([1], "part_number", ""),
+                            ([1], "number_on_photo", "not looked"), ([4, 1], "price", "abc"), ([4, 1], "part_name", "")):
+        refused(f"{box} {value!r} on checked line in {ids}", lambda: pdb.change_parts(db, ids, box, value))
+    check("nothing was changed", (count(), state(1)), (before, ("yes", "readable", "24.99")))
+    check("a price is tidied on a checked line", (pdb.change_parts(db, [1], "price", "£1,029.5"), state(1)[2]), ("1029.50", "1029.50"))
+    pdb.undo(db, newest())
+    pdb.change_parts(db, [1], "number_on_photo", "no number")
+    check("no number needs no part number", pdb.change_parts(db, [1], "part_number", " "), "")
+    refused("undo leaving a readable number with no part number", lambda: pdb.undo(db, newest() - 1))
+    pdb.undo(db, newest())
+    pdb.undo(db, newest())
+    check("undone in order", (state(1), line(1)["part_number"]), (("yes", "readable", "24.99"), "12345"))
+    check("a line not checked can be left blank", (pdb.change_parts(db, [4], "price", " "), state(4)[2]), ("", ""))
+    pdb.undo(db, newest())
+
+    # One line that can't be put back doesn't stop the others.
+    first = db.execute("SELECT MIN(id) FROM changes WHERE kind = 'photos' AND row_id = 20").fetchone()[0]
+    pdb.change_parts(db, [2, 1, 3], "number_on_photo", "hard to read")
+    many = newest()
+    pdb.undo(db, first)
+    check("undoing an old match takes one line's answer away", state(2)[:2], ("no", "not looked"))
+    check("undoing the change to several names the line it can't", pdb.undo(db, many), ["Switch"])
+    check("and puts the others back", [state(i)[:2] for i in (1, 2, 3)], [("yes", "readable"), ("no", "not looked"), ("yes", "readable")])
+    shown = {c["id"]: c for c in pdb.everything(db)["changes"]}
+    check("the one left is on its own in Changes", (shown[many]["undone"], shown[many]["more"]), (0, 0))
+    check("beside the others, which are undone", [(c["undone"], c["more"]) for i, c in shown.items() if many < i < many + 3], [(1, 1)])
+    refused("the one left, on its own", lambda: pdb.undo(db, many))
+    pdb.match(db, 20, 2)
+    pdb.change_parts(db, [1, 3], "number_on_photo", "hard to read")
+    many = newest()
+    for i in (1, 3):
+        pdb.change_parts(db, [i], "number_on_photo", "no number")
+    before = count()
+    refused("a change to several when none can be put back", lambda: pdb.undo(db, many))
+    check("nothing was changed by that", count(), before)
+    for _ in range(3):
+        pdb.undo(db, newest())
+    check("newest first, they all can be", [state(i)[1] for i in (1, 3)], ["readable"] * 2)
+
     first = db.execute("SELECT MIN(id) FROM changes WHERE kind = 'photos' AND row_id = 40").fetchone()[0]
     say(4)
     pdb.undo(db, first)
@@ -606,6 +647,60 @@ def undo_order_checks(where):
     db.close()
 
 
+# Runs check.js with just enough of a page around it to press its buttons. Prints what the page showed, as JSON.
+PAGE = r"""
+const fs = require('fs'), vm = require('vm'), boxes = {}, photo = { id: 10, part_id: 1, is_main: 'yes', folder: 'Q1', path: 'car/Q1/1.jpg' };
+const box = () => ({ textContent: '', value: '', hidden: false, disabled: false, dataset: {}, style: {}, options: [], attrs: {}, clientWidth: 9, clientHeight: 9,
+  firstChild: { textContent: '' }, classList: { toggle() {} }, setAttribute(k, v) { this.attrs[k] = v; }, blur() {}, addEventListener() {},
+  replaceChildren(...kids) { this.kids = kids; }, get firstElementChild() { return this.kids?.[0]; }, querySelector() { return null; } });
+const part = { id: 1, title: 'T', part_name: 'Switch', part_number: '12345', price: '24.99', number_on_photo: 'not looked', notes: '',
+  checked: 'no', photo_folders: [], original: {}, sheet: 'S', sheet_row: 5 };
+const kept = {}, sent = [];
+const page = vm.createContext({ console, Image: function () {}, D: { parts: [part], photos: [photo], last_check: { id: null, passed: [] } },
+  $: id => boxes[id] ??= box(), el: (tag, props) => Object.assign(box(), { isConnected: true }, props), options() {}, totals() {}, load() {},
+  problem() {}, mainPhotos: () => ({ 1: photo }), copyNumber: () => '', photoName: () => '1.jpg', photoById: () => photo,
+  localStorage: { getItem: k => kept[k] ?? null, setItem(k, v) { kept[k] = v; } }, document: { addEventListener() {} }, window: { addEventListener() {} },
+  post: async (url, body) => { sent.push(body); return { part: { ...part, ...body.typed, checked: body.answer, original: { price: '24.99' } }, last_check: { id: 1, passed: [] } }; } });
+vm.runInContext(fs.readFileSync(process.argv[2], 'utf8') + ';this.run = { startCheck, drawCheck, type, saveCheck };', page);
+const press = id => { const b = page.$(id); if (!b.disabled) b.onclick({ currentTarget: b }); }, said = {};
+(async () => {
+  page.run.startCheck();
+  page.run.drawCheck();
+  for (const id of ['#c-readable', '#c-hard', '#c-nonumber']) press(id);
+  said.before_photo = page.$('#c-readable').attrs['aria-pressed'] || page.$('#c-hard').attrs['aria-pressed'] || page.$('#c-nonumber').attrs['aria-pressed'];
+  page.$('#c-view').firstElementChild.onload();
+  press('#c-readable');
+  said.after_photo = page.$('#c-readable').attrs['aria-pressed'];
+  page.run.type('price', '29.99');
+  await page.run.saveCheck('yes');
+  said.sent = sent.map(b => [b.answer, b.typed.price, b.typed.number_on_photo]);
+  page.run.drawCheck();
+  said.original = page.$('#c-was-price').textContent;
+  said.answer = page.$('#c-price').value;
+  console.log(JSON.stringify(said));
+})();
+"""
+
+
+def page_checks(where):
+    """What check.js does on the page. Needs Node.js, which GitHub has; the server doesn't, so it is left out there."""
+    node = shutil.which("node")
+    if not node:
+        if os.environ.get("GITHUB_ACTIONS"):
+            FAILS.append("FAIL the page's own checks need Node.js")
+        return
+    (where / "page.js").write_text(PAGE)
+    r = subprocess.run([node, str(where / "page.js"), str(ROOT / "parts_database" / "check.js")], capture_output=True, text=True, timeout=60)
+    if r.returncode or not r.stdout:
+        FAILS.append(f"FAIL check.js on a page: {r.stderr[-600:]}")
+        return
+    said = json.loads(r.stdout)
+    check("nobody can say whether the number can be read before the photo is shown", said["before_photo"], False)
+    check("they can once it is", said["after_photo"], True)
+    check("what was saved", said["sent"], [["yes", "29.99", "readable"]])
+    check("after a correction the page still shows the sheet's price as the original", (said["original"], said["answer"]), ("£24.99", "29.99"))
+
+
 def server_checks(where):
     srv = sd.server(where, 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -624,7 +719,7 @@ def server_checks(where):
     check("data", len(json.loads(call("/api/data")[1])["parts"]), 2)
     edit = {"ids": [1], "field": "use_for", "value": "testing"}
     check("another site can't change it", call("/api/change", edit)[0], 403)
-    check("the page can", call("/api/change", edit, own)[0], 200)
+    check("the page can, and hears what was saved", call("/api/change", {**edit, "value": " testing "}, own), (200, b'{"value": "testing"}'))
     check("a refused change", call("/api/change", {**edit, "value": "x"}, own)[0], 400)
     check("nonsense", call("/api/change", {}, own)[0], 400)
     for ids in ([1], [1, 2]):
@@ -699,6 +794,8 @@ def main():
         undo_order_checks(Path(d))
     with tempfile.TemporaryDirectory() as d:
         parts_tab_checks(Path(d))
+    with tempfile.TemporaryDirectory() as d:
+        page_checks(Path(d))
     if FAILS:
         print("\n".join(FAILS))
         sys.exit(1)
