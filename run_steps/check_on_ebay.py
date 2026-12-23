@@ -51,6 +51,9 @@ def query_variants(text):
 HY_SUFFIX = re.compile(r"^(\d{5}[A-Z0-9]{5})([A-Z0-9]{1,3})$")
 
 
+MAX_JOINED = 120   # other readings stop being joined at this many per photo; only a label with dozens of them gets there
+
+
 def expand_candidates(s1):
     """All readings worth checking, normalised-deduped, in vision's priority order."""
     out = []
@@ -68,24 +71,36 @@ def expand_candidates(s1):
     # on one line: every reading of each line, each searched in full and without its suffix.
     lines = [[x["text"]] + [t for t in x.get("alt_readings") or [] if t and not is_brand(t)]
              for x in cands if x.get("text") and not is_brand(x["text"])]
+    n_joined = 0
     for first, second in zip(lines, lines[1:]):
         for i, (a, b) in enumerate(itertools.product(first, second)):
             five_digits = re.fullmatch(r"\d{5}", c.norm(a))
             whole = c.norm(a) + c.norm(b)
-            if not 7 <= len(whole) <= 14 or (i > 0 and not five_digits):
+            if not 7 <= len(whole) <= 14 or (i > 0 and (not five_digits or n_joined >= MAX_JOINED)):
                 continue
             joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}
+            if five_digits:
+                joined["lines"] = (first[0], second[0])   # on eBay, it replaces these (see line_readings)
             out.append((a + " " + b, joined))
+            n_joined += 1
             m = HY_SUFFIX.match(whole)
             if m and five_digits:
                 out.append((m.group(1)[:5] + "-" + m.group(1)[5:], dict(joined)))
-    seen, res = set(), []
+                n_joined += 1
+    res = {}
     for t, cand in out:
         k = c.norm(t)
-        if k not in seen:
-            seen.add(k)
-            res.append((t, cand))
-    return res
+        if k not in res:
+            res[k] = (t, cand)
+        elif cand.get("lines"):   # also read on one line: remember which readings are its two lines
+            res[k] = (res[k][0], {**res[k][1], "lines": cand["lines"]})
+    return list(res.values())
+
+
+def line_readings(live):
+    """The photo read's texts that are only one line of a number printed over two, now that the joined number is on
+    eBay. Neither they, their other readings nor their look-alikes are the part's number."""
+    return {t for v in live for t in v["cand"].get("lines") or ()}
 
 
 def ebay_for(text, quick=False):
