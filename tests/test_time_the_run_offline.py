@@ -35,8 +35,9 @@ for kind in ("run", "sheet"):
     check(f"{kind}: the fastest possible is no more than it took", 0 < r["fastest"] <= r["total"] + 0.001)
     check(f"{kind}: pricing is timed", "Pricing on eBay" in steps and steps["Pricing on eBay"]["time"] > 0)
     check(f"{kind}: the names are timed", steps.get("Names and spreadsheet", {}).get("models", 0) > 0)
-    check(f"{kind}: a hard read is among the slowest parts", any(x["kind"] == "hard" for x in r["slowest"]),
-          str([x["kind"] for x in r["slowest"]]))
+    if kind == "run":   # a number on a #part-id card is never a hard read
+        check("run: a hard read is among the slowest parts", any(x["kind"] == "hard" for x in r["slowest"]),
+              str([x["kind"] for x in r["slowest"]]))
     check(f"{kind}: the photo check and Jev are counted", {"photo check", "Jev", "eBay search"} <= set(r["calls"]))
 
 check("a car channel folder reads its photos", "Reading photos" in {x["step"] for x in reports["run"]["steps"]}

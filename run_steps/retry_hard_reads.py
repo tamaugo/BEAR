@@ -1,7 +1,7 @@
 """The hard-read retry: another go at hard reads (etched/cast metal, faded labels) and guard weak matches.
 
 Triggered only when the part's main number has no eBay listing at all (check_on_ebay.main_number_only).
-1. Confusable-character variants of each directly-read possible (<= 2 swaps), e.g.
+1. Confusable-character variants of each possible number that wasn't read clearly (<= 2 swaps), e.g.
    0165-18 -> D165-1B (Bosch vacuum pump, IMG_3931), 9643895780 -> 9643695780 (IMG_3935).
 2. Revision-suffix drop for suffixed formats (Ford 3M51-6030-BA -> 3M51-6030 family).
 Every reading must pass a component gate before it can be used (it used
@@ -42,8 +42,9 @@ def suffix_base(text):
 
 
 def rescue_candidates(s1):
-    cands = [x for x in (s1.get("candidates") or []) if x.get("role") in ("primary", "unclear")
-             and len(c.norm(x.get("text") or "")) >= 6 and not check_on_ebay.is_brand(x.get("text"))]
+    """The numbers to try: look-alikes of each number the photo read wasn't sure of, never of one it read clearly, and
+    any number without its revision letters."""
+    cands = [x for x in check_on_ebay.own_numbers(s1) if len(c.norm(x["text"])) >= 6 and not check_on_ebay.is_brand(x["text"])]
     out = []
     for x in cands:
         for t in [x["text"]] + list(x.get("alt_readings") or []):
@@ -52,7 +53,7 @@ def rescue_candidates(s1):
             base = suffix_base(t)
             if base:
                 out.append((base, {**x, "rescue": "suffix-family", "read_as": t}))
-            for v in variants(t)[:MAX_VARIANTS]:
+            for v in [] if check_on_ebay.read_clearly(x) else variants(t)[:MAX_VARIANTS]:
                 out.append((v, {**x, "rescue": "confusable", "read_as": t}))
     seen, res = set(), []
     for t, cand in out:

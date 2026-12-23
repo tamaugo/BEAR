@@ -52,35 +52,64 @@ HY_SUFFIX = re.compile(r"^(\d{5}[A-Z0-9]{5})([A-Z0-9]{1,3})$")
 
 
 MAX_JOINED = 120   # other readings stop being joined at this many per photo; only a label with dozens of them gets there
+WHOLE = 9          # a main number this long is a whole number, never one line of a longer one
+
+
+def main_numbers(s1):
+    """The possible numbers the photo read calls the part's own (primary), makers' names left out."""
+    return [x for x in s1.get("candidates") or [] if x.get("role") == "primary" and x.get("text") and not is_brand(x["text"])]
+
+
+def own_numbers(s1):
+    """The possible numbers that can be the part's own: its main numbers or, when none was read, the ones the photo
+    read isn't sure are ("unclear")."""
+    return main_numbers(s1) or [x for x in s1.get("candidates") or [] if x.get("role") == "unclear" and x.get("text")]
+
+
+def read_clearly(cand):
+    """Whether the photo read was sure of the number: it says it is clear and has no second guess at it. Look-alikes are
+    only a fallback for a number it wasn't sure of."""
+    guesses = {c.norm(t) for t in cand.get("alt_readings") or [] if t} - {c.norm(cand.get("text") or "")}
+    return cand.get("legibility") == "clear" and not guesses
+
+
+def is_main_joined(pair):
+    """Whether two neighbouring possible numbers, joined, are the part's main number over two label lines: both are
+    called the part's own, or one is and is too short to be whole. "AJ51" beside "156700-2560" is not."""
+    main = main_numbers({"candidates": pair})
+    return len(main) == 2 or len(main) == 1 and len(c.norm(main[0]["text"])) < WHOLE
 
 
 def expand_candidates(s1):
-    """All readings worth checking, normalised-deduped, in vision's priority order."""
+    """All readings worth checking, normalised-deduped, in vision's priority order. Each one's "is" says what it is:
+    "main" (the part's main number as read), "second guess" (another reading of it) or "side code"."""
     out = []
     cands = s1.get("candidates") or []
     for cand in cands:
-        for t in [cand.get("text")] + list(cand.get("alt_readings") or []):
+        for i, t in enumerate([cand.get("text")] + list(cand.get("alt_readings") or [])):
             if not t or len(c.norm(t)) < 5 or JUNK.match(c.norm(t)) or is_brand(t):
                 continue
-            out.append((t, cand))
+            kind = "side code" if cand.get("role") != "primary" else "second guess" if i else "main"
+            out.append((t, {**cand, "is": kind}))
             m = HY_SUFFIX.match(c.norm(t))       # Hyundai revision/colour suffix
             if m:
-                out.append((m.group(1), cand))
+                out.append((m.group(1), {**cand, "is": kind}))
     # A number printed over two label lines: join neighbouring possible numbers. When the first line is 5 digits
     # (Hyundai/Kia "84775" over "1P0001S", Honda "39794" over "SDA-A03") the joined number is treated like one read
     # on one line: every reading of each line, each searched in full and without its suffix.
     rows = [x for x in cands if x.get("text") and not is_brand(x["text"])]
     lines = [[x["text"]] + [t for t in x.get("alt_readings") or [] if t and not is_brand(t)] for x in rows]
     n_joined = 0
-    for pair, first, second in zip(zip(rows, rows[1:]), lines, lines[1:]):
+    for k, (first, second) in enumerate(zip(lines, lines[1:])):
+        main = is_main_joined(rows[k:k + 2])
         for i, (a, b) in enumerate(itertools.product(first, second)):
             five_digits = re.fullmatch(r"\d{5}", c.norm(a))
             whole = c.norm(a) + c.norm(b)
             if not 7 <= len(whole) <= 14 or (i > 0 and (not five_digits or n_joined >= MAX_JOINED)):
                 continue
             joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes",
-                      "side": all(x.get("role") == "secondary" for x in pair)}
-            if five_digits:
+                      "is": "side code" if not main else "second guess" if i else "main"}
+            if five_digits or main:
                 joined["lines"] = (first[0], second[0])   # on eBay, it replaces these (see line_readings)
             out.append((a + " " + b, joined))
             n_joined += 1
@@ -88,34 +117,43 @@ def expand_candidates(s1):
             if m and five_digits:
                 out.append((m.group(1)[:5] + "-" + m.group(1)[5:], dict(joined)))
                 n_joined += 1
-    res = {}
+    res, order = {}, ("main", "second guess", "side code")
     for t, cand in out:
         k = c.norm(t)
         if k not in res:
             res[k] = (t, cand)
             continue
-        first_text, first_cand = res[k]
-        if cand.get("lines"):   # also read on one line: remember which readings are its two lines
-            res[k] = (first_text, {**first_cand, "lines": cand["lines"]})
-        elif cand.get("role") == "primary" and first_cand.get("role") != "primary":   # the main number, also read as a side code
-            res[k] = (first_text, {**first_cand, **cand})
+        text, kept = res[k]
+        if order.index(cand["is"]) < order.index(kept["is"]):   # read twice: the main number comes before a side code
+            kept = {**cand, "lines": kept["lines"]} if kept.get("lines") else cand
+        elif cand.get("lines"):   # also read on one line: remember which readings are its two lines
+            kept = {**kept, "lines": cand["lines"]}
+        res[k] = (text, kept)
     return list(res.values())
 
 
 def main_number_only(s1, verified):
-    """(the readings the part's number may come from, True when its main number is on eBay). The main number is
-    what the photo read calls primary, on one label line or over two. On eBay, nothing replaces it. Not on eBay,
-    the part's side codes (secondary numbers, or two of them joined) are never used in its place: a factory code
-    such as Mazda's K5458 is on many different parts. A part with no main number keeps every reading."""
-    printed = {x.get("text") for x in s1.get("candidates") or [] if x.get("role") == "primary"}
-
-    def is_main(v):
-        return v["cand"].get("role") == "primary" or bool(printed & set(v["cand"].get("lines") or ()))
-    if not any(is_main(v) for v in verified):
+    """(the readings the part's number may come from, True when one of them is on eBay). The part's main number comes
+    first and, on eBay, nothing replaces it. Next come the photo read's second guesses at it. Side codes (a factory
+    code such as Mazda's K5458 is on many different parts) are only used when no main number was read. Half of a
+    main number printed over two lines is never used when eBay has the whole number."""
+    if not main_numbers(s1):
         return verified, False
-    if any(is_main(v) and v["listings"] for v in verified):
-        return [v for v in verified if is_main(v)], True
-    return [v for v in verified if is_main(v) or not (v["cand"].get("role") == "secondary" or v["cand"].get("side"))], False
+    own = [v for v in verified if v["cand"]["is"] != "side code"]
+    halves = line_readings([v for v in own if v["listings"]])
+    own = [v for v in own if v["cand"].get("lines") or v["cand"].get("text") not in halves]
+    for kind in ("main", "second guess"):
+        if any(v["cand"]["is"] == kind and v["listings"] for v in own):
+            return [v for v in own if v["cand"]["is"] == kind], True
+    return own, False
+
+
+def main_search_failed(s1, verified):
+    """Whether eBay failed on a search for the part's main number, so it can't be called "not on eBay". A failed search
+    for part of a number eBay did find doesn't matter."""
+    main = [v for v in verified if v["cand"]["is"] == "main"] if main_numbers(s1) else []
+    return any(v.get("error") and not any(o["listings"] and c.norm(v["text"]) in c.norm(o["text"]) for o in main)
+               for v in main)
 
 
 def line_readings(live):

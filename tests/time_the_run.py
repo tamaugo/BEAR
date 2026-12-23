@@ -66,12 +66,6 @@ def parts_for(n):
     return [(f"{i + 1:03d}.jpg", k, NAMES[i % len(NAMES)], f"BM5{i + 1:03d}AB{i % 7}") for i, k in enumerate(kinds)]
 
 
-def number_read(kind, number):
-    """The number BEAR is given for a part. A hard read's first letter, B, is read as 8, so only a look-alike
-    is on eBay."""
-    return "8" + number[1:] if kind == "hard" else number
-
-
 def listing(number_or_name, i, price="34.99"):
     item = 300000000000 + zlib.crc32(number_or_name.encode()) % 10**9 * 100 + i
     return {"itemId": f"v1|{item}|0", "legacyItemId": str(item), "condition": "Used",
@@ -115,9 +109,9 @@ class World:
         _, kind, name, number = self.parts[photo]
         if kind == "none":
             return {"part_description": name, "has_any_text": False, "candidates": []}
-        if kind == "hard":
+        if kind == "hard":   # its first letter, B, read as 8: only a look-alike is on eBay
             return {"part_description": name, "has_any_text": True, "candidates": [
-                {"text": number_read(kind, number), "role": "primary", "legibility": "unclear", "alt_readings": []}]}
+                {"text": "8" + number[1:], "role": "primary", "legibility": "unclear", "alt_readings": []}]}
         return {"part_description": name, "has_any_text": True, "candidates": [
             {"text": number, "role": "primary", "legibility": "clear", "alt_readings": []},
             {"text": "E1" + number[-4:] + "X", "role": "secondary", "legibility": "clear", "alt_readings": []}]}
@@ -199,8 +193,7 @@ def time_folder(kind, n, quick):
         world = World(parts, clock)
         if kind == "sheet":   # #part-id's /sheet: the numbers come from the cards, no photo is read
             reads = {p: {"part_description": name, "candidates": (
-                [{"text": number_read(k, number), "role": "primary", "legibility": "clear", "alt_readings": []}]
-                if k != "none" else [])}
+                [{"text": number, "role": "primary", "legibility": "clear", "alt_readings": []}] if k != "none" else [])}
                 for p, k, name, number in parts}
             (root / "reads.json").write_text(json.dumps(reads))
             args += ["--s1", str(root / "reads.json")]

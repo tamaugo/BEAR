@@ -338,9 +338,9 @@ def bear_retry_checks():
 
     # A reading whose eBay search failed, and nothing else found: eBay, not "no listing".
     saved = check_on_ebay.verify, retry_hard_reads.rescue
-    R.check_on_ebay.verify = lambda s1, make: [{"text": "1K0615601", "cand": {"role": "primary"}, "listings": [], "make_hits": 0,
+    R.check_on_ebay.verify = lambda s1, make: [{"text": "1K0615601", "cand": {"role": "primary", "is": "main"}, "listings": [], "make_hits": 0,
                                      "error": "HTTPError"},
-                                    {"text": "1K0615GO1", "cand": {"role": "unclear"}, "listings": [], "make_hits": 0}]
+                                    {"text": "1K0615GO1", "cand": {"role": "unclear", "is": "side code"}, "listings": [], "make_hits": 0}]
     R.retry_hard_reads.rescue = lambda s1, make, errors=None: []
     try:
         line, tr = R.process("001.jpg", {"candidates": [{"text": "1K0615601", "role": "primary",
