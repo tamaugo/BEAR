@@ -69,16 +69,17 @@ def expand_candidates(s1):
     # A number printed over two label lines: join neighbouring possible numbers. When the first line is 5 digits
     # (Hyundai/Kia "84775" over "1P0001S", Honda "39794" over "SDA-A03") the joined number is treated like one read
     # on one line: every reading of each line, each searched in full and without its suffix.
-    lines = [[x["text"]] + [t for t in x.get("alt_readings") or [] if t and not is_brand(t)]
-             for x in cands if x.get("text") and not is_brand(x["text"])]
+    rows = [x for x in cands if x.get("text") and not is_brand(x["text"])]
+    lines = [[x["text"]] + [t for t in x.get("alt_readings") or [] if t and not is_brand(t)] for x in rows]
     n_joined = 0
-    for first, second in zip(lines, lines[1:]):
+    for pair, first, second in zip(zip(rows, rows[1:]), lines, lines[1:]):
         for i, (a, b) in enumerate(itertools.product(first, second)):
             five_digits = re.fullmatch(r"\d{5}", c.norm(a))
             whole = c.norm(a) + c.norm(b)
             if not 7 <= len(whole) <= 14 or (i > 0 and (not five_digits or n_joined >= MAX_JOINED)):
                 continue
-            joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}
+            joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes",
+                      "side": all(x.get("role") == "secondary" for x in pair)}
             if five_digits:
                 joined["lines"] = (first[0], second[0])   # on eBay, it replaces these (see line_readings)
             out.append((a + " " + b, joined))
@@ -92,9 +93,29 @@ def expand_candidates(s1):
         k = c.norm(t)
         if k not in res:
             res[k] = (t, cand)
-        elif cand.get("lines"):   # also read on one line: remember which readings are its two lines
-            res[k] = (res[k][0], {**res[k][1], "lines": cand["lines"]})
+            continue
+        first_text, first_cand = res[k]
+        if cand.get("lines"):   # also read on one line: remember which readings are its two lines
+            res[k] = (first_text, {**first_cand, "lines": cand["lines"]})
+        elif cand.get("role") == "primary" and first_cand.get("role") != "primary":   # the main number, also read as a side code
+            res[k] = (first_text, {**first_cand, **cand})
     return list(res.values())
+
+
+def main_number_only(s1, verified):
+    """(the readings the part's number may come from, True when its main number is on eBay). The main number is
+    what the photo read calls primary, on one label line or over two. On eBay, nothing replaces it. Not on eBay,
+    the part's side codes (secondary numbers, or two of them joined) are never used in its place: a factory code
+    such as Mazda's K5458 is on many different parts. A part with no main number keeps every reading."""
+    printed = {x.get("text") for x in s1.get("candidates") or [] if x.get("role") == "primary"}
+
+    def is_main(v):
+        return v["cand"].get("role") == "primary" or bool(printed & set(v["cand"].get("lines") or ()))
+    if not any(is_main(v) for v in verified):
+        return verified, False
+    if any(is_main(v) and v["listings"] for v in verified):
+        return [v for v in verified if is_main(v)], True
+    return [v for v in verified if is_main(v) or not (v["cand"].get("role") == "secondary" or v["cand"].get("side"))], False
 
 
 def line_readings(live):

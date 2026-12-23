@@ -15,7 +15,8 @@ data, so this is free and needs no network. Checked:
   4. the run notes says what each check did (brand_dropped, veto_all, gate, type_check, to_stage4).
 Also: a Kia dash vent's number printed over two label lines ("84775" over "1P0001S") is searched as one,
 whichever line the photo reader wasn't sure of, with its end letters kept when sellers list them, and one
-line of it is never priced on its own once eBay has the whole number.
+line of it is never priced on its own once eBay has the whole number. And the part's main number is the only
+one used: nothing replaces it when it is on eBay, and no side code stands in for it when it isn't.
 
 usage: python3 tests/test_wrong_lines_offline.py
 """
@@ -204,6 +205,50 @@ def cut_short_number_never_priced():
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 
 
+def main_number_or_none():
+    """The whole /run path when eBay also lists numbers that are not the part's. Jev and the search by photo would
+    each rather have one of those, and every check says yes, so only the rules on the main number can stop them."""
+    def read(*numbers):
+        return {"part_description": "part", "candidates": [
+            {"text": t, "role": role, "legibility": "clear", "alt_readings": []} for t, role in numbers]}
+    cases = [   # what, the photo read, what eBay lists, what the search by photo finds, the number used
+        ("a joined number and a look-alike never replace it", read(("AJ51", "secondary"), ("156700-2560", "primary")),
+         ["156700-2560", "AJ51 156700-2560", "156700-2660"], {}, "156700-2560"),
+        ("the search by photo never replaces it", read(("91860-1P211", "primary")),
+         ["91860-1P211", "91860-1P111"], {"918601P111": 9}, "91860-1P211"),
+        ("a side code never replaces it", read(("K6021", "secondary"), ("KD49-67UC1", "primary")),
+         ["K6021", "KD49-67UC1"], {}, "KD49-67UC1"),
+        ("also read as a side code, without its end letters", read(("97250-1P160", "secondary"), ("97250-1P160EQ", "primary")),
+         ["97250-1P160", "97250-1P150"], {}, "97250-1P160"),
+        ("not on eBay: no side code", read(("KD51-67-230A", "primary"), ("K5458", "secondary")), ["K5458"], {}, "FAILED"),
+        ("not on eBay: no two side codes joined", read(("78100", "primary"), ("E420", "secondary"), ("SWY", "secondary")),
+         ["E420 SWY"], {}, "FAILED"),
+        ("not on eBay: a look-alike is still tried", read(("0165-18", "primary"), ("K5458", "secondary")),
+         ["D165-1B", "K5458"], {}, "D165-1B"),
+        ("no main number read: a side code can be used", read(("00054X", "secondary")), ["00054X"], {}, "00054X"),
+    ]
+
+    def jev(state, qs, tag="", assets=None):
+        if tag == "choose_number":
+            pick = next((k for k, x in state["readings"].items() if x["vision_role"] != "primary" or "2660" in x["reading"]), "R1")
+            return {"answers": {"number": {"type": "choice", "choice": pick, "confidence": 0.9,
+                                           "probabilities": {k: float(k == pick) for k in state["readings"]}}}}
+        if tag == "best_title":
+            return {"answers": {"title": {"type": "choice", "choice": "T1", "confidence": 0.9}}}
+        return {"answers": {k: {"type": "noul", "noul": 0.9} for k in qs}}
+
+    saved = c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate
+    c.jev, R.retry_hard_reads.visual_gate = jev, lambda photo, v: True
+    try:
+        for what, s1, listed, by_photo, want in cases:
+            c.ebay_search_raw = lambda q, **k: [{"itemId": t, "title": f"PART {t}", "price": {"value": "24.00"}} for t in listed]
+            R.possible_matches.image_tokens = lambda photo: by_photo
+            line, _ = R.process_number("part.jpg", s1, "MAZDA CX-5", "MAZDA", "part.jpg")
+            check(f"main number: {what}", c.norm(line.split(" | ")[1]), c.norm(want))
+    finally:
+        c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
+
+
 def photo_check_replies():
     """The photo check's own call: HY4 Flash with reasoning off. Only a clear YES or NO is an answer;
     anything else is asked again, then the part's row says the model was unavailable."""
@@ -239,6 +284,7 @@ def photo_check_replies():
 def main():
     two_line_number()
     cut_short_number_never_priced()
+    main_number_or_none()
     from PIL import Image
     for case in DATA:
         Image.new("RGB", (32, 32)).save(TMP / case["photo"])
@@ -254,17 +300,21 @@ def main():
         else:
             check(f"{where}: right line unchanged", same_part_line(line), same_part_line(case["old_line"]))
             check(f"{where}: passed the part-type check", [t["ok"] for t in tr["type_check"]][-1:], [True])
-    # Jev's "no" (fix 1) and the brand filter (fix 2) stop these even if the two new checks say yes
+    # Jev's "no" (fix 1), the brand filter (fix 2) and never using a side code stop these even if the two new
+    # checks say yes
     for case in DATA:
-        if case["wrong"] and case["photo_shows"] in ("engine ECU", "front bumper side bracket",
+        if case["wrong"] and case["photo_shows"] in ("engine ECU", "front bumper side bracket", "airbag impact sensor", "heater blend door motor",
                                                      "exhaust manifold", "fuel pressure sensor"):
             line, tr = replay(case, trusting=True)
             check(f'{case["run"]} {case["photo"]}: stopped without the new checks',
                   same_part_line(line) == same_part_line(case["old_line"]), False)
     by = {(c_["run"].split("/")[1], c_["photo"]): c_ for c_ in DATA}
-    _, tr = replay(by[("196-20261115-060301", "014.jpeg")])
+    # K4238 as the only number read, so that it reaches the checks
+    ecu = by[("196-20261115-060301", "014.jpeg")]
+    ecu = {**ecu, "s1": {**ecu["s1"], "candidates": [x for x in ecu["s1"]["candidates"] if x["text"] == "K4238"]}}
+    _, tr = replay(ecu)
     check("ECU: K4238 failed the part-type check", [t["text"] for t in tr["type_check"] if not t["ok"]], ["K4238"])
-    _, tr = replay(by[("196-20261115-060301", "014.jpeg")], trusting=True)
+    _, tr = replay(ecu, trusting=True)
     check("ECU: Jev's no is final for K4238", tr["veto_all"], ["K4238"])
     _, tr = replay(by[("199-20261027-110916", "011.jpeg")])
     check("FoMoCo: dropped as a brand", tr.get("brand_dropped"), ["FoMoCo"])

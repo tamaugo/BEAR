@@ -173,11 +173,10 @@ def process_number(name, s1, vehicle, make, photo_path=None):
                        "err": v.get("error")} for v in verified]
     if verified and all(v.get("error") for v in verified):
         return f"{name} | {FAIL_UN}", tr
+    verified, main_listed = check_on_ebay.main_number_only(s1, verified)
     ebay_errors = [f"{v['text']}: {v['error']}" for v in verified if v.get("error")]
     live = pick_and_price.drop_substring_readings(verified)
-    # Rescue unless a PRIMARY-role reading is strongly listed. Secondary junk like "10 10 3"
-    # (150 substring hits) must not suppress the rescue (IMG_3931, pt2).
-    if not any(len(v["listings"]) >= retry_hard_reads.STRONG and v["cand"].get("role") == "primary" for v in live):
+    if not main_listed:
         # hard read: try confusable-character / revision-suffix rescues
         with c.log_as(step="hard-read retry"):
             rescued = retry_hard_reads.rescue(s1, make, ebay_errors)
@@ -209,7 +208,7 @@ def process_number(name, s1, vehicle, make, photo_path=None):
         prim = [v for v in live if v["cand"].get("role") == "primary" and not v["cand"].get("rescue")]
         if not (len(prim) == 1 and prim[0] is chosen):
             weak = True  # low confidence: see if the photo search knows a better number
-    if weak and photo_path:
+    if weak and photo_path and not main_listed:
         with c.log_as(why="search by photo: the chosen number is weak"):
             st, tok = possible_matches.corroborate(photo_path, chosen["text"], raw_reads)
         tr["image_corroboration"] = (st, tok)

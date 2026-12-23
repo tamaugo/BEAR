@@ -1,6 +1,6 @@
 """The hard-read retry: another go at hard reads (etched/cast metal, faded labels) and guard weak matches.
 
-Triggered only when no directly-read number has a strong eBay presence (>= STRONG listings).
+Triggered only when the part's main number has no eBay listing at all (check_on_ebay.main_number_only).
 1. Confusable-character variants of each directly-read possible (<= 2 swaps), e.g.
    0165-18 -> D165-1B (Bosch vacuum pump, IMG_3931), 9643895780 -> 9643695780 (IMG_3935).
 2. Revision-suffix drop for suffixed formats (Ford 3M51-6030-BA -> 3M51-6030 family).
@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
 import check_on_ebay
 
-STRONG = 3
+STRONG = 3   # a number with fewer listings than this is weak: the search by photo is asked too
 MAX_VARIANTS = 60
 CONF = {"0": "OD8", "O": "0D", "D": "0O", "Q": "0O", "8": "B36", "B": "8", "3": "8",
         "6": "85G", "5": "6S", "S": "5", "G": "6C", "C": "G", "1": "I7L", "I": "1", "7": "1",

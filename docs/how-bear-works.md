@@ -17,7 +17,12 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 3. **Read:** Gemini 3.1 Flash Lite reads every possible part number on each photo, re-reading rotated if it finds none.
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
-   (FoMoCo, DENSO, BOSCH ...) is never a number. Hard reads get look-alike-letter rescues.
+   (FoMoCo, DENSO, BOSCH ...) is never a number. The part's **main number** (the one the photo read calls its own, on one
+   label line or over two) comes first: if eBay has it, even once, nothing replaces it, not a side code, a joined-up
+   number, a look-alike or a number from eBay's search by photo. If eBay doesn't have it, look-alike letters are
+   tried, but a side code printed on the part (a factory code such as Mazda's `K5458`) is never used in its place:
+   the part is treated as a null part, because no number is better than a false one. Side codes are only used when
+   no main number was read.
    A number printed over two label lines is also searched joined up. When the first line is 5 digits (Hyundai/Kia,
    some Honda), it is searched like a number on one line: every reading of each line, each in full and with the
    letters on the end left off (`84775` over `1P0001S` is searched as `847751P0001S` and `84775-1P000`).
