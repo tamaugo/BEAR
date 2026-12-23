@@ -64,15 +64,18 @@ def expand_candidates(s1):
             if m:
                 out.append((m.group(1), cand))
     # split codes printed on two lines: join adjacent short possible numbers
-    texts = [x.get("text") for x in cands if x.get("text") and not is_brand(x.get("text"))]
-    for a, b in zip(texts, texts[1:]):
-        ja = c.norm(a) + c.norm(b)
-        if 7 <= len(ja) <= 14:
-            joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}
-            out.append((a + " " + b, joined))
-            m = HY_SUFFIX.match(ja)
-            if m and re.fullmatch(r"\d{5}", c.norm(a)):   # Hyundai/Kia "84775" over "1P0001S": 84775-1P000
-                out.append((m.group(1)[:5] + "-" + m.group(1)[5:], dict(joined)))
+    lines = [[x["text"]] + [t for t in x.get("alt_readings") or [] if t and not is_brand(t)]
+             for x in cands if x.get("text") and not is_brand(x["text"])]
+    for first, second in zip(lines, lines[1:]):
+        joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}
+        if 7 <= len(c.norm(first[0]) + c.norm(second[0])) <= 14:
+            out.append((first[0] + " " + second[0], joined))
+        # Hyundai/Kia "84775" over "1P0001S": 84775-1P000, with every reading of each line
+        for a in first:
+            for b in second:
+                m = HY_SUFFIX.match(c.norm(a) + c.norm(b))
+                if m and re.fullmatch(r"\d{5}", c.norm(a)):
+                    out.append((m.group(1)[:5] + "-" + m.group(1)[5:], dict(joined)))
     seen, res = set(), []
     for t, cand in out:
         k = c.norm(t)

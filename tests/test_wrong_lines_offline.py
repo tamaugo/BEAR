@@ -129,6 +129,17 @@ def two_line_number():
     check("other joined codes keep their ends", "160112A000" in
           [t for t, _ in R.check_on_ebay.expand_candidates(s1)], False)
 
+    # The reader wasn't sure of a character: its other reading of either line is joined and searched too.
+    for name, lines in (
+            ("second", [{"text": "84775"}, {"text": "IP0001S", "alt_readings": ["1P0001S"]}]),
+            ("first", [{"text": "B4775", "alt_readings": ["84775"]}, {"text": "1P0001S"}])):
+        saved, c.ebay_search_raw = c.ebay_search_raw, lambda q, **k: [listing]
+        try:
+            live = R.pick_and_price.drop_substring_readings(R.check_on_ebay.verify({"candidates": lines}, "KIA"))
+        finally:
+            c.ebay_search_raw = saved
+        check(f"two-line number: other reading of the {name} line", [v["text"] for v in live], ["84775-1P000"])
+
 
 def main():
     two_line_number()
