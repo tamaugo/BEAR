@@ -183,8 +183,9 @@ def process_number(name, s1, vehicle, make, photo_path=None):
         tr["rescued"] = [{"text": v["text"], "n": len(v["listings"]), "from": v["cand"].get("read_as"),
                           "how": v["cand"].get("rescue")} for v in rescued]
         live = pick_and_price.drop_substring_readings(live + rescued)
-    raw_reads = [x.get("text") for x in s1.get("candidates") or [] if x.get("role") in ("primary", "unclear")] + \
-                [a for x in s1.get("candidates") or [] if x.get("role") in ("primary", "unclear") for a in x.get("alt_readings") or []]
+    one_line = check_on_ebay.line_readings(live)
+    printed = [x for x in s1.get("candidates") or [] if x.get("role") in ("primary", "unclear") and x.get("text") not in one_line]
+    raw_reads = [x.get("text") for x in printed] + [a for x in printed for a in x.get("alt_readings") or []]
     raw_reads = [r for r in raw_reads if r]
     if not live and photo_path and raw_reads:
         with c.log_as(why="search by photo: no reading is on eBay"):
