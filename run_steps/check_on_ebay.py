@@ -70,12 +70,13 @@ def expand_candidates(s1):
         joined = {"role": "joined", "legibility": "joined", "note": "joined adjacent codes"}
         if 7 <= len(c.norm(first[0]) + c.norm(second[0])) <= 14:
             out.append((first[0] + " " + second[0], joined))
-        # Hyundai/Kia "84775" over "1P0001S": 84775-1P000, with every reading of each line
+        # Hyundai/Kia "84775" over "1P000", or "1P0001S" with colour letters: 84775-1P000, with every
+        # reading of each line
         for a in first:
             for b in second:
-                m = HY_SUFFIX.match(c.norm(a) + c.norm(b))
+                m = re.fullmatch(r"([A-Z0-9]{5})[A-Z0-9]{0,3}", c.norm(b))
                 if m and re.fullmatch(r"\d{5}", c.norm(a)):
-                    out.append((m.group(1)[:5] + "-" + m.group(1)[5:], dict(joined)))
+                    out.append((c.norm(a) + "-" + m.group(1), dict(joined)))
     seen, res = set(), []
     for t, cand in out:
         k = c.norm(t)

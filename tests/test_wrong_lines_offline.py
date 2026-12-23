@@ -132,7 +132,8 @@ def two_line_number():
     # The reader wasn't sure of a character: its other reading of either line is joined and searched too.
     for name, lines in (
             ("second", [{"text": "84775"}, {"text": "IP0001S", "alt_readings": ["1P0001S"]}]),
-            ("first", [{"text": "B4775", "alt_readings": ["84775"]}, {"text": "1P0001S"}])):
+            ("first", [{"text": "B4775", "alt_readings": ["84775"]}, {"text": "1P0001S"}]),
+            ("second (no colour letters)", [{"text": "84775"}, {"text": "IP000", "alt_readings": ["1P000"]}])):
         saved, c.ebay_search_raw = c.ebay_search_raw, lambda q, **k: [listing]
         try:
             live = R.pick_and_price.drop_substring_readings(R.check_on_ebay.verify({"candidates": lines}, "KIA"))
