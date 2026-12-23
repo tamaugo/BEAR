@@ -1,6 +1,6 @@
 // The Check suggestions tab: one line at a time, with the photos the AI thinks show it, to say yes or no to.
-// page.html loads this before its own script; D (everything in the database), $, el, options, post, problem, load
-// and totals are there, and photoName, mainPhotos, copyNumber and freshenPhotos are in match.js.
+// page.html loads this before its own script; D (everything in the database) and the helpers every tab uses are there.
+// photoName, mainPhotos, copyNumber and freshenPhotos are in match.js.
 const FOLDER_KEPT = 'bear-suggestions-folder';   // so coming back opens the same folder
 const checking = { line: null, photo: null, main: null, out: new Set(), undo: [], busy: false };
 
@@ -24,15 +24,13 @@ const photosKept = s => s.photos.filter(id => !checking.out.has(id) && !taken(s,
 
 function drawSuggestions() {
   const all = D.suggestions.lines, left = all.filter(stillToAnswer);
-  const names = [...new Set(all.map(s => s.folder))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const count = (list, name) => list.filter(s => s.folder === name).length;
-  const was = $('#s-folder').options.length ? $('#s-folder').value : localStorage.getItem(FOLDER_KEPT) ?? '';
-  options($('#s-folder'), names.map(n => [n + ': ' + count(left, n) + ' of ' + count(all, n) + ' left', n]), 'All folders: ' + left.length + ' left');
-  $('#s-folder').value = names.includes(was) ? was : '';
+  folderMenu('#s-folder', FOLDER_KEPT, all.map(s => s.folder),
+    name => name + ': ' + count(left, name) + ' of ' + count(all, name) + ' left', 'All folders: ' + left.length + ' left');
   const byHand = all.filter(s => photosMatched(s) && partOf(s).suggested_photos !== 'yes').length;
   $('#s-count').textContent = left.length + ' of ' + all.length + ' lines left, ' + left.filter(s => s.look_closer.length).length + ' to look at closely'
     + (byHand ? ', ' + byHand + ' already had photos' : '');
-  $('#s-fill').style.width = (all.length ? (all.length - left.length) / all.length * 100 : 0) + '%';
+  $('#s-fill').style.width = percent(all.length - left.length, all.length);
   $('#s-problems').textContent = D.suggestions.problems.join('. ');
   $('#s-empty').hidden = all.length > 0;
   $('#s-card').hidden = !all.length;
@@ -90,23 +88,23 @@ function drawCard() {
   $('#s-main').setAttribute('aria-pressed', !!photo && main === photo.id);
   $('#s-out').disabled = fixed;
   $('#s-out').firstChild.textContent = out ? 'Put back' : 'Leave out';
-  $('#s-strip').replaceChildren(...s.photos.map(id => {
-    const p = photoById(id), why = taken(s, p), off = checking.out.has(id);
-    const b = el('button', { className: 'thumb' + (why || off ? ' no' : ''), onclick: () => { checking.photo = id; drawCard(); } },
-      el('img', { src: '/api/photo?id=' + id, alt: '' }), photoName(p),
-      el('span', { className: 'tag', textContent: why || (off ? 'left out' : id === main ? 'Main photo' : '') }));
-    b.setAttribute('aria-current', id === checking.photo);
-    return b;
-  }));
-  $('#s-strip').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  drawThumbs('#s-strip', s.photos.map(photoById), checking.photo, showSuggested, p => {
+    const why = taken(s, p) || (checking.out.has(p.id) ? 'left out' : '');
+    return { tag: why || (p.id === main ? 'Main photo' : ''), off: !!why };
+  });
   const next = !$('#suggestions').hidden && nextToAnswer();
   if (next && next.main) new Image().src = '/api/photo?big=1&id=' + next.main;   // ready before it is asked for
 }
 
 // The next unanswered line after this one, going round to the start.
 function nextToAnswer() {
-  const here = inFolder(), at = here.findIndex(s => s.line === checking.line);
-  return [...here.slice(at + 1), ...here.slice(0, at)].find(stillToAnswer);
+  const here = inFolder();
+  return roundFrom(here, here.findIndex(s => s.line === checking.line)).find(stillToAnswer);
+}
+
+function showSuggested(id) {
+  checking.photo = id;
+  drawCard();
 }
 
 function stepSuggestion(by) {
@@ -116,7 +114,7 @@ function stepSuggestion(by) {
 
 function stepSuggestedPhoto(by) {
   const photos = suggestedNow().photos, to = photos[photos.indexOf(checking.photo) + by];
-  if (to) { checking.photo = to; drawCard(); }
+  if (to) showSuggested(to);
 }
 
 function leaveOut() {
@@ -163,11 +161,9 @@ function startSuggestions() {
     '#s-main': () => { checking.main = checking.photo; drawCard(); } };
   for (const [id, act] of Object.entries(press)) $(id).onclick = e => { e.currentTarget.blur(); if (!checking.busy || id === '#s-undo') act(); };
   $('#s-big').onclick = () => { $('#big img').src = $('#s-big').src; $('#big').showModal(); };
-  document.addEventListener('keydown', e => {
-    if ($('#suggestions').hidden || $('#s-card').hidden || $('#big').open || e.altKey || e.metaKey || e.ctrlKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-    const k = e.key.toLowerCase();
-    const act = { arrowdown: () => stepSuggestedPhoto(1), arrowup: () => stepSuggestedPhoto(-1), arrowright: () => stepSuggestion(1), arrowleft: () => stepSuggestion(-1),
-      y: () => $('#s-yes').click(), n: () => $('#s-no').click(), m: () => $('#s-main').click(), x: () => $('#s-out').click(), u: () => $('#s-undo').click() }[k];
-    if (act) { e.preventDefault(); if (!checking.busy && (!e.repeat || k.startsWith('arrow'))) act(); }
+  tabKeys('#suggestions', '#s-card', checking, {
+    arrowdown: () => stepSuggestedPhoto(1), arrowup: () => stepSuggestedPhoto(-1),
+    arrowright: () => stepSuggestion(1), arrowleft: () => stepSuggestion(-1),
+    y: '#s-yes', n: '#s-no', m: '#s-main', x: '#s-out', u: '#s-undo',
   });
 }

@@ -18,6 +18,11 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's name
    (FoMoCo, DENSO, BOSCH ...) is never a number. Hard reads get look-alike-letter rescues.
+   A number printed over two label lines is also searched joined up. When the first line is 5 digits (Hyundai/Kia,
+   some Honda), it is searched like a number on one line: every reading of each line, each in full and with the
+   letters on the end left off (`84775` over `1P0001S` is searched as `847751P0001S` and `84775-1P000`).
+   Other readings stop being joined at 120 per photo. Once eBay has the joined number, what was read on either line
+   alone is no longer a possible number, so another part's number that starts or ends the same can't be used.
    Photos are read, and parts priced, 20 at a time. A part's eBay searches (its readings and their look-alike
    rescues, and turned re-reads) all go off at once, keeping the same order, so a hard read takes about as long as
    one search rather than dozens. No more than 16 eBay searches run at once across the whole run, so eBay doesn't

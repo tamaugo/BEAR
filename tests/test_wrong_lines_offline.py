@@ -13,6 +13,9 @@ data, so this is free and needs no network. Checked:
   The part-type check rejects only numbers whose listings are a mix of parts; whether the part is a
   different one from what the photo read says is left to the photo check (live test, 28 Nov 2026).
   4. the run notes says what each check did (brand_dropped, veto_all, gate, type_check, to_stage4).
+Also: a Kia dash vent's number printed over two label lines ("84775" over "1P0001S") is searched as one,
+whichever line the photo reader wasn't sure of, with its end letters kept when sellers list them, and one
+line of it is never priced on its own once eBay has the whole number.
 
 usage: python3 tests/test_wrong_lines_offline.py
 """
@@ -113,7 +116,97 @@ def same_part_line(line):
     return [f[0], f[1], f[2].replace("|", " "), f[-2], f[-1]] if len(f) >= 5 and f[1] != "FAILED" else f
 
 
+def two_line_number():
+    """"1P0001S" ends in the vent's colour letters, which no seller lists, so the joined number is
+    also searched without them, dash between the two lines. The first line alone is a fragment of it and drops out."""
+    s1 = {"candidates": [{"text": "84775", "role": "secondary"}, {"text": "1P0001S", "role": "primary"},
+                         {"text": "160112", "role": "secondary"}, {"text": "A000014", "role": "secondary"}]}
+    listing = {"itemId": "1", "title": "KIA VENGA AIR VENT DASH HEATER 84775-1P000 SILVER"}
+    saved, c.ebay_search_raw = c.ebay_search_raw, lambda q, **k: [listing]
+    try:
+        live = R.pick_and_price.drop_substring_readings(R.check_on_ebay.verify(s1, "KIA"))
+    finally:
+        c.ebay_search_raw = saved
+    check("two-line number: searched as one", [v["text"] for v in live], ["84775-1P000"])
+    check("other joined codes keep their ends", "160112A000" in
+          [t for t, _ in R.check_on_ebay.expand_candidates(s1)], False)
+
+    # The reader wasn't sure of a character on either line, or both: the number sellers list is found whatever
+    # the misread, with its end letters kept when sellers list them. (first line, second line) as printed and misread.
+    # eBay also lists other parts with either line, as printed or misread, in their numbers: none of those is left.
+    for listed, first, second in (
+            ("84775-1P000", ("84775", "84175"), ("1P000", "IP000")),
+            ("84775-1P000", ("84775", "84175"), ("1P0001S", "IP0001S")),        # colour letters nobody lists
+            ("97490-1P000EQ", ("97490", "91490"), ("1P000EQ", "IP000EQ")),      # end letters sellers do list
+            ("39794-SDA-A03", ("39794", "39194"), ("SDA-A03", "S0A-A03"))):     # Honda
+        for unsure in ("neither line", "first line", "second line", "both lines"):
+            lines = [{"text": wrong, "alt_readings": [right]} if unsure in (name, "both lines") else {"text": right}
+                     for name, (right, wrong) in (("first line", first), ("second line", second))]
+            titles = [f"PART {listed}"] + [f"OTHER {x}-9X999" for x in first] + [f"OTHER 70000 {x}" for x in second]
+            saved, c.ebay_search_raw = c.ebay_search_raw, lambda q, **k: [{"itemId": t, "title": t} for t in titles]
+            try:
+                live = R.pick_and_price.drop_substring_readings(R.check_on_ebay.verify({"candidates": lines}, "KIA"))
+            finally:
+                c.ebay_search_raw = saved
+            check(f"two-line number: {first[0]} over {second[0]}, unsure on {unsure}",
+                  [c.norm(v["text"]) for v in live], [c.norm(listed)])
+    # Neighbouring codes without a 5-digit first line are joined by their best guesses only.
+    s1 = {"candidates": [{"text": "K5458"}, {"text": "59SK44", "alt_readings": ["58SK44"]}]}
+    check("other neighbouring codes: best guesses only", [t for t, _ in R.check_on_ebay.expand_candidates(s1)],
+          ["K5458", "59SK44", "58SK44", "K5458 59SK44"])
+    # The same number read on one line as well, on its own or as a line's other reading: it stays, the lines go.
+    for name, lines in (
+            ("on its own", [{"text": "84775-1P000"}, {"text": "84775", "alt_readings": ["84175"]}, {"text": "1P000"}]),
+            ("as another reading", [{"text": "84775", "alt_readings": ["84775-1P000", "84175"]}, {"text": "1P000"}])):
+        saved, c.ebay_search_raw = c.ebay_search_raw, lambda q, **k: [
+            {"itemId": t, "title": t} for t in ("84775-1P000", "84175-9X999")]
+        try:
+            live = R.pick_and_price.drop_substring_readings(R.check_on_ebay.verify({"candidates": lines}, "KIA"))
+        finally:
+            c.ebay_search_raw = saved
+        check(f"two-line number: read on one line too, {name}", [v["text"] for v in live], ["84775-1P000"])
+    # A very unclear label: joined searches stop at the limit, and the best guess is always searched.
+    s1 = {"candidates": [{"text": "84775", "alt_readings": [str(n) for n in range(10000, 10030)]},
+                         {"text": "1P0001S", "alt_readings": [f"1P{n}S" for n in range(1000, 1030)]}]}
+    joined = [t for t, cand in R.check_on_ebay.expand_candidates(s1) if cand.get("role") == "joined"]
+    check("two-line number: joined searches limited", (len(joined) <= 120, joined[:2]), (True, ["84775 1P0001S", "84775-1P000"]))
+
+
+def cut_short_number_never_priced():
+    """The whole /run path for "84775" over "1P0001S" when eBay also lists other parts with one line's readings, and
+    each later step would rather have one of those: Jev's choice, the hard-read retry and the search by photo. The row
+    gets the whole number, or no number when the photo check turns that down; never one line of it."""
+    s1 = {"part_description": "dash vent", "candidates": [
+        {"text": "84775", "alt_readings": ["84175"], "role": "primary", "legibility": "clear"},
+        {"text": "1P0001S", "alt_readings": [], "role": "primary", "legibility": "clear"}]}
+    titles = ["VENT 84775-1P000", "HOSE 84175-9X999", "SWITCH 70000 1P0001S", "RELAY 70000 1P00015"]
+
+    def jev(state, qs, tag="", assets=None):
+        if tag == "choose_number":
+            pick = next((k for k, x in state["readings"].items() if c.norm(x["reading"]) != "847751P000"), "R1")
+            return {"answers": {"number": {"type": "choice", "choice": pick, "confidence": 0.9,
+                                           "probabilities": {k: float(k == pick) for k in state["readings"]}}}}
+        if tag == "best_title":
+            return {"answers": {"title": {"type": "choice", "choice": "T1", "confidence": 0.9}}}
+        return {"answers": {k: {"type": "noul", "noul": 0.9} for k in qs}}
+
+    saved = c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate
+    c.ebay_search_raw = lambda q, **k: [{"itemId": t, "title": t, "price": {"value": "24.00", "currency": "GBP"}}
+                                        for t in titles]
+    c.jev = jev
+    R.possible_matches.image_tokens = lambda photo: {"1P0001S": 3}
+    try:
+        for photo_check_says, want in ((True, "84775-1P000"), (False, "FAILED")):
+            R.retry_hard_reads.visual_gate = lambda photo, v: photo_check_says or c.norm(v["text"]) != "847751P000"
+            line, _ = R.process_number("vent.jpg", s1, "KIA VENGA", "KIA", "vent.jpg")
+            check(f"cut-short number: photo check says {photo_check_says}", line.split(" | ")[1], want)
+    finally:
+        c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
+
+
 def main():
+    two_line_number()
+    cut_short_number_never_priced()
     from PIL import Image
     for case in DATA:
         Image.new("RGB", (32, 32)).save(TMP / case["photo"])

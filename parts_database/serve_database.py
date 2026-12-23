@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import check_lines  # noqa: E402
 import parts_db as pdb  # noqa: E402
 import photo_suggestions  # noqa: E402
 
@@ -78,12 +79,12 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path == "/":
             return self.send(200, (HERE / "page.html").read_bytes(), "text/html; charset=utf-8")
-        if url.path in ("/match.js", "/suggestions.js"):
+        if url.path in ("/match.js", "/suggestions.js", "/check.js"):
             return self.send(200, (HERE / url.path[1:]).read_bytes(), "text/javascript; charset=utf-8")
         with closing(pdb.connect(self.where)) as db:
             if url.path == "/api/data":
                 return self.send(200, {**pdb.everything(db), "suggestions": photo_suggestions.suggestions(db, self.where),
-                                       "photos_go_in": str(self.where / "photos")})
+                                       "last_check": check_lines.last(db), "photos_go_in": str(self.where / "photos")})
             if url.path == "/api/parts.csv":
                 return self.send(200, parts_csv(db), "text/csv; charset=utf-8",
                                  Content_Disposition='attachment; filename="parts.csv"')
@@ -102,7 +103,10 @@ class Handler(BaseHTTPRequestHandler):
                 if path is None or not path.is_file():
                     return self.send(404, {"error": "That photo isn't there any more"})
                 try:
-                    body = small(str(path), 1800 if "big" in q else 360)
+                    if "full" in q:       # to zoom in on. Too big to keep in memory
+                        body = small.__wrapped__(str(path), 6000)
+                    else:
+                        body = small(str(path), 1800 if "big" in q else 360)
                 except Exception as e:   # a damaged photo, or a kind Pillow can't open
                     return self.send(415, {"error": f"That photo can't be shown ({type(e).__name__})"})
                 return self.send(200, body, "image/jpeg", Cache_Control="max-age=86400")
@@ -137,12 +141,12 @@ class Handler(BaseHTTPRequestHandler):
                     main = None if body["main"] is None else int(body["main"])
                     return self.send(200, photo_suggestions.answer(
                         db, int(body["line"]), body["answer"], [int(i) for i in body["photos"]], main))
+                if self.path == "/api/check":
+                    return self.send(200, check_lines.answer(db, int(body["line"]), body["answer"], body["typed"], body["seen"]))
                 if self.path == "/api/change":
-                    pdb.change_parts(db, [int(i) for i in body["ids"]], body["field"], body["value"])
-                    return self.send(200, {"ok": True})
+                    return self.send(200, {"value": pdb.change_parts(db, [int(i) for i in body["ids"]], body["field"], body["value"])})
                 if self.path == "/api/undo":
-                    pdb.undo(db, int(body["id"]))
-                    return self.send(200, {"ok": True})
+                    return self.send(200, {"left": pdb.undo(db, int(body["id"]))})
                 if self.path == "/api/find-photos":
                     return self.send(200, {"new": pdb.find_photos(db, self.where)})
             self.send(404, {"error": "No such page"})

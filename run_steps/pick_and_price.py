@@ -11,6 +11,7 @@ price is closest to most common (price and URL always from the same listing).
 import statistics, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
+import check_on_ebay
 import ebay_and_ai as c
 import jev_client as j
 
@@ -22,8 +23,11 @@ def is_used(it):
 
 
 def drop_substring_readings(verified):
-    """If reading A (with listings) contains reading B, B is a fragment of A."""
+    """If reading A (with listings) contains reading B, B is a fragment of A. So is every reading of one line of a
+    number printed over two label lines, once the joined number has listings."""
     live = [v for v in verified if v["listings"]]
+    one_line = check_on_ebay.line_readings(live)
+    live = [v for v in live if v["cand"].get("lines") or v["cand"].get("text") not in one_line]
     keep = []
     for v in live:
         nv = c.norm(v["text"])
