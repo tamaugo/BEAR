@@ -540,7 +540,11 @@ def spend_checks():
         number = json.dumps({"candidates": [{"text": "1K0615601", "role": "primary"}]})
         cut = '{"part_description": "pump", "candidates": [{"text": "1K0615601", "role": "primary", "alt_'
         bad = {"blank": "", "prose": "I can't make out a number on this part.",
-               "cut off": '{"part_description": "pump", "candidates": [{"te', "empty object": "{}"}
+               "cut off": '{"part_description": "pump", "candidates": [{"te', "empty object": "{}",
+               "a part name and no list": '{"part_description": "fuel cap"}',
+               "numbers as bare text": '{"candidates": ["1K0615601"]}',
+               "a number under another name": '{"candidates": [{"number": "1K0615601"}]}',
+               "a list that isn't one": '{"candidates": "1K0615601"}'}
         real_chat, sent = c.chat, []
 
         def reading(replies, fn=read_photos.read_photo):
@@ -563,12 +567,29 @@ def spend_checks():
             check(f"{what} then a number", reading([reply, number]), (["1K0615601"], 2))
             check(f"{what}: no turned reads", reading([reply, reply], real_read), ("no answer", 2))
         check("a real no number", reading([none]), ([], 1))
-        check("a part name alone is an answer", reading(['{"part_description": "fuel cap"}']), ([], 1))
         check("a normal number", reading([number]), (["1K0615601"], 1))
         check("cut off with a number, then blank: number kept", reading([cut, ""]), (["1K0615601"], 2))
+        check("cut off with a number, then no number: number kept", reading([cut, none]), (["1K0615601"], 2))
+        half = '{"part_description": "pump", "candidates": [{"text": "1K0615'
+        check("half a number is not kept", reading([half, none]), ([], 2))
+        check("half a number twice", reading([half, half]), ("no answer", 2))
         check("no number upright: turned three ways as before", reading([none], real_read), ([], 4))
         check("one bad turned read is asked again", reading([none, ""], real_read), ([], 5))
-        check("turned reads all bad: the upright answer stands", reading([none] + [""] * 6, real_read), ([], 7))
+        check("turned reads all bad: not a no number", reading([none] + [""] * 6, real_read), ("no answer", 7))
+        ok_view, turned_number = read_photos.read_photo, {"candidates": [{"text": "1K0615601"}], "_cost": 0}
+        for found, want in ((False, "no answer"), (True, ["1K0615601"])):
+            def view(p, v, model=None, rotate=0, found=found):
+                if rotate == 180:
+                    raise read_photos.NoAnswer("x")
+                return dict(turned_number) if found and rotate == 90 else {"candidates": [], "_cost": 0}
+            read_photos.read_photo = view
+            try:
+                got = [x["text"] for x in real_read(blank, "VW GOLF")["candidates"]]
+            except read_photos.NoAnswer:
+                got = "no answer"
+            finally:
+                read_photos.read_photo = ok_view
+            check(f"one turned view fails, number found elsewhere: {found}", got, want)
         check("no proper answer is Model Unavailable",
               R.read_failure(blank, read_photos.NoAnswer("x")), R.FAIL_MODEL)
 

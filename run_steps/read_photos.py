@@ -58,12 +58,14 @@ class NoAnswer(RuntimeError):
 
 def whole_answer(reply):
     """The reply as a read when it is a proper answer, else None. A proper answer lists the possible
-    numbers (an empty list: no number on the part) or says what the part is."""
+    numbers in the layout asked for, or an empty list (no number on the part). Naming the part without
+    the list, or a list none of whose entries can be read, is not an answer."""
     try:
         d = parse_json(reply)
     except ValueError:
         return None
-    ok = isinstance(d, dict) and (isinstance(d.get("candidates"), list) or d.get("part_description"))
+    cands = d.get("candidates") if isinstance(d, dict) else None
+    ok = isinstance(cands, list) and (not cands or dedupe(usable(cands)))
     return d if ok else None
 
 
@@ -81,7 +83,7 @@ def read_photo(path, vehicle, model=MODEL, max_side=1600, rotate=0):
         if d is not None:
             break
         # Measured r9: flash-lite sometimes repeats its list of possible numbers until max_tokens,
-        # truncating the JSON. The readings are still there: keep them in case the second ask fails too.
+        # truncating the JSON. The readings are still there: keep them in case the second ask fails too or lists none.
         part = salvage(out)
         if part["candidates"]:
             cut_off = part
@@ -91,6 +93,8 @@ def read_photo(path, vehicle, model=MODEL, max_side=1600, rotate=0):
             e.cost = cost
             raise e
         d = cut_off
+    if cut_off and not d["candidates"]:   # the eBay and photo checks judge them like any other number
+        d["candidates"] = cut_off["candidates"]
     d["candidates"] = dedupe(usable(d.get("candidates")))
     d["_cost"] = cost
     return d
@@ -143,7 +147,8 @@ def salvage(text):
 def read_photo_robust(path, vehicle, model=MODEL):
     """First pass upright. If it finds no possible number, re-read the photo rotated
     90/180/270 degrees and merge. An upright read with no proper answer raises NoAnswer, with no
-    turned reads; a turned read with none is left out, as the upright answer stands. Measured: flash-lite returned [] for a 90-degree-rotated
+    turned reads. So does a turned read with none when no other view finds a number, as the number may
+    be the one that view would have shown. Measured: flash-lite returned [] for a 90-degree-rotated
     wiring-loom label (r4rot, IMG_4866) that it reads fine upright. A no-number part
     (fuel cap) costs 3 extra cheap calls, ~$0.002."""
     d = read_photo(path, vehicle, model)
@@ -155,14 +160,21 @@ def read_photo_robust(path, vehicle, model=MODEL):
             try:
                 return rot, read_photo(path, vehicle, model, rotate=rot)
             except NoAnswer as e:
-                return rot, {"_cost": e.cost}
+                return rot, e
+    failed = None
     for rot, r in c.all_at_once(turned, (90, 180, 270), workers=3):
+        if isinstance(r, NoAnswer):
+            failed, cost = r, cost + r.cost
+            continue
         cost += r.get("_cost") or 0
         for cand in r.get("candidates") or []:
             cand["note"] = f"(read after rotating {rot}deg) " + (cand.get("note") or "")
             extra.append(cand)
         if not d.get("part_description") and r.get("part_description"):
             d["part_description"] = r["part_description"]
+    if failed and not extra:
+        failed.cost = cost
+        raise failed
     d["candidates"], d["_cost"], d["_rotation_retry"] = extra, cost, True
     return d
 
