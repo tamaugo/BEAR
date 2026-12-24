@@ -276,6 +276,25 @@ def audit_checks():
         check("candidates not a list", read_photos.usable("nope"), [])
         check("dedupe takes them", [x["text"] for x in read_photos.dedupe(odd)], ["9643895780", "1K0615601", "A1"])
 
+        # d. the mark for the type of plastic is never a possible number, so the photo is read again turned
+        for mark in ("PP-GF20", "PP-GF20K", "PBT-GF10", "PA 66 GF", "PA66-GF30", ">PP<", "PA6-GF15M25", "PP-T20",
+                     "PP+EPDM-TD20", "PC+ABS"):
+            check(f"plastic mark {mark}", c.is_plastic_mark(mark), True)
+        for number in ("97420-3Z000", "1K0615601", "PCM12", "PE01-18-881", "PA66123", "ABS12345", "19010-PNA-G01"):
+            check(f"part number {number}", c.is_plastic_mark(number), False)
+
+        def one_read(cands):
+            c.chat = lambda *a, **kw: (json.dumps({"part_description": "tank", "candidates": cands}), {})
+            return read_photos.read_photo(__file__, "HONDA CR-V")["candidates"]
+        uri_was, c.img_data_uri = c.img_data_uri, lambda *a: "data:,"
+        try:
+            check("only a plastic mark: no number read", one_read([{"text": "PP-GF20K", "role": "unclear"}]), [])
+            check("a number beside a mark is kept", [(x["text"], x["alt_readings"]) for x in one_read(
+                [{"text": "PBT-GF10"}, {"text": "19010-PNA-G01", "alt_readings": ["PA66-GF30"]}])],
+                [("19010-PNA-G01", [])])
+        finally:
+            c.img_data_uri, c.chat = uri_was, saved[2]
+
         # e. Jev's veto question names the listing in every sentence (one used to say "L{i+1}" as text)
         import pick_and_price
         asked = {}

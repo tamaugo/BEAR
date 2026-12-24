@@ -17,7 +17,8 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 3. **Read:** Gemini 3.1 Flash Lite reads every possible part number on each photo, re-reading rotated if it finds none.
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's
-   name (FoMoCo, DENSO, BOSCH ...) is never a number. The part's **main number** (the one the photo read calls its
+   name (FoMoCo, DENSO, BOSCH ...) is never a number, and nor is the mark for the type of plastic (PP-GF20,
+   PA 66 GF). The part's **main number** (the one the photo read calls its
    own, on one label line or over two) comes first: if eBay has it, even once, nothing replaces it, not a side
    code, a joined-up number, a look-alike, the photo read's second guess or a number from eBay's search by photo.
    If eBay doesn't have it, the same number without its revision letters comes next (Ford `3M51-6030-BA` is

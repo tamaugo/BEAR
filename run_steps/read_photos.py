@@ -95,7 +95,7 @@ def read_photo(path, vehicle, model=MODEL, max_side=1600, rotate=0):
         d = cut_off
     if cut_off and not d["candidates"]:   # the eBay and photo checks judge them like any other number
         d["candidates"] = cut_off["candidates"]
-    d["candidates"] = dedupe(usable(d.get("candidates")))
+    d["candidates"] = dedupe(without_plastic_marks(usable(d.get("candidates"))))
     d["_cost"] = cost
     return d
 
@@ -120,6 +120,13 @@ def usable(cands):
                 for a in (alts if isinstance(alts, list) else [])]
         out.append({**x, "text": text, "alt_readings": [a for a in alts if isinstance(a, str)]})
     return out
+
+
+def without_plastic_marks(cands):
+    """The possible numbers less the marks for the type of plastic, which the prompt says to ignore but the model
+    still reports now and then, most often from a turned photo."""
+    return [{**x, "alt_readings": [a for a in x["alt_readings"] if not c.is_plastic_mark(a)]}
+            for x in cands if not c.is_plastic_mark(x["text"])]
 
 
 def dedupe(cands):
@@ -180,7 +187,7 @@ def read_photo_robust(path, vehicle, model=MODEL):
 
 
 READS = c.CACHE / "reads"   # saved reads, reused for a byte-identical photo (read_photo_cached)
-READ_VERSION = "2"          # change when read_photo_robust's own logic changes, so old reads aren't reused
+READ_VERSION = "3"          # change when read_photo_robust's own logic changes, so old reads aren't reused
 
 
 def read_key(path, vehicle, model):

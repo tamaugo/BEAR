@@ -583,6 +583,8 @@ async def main():
     found = A.readings(raw)
     check("readings", [(r["text"], r["alt_of"]) for r in found],
           [("SEC 1", None), ("PRI-2", None), ("PRL-2", "PRI-2")])
+    check("no plastic marks", [r["text"] for r in A.readings(json.dumps({"candidates": [
+        {"text": "PP-GF20K"}, {"text": "PRI-2", "alt_readings": ["PA66-GF30"]}]}))], ["PRI-2"])
     check("broken JSON", A.readings('{"candidates": [{"text": "A'), [])
 
     # Jev does the scoring: one choice call over every reading, and its probabilities set the order.
