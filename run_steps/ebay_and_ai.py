@@ -311,16 +311,18 @@ def norm(s):
 
 
 # The mark for the type of plastic moulded into a part (PP-GF20, PBT-GF10, PA 66 GF, PC+ABS): one plastic, then what is
-# mixed into it or a second plastic, perhaps with one stray letter read off the end. Never a part number.
-_PLASTIC = r"(?:PA(?:6T|66|46|12|11|6)?|PPS|PPE|PPO|PP|PBT|PET|PEHD|PELD|PEI|PE|HDPE|LDPE|POM|PC|ABS|ASA|PMMA|PUR|TPE|TPO|TPV|TPU|EPDM|PVC|PS)"
-_MIXED_IN = r"(?:(?:LGF|GF|GB|GM|CF|MF|MD|TD|TV)\d{0,2}|(?<=\d\d)M\d\d|(?<=PP)[TM]\d\d)"
-PLASTIC_MARK = re.compile(rf"{_PLASTIC}(?:{_PLASTIC}|{_MIXED_IN})+[A-Z]?|PA(?:6T|66|46|12|11|6)")
+# mixed into it or a second plastic, perhaps with its grade (HR, V0) or one stray letter read off the end. A nylon on its
+# own (PA66) counts too. Never a part number.
+_PLASTIC = r"(?:PA(?:6T|66|46|12|11|6)?|PPS|PPA|PPE|PPO|PP|PBT|PET|PEHD|PELD|PEI|PE|HDPE|LDPE|POM|PC|ABS|ASA|PMMA|PUR|TPE|TPO|TPV|TPU|EPDM|PVC|PS)"
+_MIXED_IN = r"(?:(?:LGF|GF|GB|GM|CF|MF|MD|TD|TV)\d{0,2}|(?<=\d\d)M\d\d|(?<=PP|DM|EP)[TM]\d\d|(?<=PP)EP)"
+PLASTIC_MARK = re.compile(rf"{_PLASTIC}(?:{_PLASTIC}|{_MIXED_IN})+(?:HR|HS|FR|V[02]|[A-Z])?|PA(?:6T|66|46|12|11|6)")
 
 
 def is_plastic_mark(text):
-    """Whether a reading is only the mark for the type of plastic. Anything between > and < is one."""
+    """Whether a reading is only the mark for the type of plastic. Between > and < (>PP<), one plastic is enough."""
     text = (text or "").strip()
-    return bool(text.startswith(">") and text.endswith("<") or PLASTIC_MARK.fullmatch(norm(text)))
+    in_arrows = text.startswith(">") and text.endswith("<")
+    return bool(PLASTIC_MARK.fullmatch(norm(text)) or in_arrows and re.fullmatch(_PLASTIC, norm(text)))
 
 
 def match_text(it):

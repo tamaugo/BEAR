@@ -15,10 +15,11 @@ channel, with the car (make first) in the channel topic. Either way a run works 
 1. `/newfolder name:Q184` starts a folder. People upload the part-number photos below it; each photo is one part.
 2. `/run` waits until uploads stop, downloads the photos and runs BEAR on them (up to 2 folders at once, the rest queue).
 3. **Read:** Gemini 3.1 Flash Lite reads every possible part number on each photo, re-reading rotated if it finds none.
+   The mark for the type of plastic (PP-GF20, PA 66 GF) is never a number, so a photo showing only that is re-read too.
    A photo already read (byte-identical, same model, prompt and car) reuses its saved read if it found a number.
 4. **Check on eBay:** every reading is searched on eBay UK; a number nobody lists is not used, and a maker's
-   name (FoMoCo, DENSO, BOSCH ...) is never a number, and nor is the mark for the type of plastic (PP-GF20,
-   PA 66 GF). The part's **main number** (the one the photo read calls its
+   name (FoMoCo, DENSO, BOSCH ...) is never a number. Nor is a plastic mark made by joining two readings or trying look-alikes.
+   The part's **main number** (the one the photo read calls its
    own, on one label line or over two) comes first: if eBay has it, even once, nothing replaces it, not a side
    code, a joined-up number, a look-alike, the photo read's second guess or a number from eBay's search by photo.
    If eBay doesn't have it, the same number without its revision letters comes next (Ford `3M51-6030-BA` is

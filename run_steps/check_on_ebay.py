@@ -219,6 +219,11 @@ def line_readings(live):
 
 
 def ebay_for(text, quick=False):
+    """(the eBay listings that have this number, None), or (None, the error) when a search failed. A mark for the type of
+    plastic has none: sellers do write PBT-GF30 in titles, and joining two readings (PBT, GF30), trying look-alikes
+    (PBT-6F30) or dropping end letters can make one that the photo read never reported."""
+    if c.is_plastic_mark(text):
+        return [], None
     qs = query_variants(text)[:1] if quick else query_variants(text)
 
     def one(q):
