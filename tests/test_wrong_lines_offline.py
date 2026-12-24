@@ -234,6 +234,8 @@ def main_number_or_none():
         ("not read clearly, not on eBay: a look-alike is tried",
          read(("0165-18", "primary"), ("K5458", "secondary"), legibility="poor"),
          ["D165-1B", "K5458"], {}, "D165-1B"),
+        ("not read clearly, a weak look-alike: the search by photo corrects it",
+         read(("0165-18-440", "primary"), legibility="poor"), ["D165-1B-440", "0165-19-440"], {"016519440": 9}, "016519440"),
         ("not on eBay: no code the photo read calls unclear", read(("KD51-67-230A", "primary"), ("K5458", "unclear")),
          ["K5458"], {}, "FAILED"),
         ("too short to search: no side code", read(("KD51", "primary"), ("K5458", "secondary")), ["K5458"], {}, "FAILED"),
