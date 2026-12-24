@@ -18,6 +18,7 @@ import listing_title as T  # noqa: E402
 import build_lines as a  # noqa: E402
 import ebay_and_ai as c  # noqa: E402
 import null_part_id  # noqa: E402
+import possible_matches  # noqa: E402
 from final_check import run_validator  # noqa: E402
 import folders as fo  # noqa: E402
 
@@ -157,6 +158,7 @@ def car_checks():
     check("the label 'Color code' is not in the title",
           title("KIA VENGA MK1 2012 COLOR CODE: SILVER (9S)", "exterior", "Off Side Front Wing Panel", "841101P000"),
           "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000")
+    paint_line_checks()
     check("a | in the car never reaches the line", "|" in title("FORD FIESTA|1.4 PETROL", "engine", "Egr", "1"),
           False)
     # No word typed is lost: every word of the car (except a lone dash) is in one of its fields.
@@ -166,6 +168,39 @@ def car_checks():
         placed = " ".join(T.car_details(car).values()).upper()
         missing = {w for w in typed if w not in placed}
         check(f"no word lost from {car!r}", missing, set())
+
+
+def paint_line_checks():
+    """The car card's colour line is never part of the car's name, wherever it is typed: only a body panel's
+    title has the colour, in its own place. The model, year, engine and fuel stay."""
+    line = "COLOR CODE 892/7 TITANGRAU METALIC"
+    for car in (f"BMW 7 SERIES 745LI E65 {line} 2003 4.4 PETROL", f"BMW 7 SERIES 745LI E65 2003 4.4 PETROL {line}",
+                f"BMW 7 SERIES {line} 745LI E65 2003 4.4 PETROL", f"{line} BMW 7 SERIES 745LI E65 2003 4.4 PETROL",
+                "BMW 7 SERIES 745LI E65 COLOR CODE:892/7 TITANGRAU METALIC 2003 4.4 PETROL"):
+        for kind in T.KINDS:
+            want = "BMW 7 SERIES 745LI E65 2003 " + ("892/7 TITANGRAU METALIC" if kind == "exterior" else "4.4 PETROL")
+            check(f"{kind} title from {car!r}", title(car, kind, "Switch", "6911585"), f"{want} - Switch 6911585")
+    for car, name, colour in (
+            ("SAAB 9-3 MK2 2008 1.9 DIESEL SEDAN AUTOMATIC GEARBOX COLOR CODE: GREY 310 ENGINE CODE: Z19DTH",
+             "SAAB 9-3 SEDAN MK2 2008", "GREY 310"),
+            ("SAAB COLOR CODE: GREY 310 9-3 MK2 2008", "SAAB 9-3 MK2 2008", "GREY 310"),
+            ("MAZDA CX-5 2014 2.2 DIESEL COLOR CODE 46V SOUL RED", "MAZDA CX-5 2014", "46V SOUL RED"),
+            # A model next to the colour line, or to a German colour, is never cut.
+            ("BMW 7 SERIES COLOR CODE TITANGRAU METALIC E65 2003", "BMW 7 SERIES E65 2003", "TITANGRAU METALIC"),
+            ("BMW 7 SERIES TITANGRAU METALIC 745LI E65 2003", "BMW 7 SERIES 745LI E65 2003", "TITANGRAU METALIC"),
+            ("BMW 7 SERIES E65 TITANGRAU METALIC 892/7 2003", "BMW 7 SERIES E65 2003", "TITANGRAU METALIC 892/7"),
+            ("COLOR CODE 300 BMW 320D BLACK 2008", "BMW 320D 2008", "300 BLACK"),
+            ("AUDI A4 COLOR CODE LY9B A6 BLACK 2006", "AUDI A4 A6 2006", "LY9B BLACK")):
+        check(f"body panel title from {car!r}", title(car, "exterior", "Wing", "1"), f"{name} {colour} - Wing 1")
+        got = title(car, "interior", "Switch", "1")
+        check(f"no colour in the interior title from {car!r}", [w for w in colour.split() if w in got.split()], [])
+    listing = {"price": 10, "category": "1", "url": "u"}
+    for step in (null_part_id, possible_matches):
+        check(f"{step.__name__}: a look-alike line has the car as typed, less the colour line",
+              step.look_alike_line(f"BMW 7 Series 745Li E65 {line} 2003 4.4 Petrol", "Switch", listing, "1.jpg")
+              .split(" | ")[0], step.LOOK_ALIKE + "BMW 7 Series 745Li E65 2003 4.4 Petrol - Switch")
+    check("the words 'Engine code' stay in the car as typed", T.without_paint("Kia Venga Engine code G4FA"),
+          "Kia Venga Engine code G4FA")
 
 
 def fake_kinds_chat(answers, seen):

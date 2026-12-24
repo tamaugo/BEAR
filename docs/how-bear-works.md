@@ -83,7 +83,9 @@ MK1 is the generation; 2012 or 2008-2012 the year; 1.4, Petrol, TDCi or 110kW th
 the gearbox; Facelift, FL or Pre-Facelift the facelift; a trim such as Zetec, SE or GT Line typed after the year,
 generation or engine is the spec; a colour (with the maker's name for it, such as Panther Black) and the paint code
 straight after it (Silver 9S) is the colour; the words `PAINT CODE`, `COLOUR CODE` or `COLOR CODE` typed before a
-colour or code are left out (`COLOR CODE: SILVER (9S)` is Silver 9S). A code with letters and digits typed after the
+colour or code are left out (`COLOR CODE: SILVER (9S)` is Silver 9S). German colours on a car card are known too
+(`COLOR CODE 892/7 TITANGRAU METALIC`); a colour name in another language that doesn't end in a colour word BEAR
+knows is only caught up to its code. A code with letters and digits typed after the
 engine size or fuel (G4FA), or after `ENGINE CODE` or `ENGINE:` anywhere, is the engine code; the words `ENGINE CODE`
 are left out. The first other word is the make (two for Land Rover, Alfa Romeo ...), and
 every other word stays with the model, in the order typed, so a word BEAR doesn't know is never lost: it is in every
@@ -100,8 +102,8 @@ fit in 80 characters, the colour is left out. Possible matches (the orange look-
 listing's words.
 
 FAILED rows keep their wording. Parts priced with no part number (no-number pricing, null part ID) get a title like
-any other part, ending at the name. Possible matches (the orange look-alike lines) still start with the car exactly
-as typed, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
+any other part, ending at the name. Possible matches (the orange look-alike lines) still start with the car as
+typed, less its paint colour and colour code, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
 the same steps, so its titles follow the same layouts.
 
 **Notes about a row** (`run_steps/row_notes.py`): a row holds listing data only, so what BEAR has to say about

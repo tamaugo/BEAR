@@ -16,7 +16,7 @@ engine, model) rank first; eBay's visual order breaks ties. Cost: free (eBay API
 import base64, collections, io, json, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, build_lines, pick_and_price
+import ebay_and_ai as c, build_lines, listing_title, pick_and_price
 
 PER_PHOTO = 3
 # Lines BEAR wrote after looking properly and finding nothing: these get look-alikes in their place.
@@ -102,7 +102,7 @@ def look_alike_line(vehicle, name, s, img):
     """A look-alike written like any other line: car - name, the price on BEAR's x.99 rule (blank
     when eBay gave no price), category, link and photo. The LOOK_ALIKE mark shades it."""
     price = f"{pick_and_price.sell_price(s['price']):.2f}" if s["price"] > 0 else ""
-    return f"{LOOK_ALIKE}{vehicle} - {name} | {price} | {s['category']} | {s['url']} | {img}"
+    return f"{LOOK_ALIKE}{listing_title.without_paint(vehicle)} - {name} | {price} | {s['category']} | {s['url']} | {img}"
 
 
 def main(run_dir, photo_dir, vehicle):
