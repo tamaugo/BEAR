@@ -91,6 +91,13 @@ title (a body style such as Estate, a chassis code such as GJ, the Sport of Rang
 isn't sure a part is painted bodywork, it doesn't call it exterior. The kind of part costs one more call to the name model for every 25 parts, a tiny fraction of a penny per
 part (`part_kinds` in the call log).
 
+**Colours in part names.** A part's colour comes from the photo read, never from an eBay title, because sellers
+call a green relay blue. A colour in the name is swapped for the one on the photo (beige and brown count as the
+same), and left out when the photo read gives none. A name with no colour gets one only for a relay or a painted
+outside part (a fuel flap, door handle or mirror cover), so a bumper bracket never says Black. A colour that would
+push the title over 80 characters is left out. Possible matches (the orange look-alike lines) keep their
+listing's words.
+
 FAILED rows keep their wording. Parts priced with no part number (no-number pricing, null part ID) get a title like
 any other part, ending at the name. Possible matches (the orange look-alike lines) still start with the car exactly
 as typed, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
