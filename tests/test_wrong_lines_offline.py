@@ -309,6 +309,10 @@ def main_number_or_none():
          ["GS1M626K0", "GS1M626K0 K7400"], {}, "GS1M 62 6K0"),
         ("a code only one seller adds is outvoted", read(("13 255 295", "primary"), ("AA", "secondary")),
          ["13255295", "13255295 FUSE", "13255295AA"], {}, "13 255 295"),
+        *((f"a code only one seller adds to a 6-character number is outvoted: {' over '.join(t for t, _ in rows)}", read(*rows),
+           ["6490X8", "6490X8 FUSE", "".join(c.norm(t) for t, _ in rows)], {}, "6490 X8")
+          for code in ("AA", "01") for rows in ([("6490 X8", "primary"), (code, "secondary")],
+                                                [(code, "secondary"), ("6490 X8", "primary")])),
         ("a code most sellers add", read(("13 255 295", "primary"), ("AA", "secondary")),
          ["13255295", "13255295AA", "13255295AA FUSE"], {}, "13 255 295AA"),
         ("a Mercedes number printed without its A", read(("204 820 01", "primary"), ("10", "secondary")),
@@ -362,13 +366,14 @@ def main_number_or_none():
         check("main number: the search for the two lines as one failed", line, f"part.jpg | {R.FAIL_UN}")
 
         # eBay fails on the main number itself: how many sellers write it on its own isn't known, so nothing is joined
-        def main_fails(q, **k):
-            if c.norm(q) == "13255295":
-                raise TimeoutError("timed out")
-            return [{"itemId": "1", "title": "PART 13255295AA", "price": {"value": "24.00"}}]
-        c.ebay_search_raw = main_fails
-        line, _ = R.process_number("part.jpg", read(("13 255 295", "primary"), ("AA", "secondary")), "VAUXHALL CORSA", "VAUXHALL", "part.jpg")
-        check("main number: its search failed, with a code beside it", line, f"part.jpg | {R.FAIL_UN}")
+        for number in ("13 255 295", "6490 X8"):
+            def main_fails(q, **k):
+                if c.norm(q) == c.norm(number):
+                    raise TimeoutError("timed out")
+                return [{"itemId": "1", "title": f"PART {c.norm(number)}AA", "price": {"value": "24.00"}}]
+            c.ebay_search_raw = main_fails
+            line, _ = R.process_number("part.jpg", read((number, "primary"), ("AA", "secondary")), "VAUXHALL CORSA", "VAUXHALL", "part.jpg")
+            check(f"main number: the search for {number} failed, with a code beside it", line, f"part.jpg | {R.FAIL_UN}")
     finally:
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 

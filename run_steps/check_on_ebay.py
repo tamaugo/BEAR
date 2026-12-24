@@ -52,7 +52,6 @@ HY_SUFFIX = re.compile(r"^(\d{5}[A-Z0-9]{5})([A-Z0-9]{1,3})$")
 
 
 MAX_JOINED = 120   # other readings stop being joined at this many per photo; only a label with dozens of them gets there
-SHORTEST = 7       # the shortest whole main numbers (BMW 6 943 791): a shorter line is on many parts' listings, so they say nothing
 WHOLE = 9          # a main number this long is a whole number, never one line of a longer one
 # A voltage, current or power printed beside a number (12V, 24V 10A, 0.5A), never part of it. Three digits and a letter,
 # or a zero first, are not taken for one: VW and Audi numbers have those (1K0 959 over 801A, 06A over 906 461 L).
@@ -282,7 +281,7 @@ def verify(s1, make="HYUNDAI"):
     found = {c.norm(text): items for (text, _), (items, _) in zip(cands, results)}   # None: the search failed
     for (text, cand), (items, err) in zip(cands, results):
         if cand.get("maybe_lines"):
-            alone = {n: found.get(n, []) for n in map(c.norm, cand["maybe_lines"]) if n in own and len(n) >= SHORTEST}
+            alone = {n: found.get(n, []) for n in map(c.norm, cand["maybe_lines"]) if n in own}
             if err or None not in alone.values() and written_as_one(cand["maybe_lines"], items, alone):
                 cand = {**cand, "is": "main", "lines": cand["maybe_lines"]}
         if err:
