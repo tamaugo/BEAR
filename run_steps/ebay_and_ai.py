@@ -4,7 +4,7 @@ cache, OpenRouter chat + Jev decisions calls with a call log.
 Secrets: loaded from BEAR/.env into this process only. Nothing here ever prints,
 logs or returns a secret value.
 """
-import base64, contextlib, hashlib, json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, contextlib, hashlib, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -308,6 +308,21 @@ def _ebay_search_raw(q, limit, max_age_h, category, pushed):
 
 def norm(s):
     return "".join(ch for ch in s.upper() if ch.isalnum())
+
+
+# The mark for the type of plastic moulded into a part (PP-GF20, PBT-GF10, PA 66 GF, PC+ABS): one plastic, then what is
+# mixed into it or a second plastic, perhaps with its grade (HR, V0) or one stray letter read off the end. A nylon on its
+# own (PA66) counts too. Never a part number.
+_PLASTIC = r"(?:PA(?:6T|66|46|12|11|6)?|PPS|PPA|PPE|PPO|PP|PBT|PET|PEHD|PELD|PEI|PE|HDPE|LDPE|POM|PC|ABS|ASA|PMMA|PUR|TPE|TPO|TPV|TPU|EPDM|PVC|PS)"
+_MIXED_IN = r"(?:(?:LGF|GF|GB|GM|CF|MF|MD|TD|TV)\d{0,2}|(?<=\d\d)M\d\d|(?<=PP|DM|EP)[TM]\d\d|(?<=PP)EP)"
+PLASTIC_MARK = re.compile(rf"{_PLASTIC}(?:{_PLASTIC}|{_MIXED_IN})+(?:HR|HS|FR|V[02]|[A-Z])?|PA(?:6T|66|46|12|11|6)")
+
+
+def is_plastic_mark(text):
+    """Whether a reading is only the mark for the type of plastic. Between > and < (>PP<), one plastic is enough."""
+    text = (text or "").strip()
+    in_arrows = text.startswith(">") and text.endswith("<")
+    return bool(PLASTIC_MARK.fullmatch(norm(text)) or in_arrows and re.fullmatch(_PLASTIC, norm(text)))
 
 
 def match_text(it):

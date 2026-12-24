@@ -276,6 +276,42 @@ def audit_checks():
         check("candidates not a list", read_photos.usable("nope"), [])
         check("dedupe takes them", [x["text"] for x in read_photos.dedupe(odd)], ["9643895780", "1K0615601", "A1"])
 
+        # d. the mark for the type of plastic is never a possible number, so the photo is read again turned
+        for mark in ("PP-GF20", "PP-GF20K", "PBT-GF10", "PA 66 GF", "PA66-GF30", ">PP<", "PA6-GF15M25", "PP-T20",
+                     "PP+EPDM-TD20", "PC+ABS", "PP/EPDM-T20", "PP+E/P-TD20", "PBT-GF30 HR", "PA66-GF30-V0", "PPA-GF33"):
+            check(f"plastic mark {mark}", c.is_plastic_mark(mark), True)
+        for number in ("97420-3Z000", "1K0615601", "PCM12", "PE01-18-881", "PA66123", "ABS12345", "19010-PNA-G01", ">97420-3Z000<"):
+            check(f"part number {number}", c.is_plastic_mark(number), False)
+
+        def one_read(cands):
+            c.chat = lambda *a, **kw: (json.dumps({"part_description": "tank", "candidates": cands}), {})
+            return read_photos.read_photo(__file__, "HONDA CR-V")["candidates"]
+        uri_was, c.img_data_uri = c.img_data_uri, lambda *a: "data:,"
+        try:
+            check("only a plastic mark: no number read", one_read([{"text": "PP-GF20K", "role": "unclear"}]), [])
+            check("a number beside a mark is kept", [(x["text"], x["alt_readings"]) for x in one_read(
+                [{"text": "PBT-GF10"}, {"text": "19010-PNA-G01", "alt_readings": ["PA66-GF30"]}])],
+                [("19010-PNA-G01", [])])
+        finally:
+            c.img_data_uri, c.chat = uri_was, saved[2]
+
+        # A mark made after the photo read (two readings joined, a look-alike, end letters dropped) is never searched for
+        import check_on_ebay
+        import retry_hard_reads
+        search_was, searched = c.ebay_search_raw, []
+        c.ebay_search_raw = lambda q, *a, **kw: searched.append(q) or [{"itemId": q, "title": f"Air Flow Sensor {q}"}]
+        try:
+            def hard(*texts):
+                return {"candidates": [{"text": t, "role": "primary", "legibility": "poor", "alt_readings": []} for t in texts]}
+            check("a plastic mark read as two numbers is not joined and used",
+                  [v["text"] for v in check_on_ebay.verify(hard("PBT", "GF30")) if v["listings"]], [])
+            check("no look-alike is a plastic mark",
+                  [v["text"] for v in retry_hard_reads.rescue(hard("PBT-6F30"), "HONDA") if c.is_plastic_mark(v["text"])], [])
+            check("no plastic mark is searched for", [q for q in searched if c.is_plastic_mark(q)], [])
+            check("a real number is still searched for", len(check_on_ebay.ebay_for("97420-3Z000")[0]) > 0, True)
+        finally:
+            c.ebay_search_raw = search_was
+
         # e. Jev's veto question names the listing in every sentence (one used to say "L{i+1}" as text)
         import pick_and_price
         asked = {}

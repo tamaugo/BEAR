@@ -66,7 +66,7 @@ def parse(raw):
 def readings(raw):
     """Every reading in the photo reader's answer, in the order it gave them: each possible number's text, then its
     other readings, the same number twice (ignoring spaces and dashes) only once. Not ranked: Jev does
-    that (partid/score_readings.py). [] if there is none or the JSON is broken."""
+    that (partid/score_readings.py). A mark for the type of plastic is left out. [] if there is none or the JSON is broken."""
     out, seen = [], set()
     for x in parse(raw).get("candidates") or []:
         if not isinstance(x, dict):
@@ -74,7 +74,7 @@ def readings(raw):
         main = x.get("text").strip() if isinstance(x.get("text"), str) else ""
         for text in [main, *(x.get("alt_readings") or [])]:
             text = text.strip() if isinstance(text, str) else ""
-            if c.norm(text) and c.norm(text) not in seen:
+            if c.norm(text) and c.norm(text) not in seen and not c.is_plastic_mark(text):
                 seen.add(c.norm(text))
                 out.append({"text": text, "alt_of": None if text == main else main or None,
                             "role": x.get("role"), "legibility": x.get("legibility"), "note": x.get("note")})
