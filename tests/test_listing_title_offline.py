@@ -354,6 +354,57 @@ def build_checks():
           1)
 
 
+def colour_checks():
+    """A part's colour comes from the photo read: swapped, left out, or added to relays and painted parts."""
+    def read(features, description=""):
+        return {"visual_features": features, "part_description": description}
+    green, black = read("small green plastic relay with a black base"), read("black moulded plastic bracket")
+    for what, name, seen, kind, want in (
+            ("eBay's blue relay", "Multi-use Blue Relay", green, "interior", "Multi-use Green Relay"),
+            ("a relay with no colour", "Multi-use Relay", green, "interior", "Multi-use Green Relay"),
+            ("light brown and beige are the same", "Light Brown Relay", read("beige relay"), "interior",
+             "Light Brown Relay"),
+            ("a light shade goes with its colour", "Light Blue Relay", green, "interior", "Green Relay"),
+            ("a fuel flap", "Fuel Flap", read("silver painted fuel flap, black hinge"), "exterior", "Silver Fuel Flap"),
+            ("no colour added to other parts", "Door Lock", black, "interior", "Door Lock"),
+            ("never to a bumper bracket", "Bumper Bracket", black, "exterior", "Bumper Bracket"),
+            ("nor to an outside part that isn't painted", "Bumper Reflector", read("red plastic reflector"), "exterior",
+             "Bumper Reflector"),
+            ("nor to a mirror trim", "Wing Mirror Trim", read("black plastic trim"), "exterior", "Wing Mirror Trim"),
+            ("a painted part with its position after it", "Door Handle Front Left", read("white door handle"),
+             "exterior", "White Door Handle Front Left"),
+            ("a fuse box with relays is not a relay", "Engine Bay Fusebox Complete With Relays", black, "engine",
+             "Engine Bay Fusebox Complete With Relays"),
+            ("a relay box is not a relay", "Relay Box", black, "interior", "Relay Box"),
+            ("photo gives no colour", "Red Door Handle", read("moulded handle"), "exterior", "Door Handle"),
+            ("no photo read", "Blue Relay", None, "interior", "Blue Relay"),
+            ("a marker pen is not the part's colour", "Relay", read("blue marker pen on a black relay"), "interior",
+             "Black Relay"),
+            ("nor are paint marks", "Relay", read("red and blue paint marks, white relay"), "interior", "White Relay"),
+            ("the description when the features have none", "Relay", read("square relay", "green relay"), "interior",
+             "Green Relay")):
+        check(what, a.photo_coloured_name(name, seen, kind), want)
+
+    run = TMP / "colour"
+    run.mkdir()
+    (run / "agent2_results.md").write_text(
+        "001.jpg | 95230-3A400 | KIA VENGA BLUE RELAY 95230-3A400 | 33700 | 19.99 | https://www.ebay.co.uk/itm/1\n"
+        "002.jpg |  | KIA VENGA DOOR HANDLE BLACK | 33650 | 24.99 | https://www.ebay.co.uk/itm/2\n")
+    (run / "stage1.json").write_text(json.dumps(
+        {"001.jpg": read("green relay"), "002.jpg": read("silver door handle")}))
+    (run / "locations.json").write_text(json.dumps({"002.jpg": "OSF"}))
+    was = a.clean_names, a.start_model, a.part_kinds
+    a.clean_names = lambda rows, model=None, others=None: {"i0": "Multi-use Blue Relay", "i1": "Black Door Handle"}
+    a.start_model = lambda: "m"
+    a.part_kinds = lambda rows, names, model=None: {"i0": "interior", "i1": "exterior"}
+    try:
+        text = a.main(run, "KIA VENGA 2012")
+    finally:
+        a.clean_names, a.start_model, a.part_kinds = was
+    check("finished relay line", "- Multi-use Green Relay 952303A400 |" in text, True)
+    check("finished door handle line", "- Off Side Front Silver Door Handle |" in text, True)
+
+
 def test_mode_checks():
     """Test mode (BEAR_SIM) makes the titles with no credits: the kind of part is faked too."""
     out = TMP / "sim"
@@ -374,6 +425,7 @@ if __name__ == "__main__":
     car_checks()
     kind_checks()
     build_checks()
+    colour_checks()
     test_mode_checks()
     if FAILS:
         print("\n".join(FAILS))

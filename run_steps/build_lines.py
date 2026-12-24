@@ -270,6 +270,95 @@ POSITION_WORDS = FRONT_REAR_WORDS | {"left", "right", "near", "off", "side", "ne
                                      "ns", "os", "nsf", "osf", "nsr", "osr", "lh", "rh", "driver", "passenger"}
 
 
+# A part's colour comes from the photo read, never from an eBay title: sellers call a green relay blue.
+COLOUR_WORDS = listing_title.COLOURS | {"CHROME"}
+SAME_COLOUR = {"BEIGE": "BROWN", "GRAY": "GREY"}
+# A colour just before one of these words is the colour of a mark, label or fitting, not of the part.
+NOT_THE_PART = {"marker", "mark", "marks", "pen", "pens", "writing", "lettering", "text", "print", "printing",
+                "label", "sticker", "ink", "dot", "dots", "line", "lines", "stripe", "connector", "plug", "wire",
+                "wires", "wiring", "clip", "clips", "seal"}
+# What a painted outside part's name ends in. The exterior layout also holds unpainted parts (a bumper reflector or
+# bracket, a mirror trim), and those get no colour.
+PAINTED_PARTS = {"flap", "cover", "cap", "casing", "handle", "door", "wing", "fender", "bonnet", "tailgate", "lid",
+                 "bumper", "spoiler", "sill", "panel"}
+
+
+def _colours_in(word):
+    """The colours a word of a part name stands for ("Black/Grey" is two), or [] when it isn't a colour."""
+    parts = [p for p in re.split(r"[/&-]", word.strip("()[],.").upper()) if p]
+    return parts if parts and all(p in COLOUR_WORDS for p in parts) else []
+
+
+def photo_colour(read):
+    """The colour of the part itself as the photo read describes it ("Green"), or None."""
+    for field in ("visual_features", "part_description"):
+        words = re.findall(r"[a-z]+|[,.;:]", str(read.get(field) or "").lower())
+        for i, word in enumerate(words):
+            if word.upper() not in COLOUR_WORDS:
+                continue
+            after = []   # the words this colour describes: "blue paint mark", "red and blue paint pens"
+            for j in range(i + 1, len(words)):
+                w = words[j]
+                joined = words[j - 1] == "and" and w.upper() in COLOUR_WORDS
+                if not w.isalpha() or w in ("with", "on") or (w.upper() in COLOUR_WORDS and not joined):
+                    break
+                if w != "and" and not joined:
+                    after.append(w)
+            if not NOT_THE_PART.intersection(after[:3]):
+                return word.capitalize()
+    return None
+
+
+def without_colour(name):
+    """The name with its colour words (and a Light or Dark before them) taken out."""
+    words = name.split()
+    drop = {i for i, w in enumerate(words) if _colours_in(w)}
+    drop |= {i - 1 for i in drop if i and words[i - 1].lower() in ("light", "dark")}
+    return " ".join(w for i, w in enumerate(words) if i not in drop)
+
+
+def photo_coloured_name(name, read, kind):
+    """The part name with the colour the photo read saw. A colour the name already has is swapped for it, or
+    left out when the photo read gives none. A name with no colour gets one only for a relay or a painted
+    outside part (kind "exterior" and a name ending in one of PAINTED_PARTS), where the colour tells one part from another. read: the photo's read,
+    or None when there is none, which leaves the name as it is."""
+    if not read:
+        return name
+    colour = photo_colour(read)
+    words = name.split()
+    had = [i for i, w in enumerate(words) if _colours_in(w)]
+    if had:
+        family = {SAME_COLOUR.get(c_, c_) for i in had for c_ in _colours_in(words[i])}
+        if colour and SAME_COLOUR.get(colour.upper(), colour.upper()) in family:
+            return name
+        kept = without_colour(name).split()
+        if colour:
+            at = had[0] - (had[0] > 0 and words[had[0] - 1].lower() in ("light", "dark"))
+            kept.insert(at, colour)
+        return " ".join(kept) or name
+    lower = [w.lower() for w in words]
+    # What the part is: the last word, whatever use or position is written after it ("Relay Multi-use").
+    named = [w for w in lower if w != "multi-use" and w not in POSITION_WORDS and not w.startswith("(")]
+    if not colour or not named:
+        return name
+    if named[-1] == "relay":   # "Fusebox With Relays" is a fuse box, not a relay
+        at = max(i for i, w in enumerate(lower) if w == "relay")
+    elif kind == "exterior" and named[-1] in PAINTED_PARTS:
+        at = 0
+    else:
+        return name
+    return " ".join(words[:at] + [colour] + words[at:])
+
+
+def photo_reads(run):
+    """{photo name: its photo read} from the run's stage1.json, or {} when absent or unreadable."""
+    try:
+        data = json.loads((Path(run) / "stage1.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
+
+
 CARD_LOCATIONS = "locations.json"
 SIDES = {"NSF": "Near Side Front", "OSF": "Off Side Front", "NSR": "Near Side Rear", "OSR": "Off Side Rear"}
 FRONT_REAR = {"FRONT": "Front", "REAR": "Rear"}
@@ -386,17 +475,27 @@ def main(run_dir, vehicle):
         raise Stop(f"{e}. No names were written.\n" + resume_hint(run, vehicle)) from None
     placed = card_locations(run)
     car = listing_title.car_details(vehicle)
+    reads = photo_reads(run)
     out, part_names = [], {}
     for k, f in enumerate(rows):
         img = f[0]
         if f[1] == "FAILED":
             out.append((image_no(img), f"{failed_info(f, trace)} | | | | {img}"))
             continue
-        name = names[f"i{k}"]
-        if img in placed or not f[1]:
-            name = no_number_name(name, placed.get(img))
+        kind = kinds[f"i{k}"]
+        name = photo_coloured_name(names[f"i{k}"], reads.get(img), kind)
+
+        def placed_name(n):
+            return no_number_name(n, placed.get(img)) if img in placed or not f[1] else n
+
+        def too_long(n):
+            return len(listing_title.listing_title(car, kind, placed_name(n), c.norm(f[1]))) > \
+                listing_title.EBAY_TITLE_LIMIT
+        if too_long(name) and not too_long(without_colour(name)):   # a colour never costs a title its fit
+            name = without_colour(name)
+        name = placed_name(name)
         part_names[img] = name
-        out.append((image_no(img), part_line(car, f, name, kinds[f"i{k}"])))
+        out.append((image_no(img), part_line(car, f, name, kind)))
     out.sort(key=lambda x: x[0])                      # stable: same number keeps arrival order
     text = "\n".join(l for _, l in out) + "\n"
     (run / "agent3_results.txt").write_text(text)
