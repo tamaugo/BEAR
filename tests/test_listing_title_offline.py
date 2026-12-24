@@ -52,11 +52,11 @@ def layout_checks():
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 97490-1P000EQ")
     check("exterior example (with the part number it has)",
           title(KIA, "exterior", "Off Side Front Wing Panel", "841101P000"),
-          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000")
+          "KIA VENGA MK1 2012 - Off Side Front Wing Panel 841101P000")
     check("exterior with no part number ends at the name", title(KIA, "exterior", "Off Side Front Wing Panel", ""),
-          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel")
+          "KIA VENGA MK1 2012 - Off Side Front Wing Panel")
     check("exterior with facelift and spec", title("KIA VENGA MK1 2012 FACELIFT SPORT SILVER 9S", "exterior", "Wing", "X1"),
-          "KIA VENGA MK1 2012 FACELIFT SPORT SILVER 9S - Wing X1")
+          "KIA VENGA MK1 2012 FACELIFT SPORT - Wing X1")
     check("a layout for every kind", set(T.CAR_LAYOUTS), set(T.KINDS))
     check("suspension is the engine layout", T.CAR_LAYOUTS["suspension"], T.CAR_LAYOUTS["engine"])
     for kind, layout in T.CAR_LAYOUTS.items():
@@ -156,7 +156,8 @@ def car_checks():
           "KIA VENGA MK1 2012 1.4 PETROL - Wiring Loom Cable Lead 918601P111")
     check("the label 'Color code' is not in the title",
           title("KIA VENGA MK1 2012 COLOR CODE: SILVER (9S)", "exterior", "Off Side Front Wing Panel", "841101P000"),
-          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000")
+          "KIA VENGA MK1 2012 - Off Side Front Wing Panel 841101P000")
+    paint_line_checks()
     check("a | in the car never reaches the line", "|" in title("FORD FIESTA|1.4 PETROL", "engine", "Egr", "1"),
           False)
     # No word typed is lost: every word of the car (except a lone dash) is in one of its fields.
@@ -166,6 +167,22 @@ def car_checks():
         placed = " ".join(T.car_details(car).values()).upper()
         missing = {w for w in typed if w not in placed}
         check(f"no word lost from {car!r}", missing, set())
+
+
+def paint_line_checks():
+    """The car card's colour line is in no title, wherever it is typed; the year, engine and fuel stay."""
+    line = "COLOR CODE 892/7 TITANGRAU METALIC"
+    for car in (f"BMW 7 SERIES 745LI E65 {line} 2003 4.4 PETROL", f"BMW 7 SERIES 745LI E65 2003 4.4 PETROL {line}",
+                f"BMW 7 SERIES {line} 745LI E65 2003 4.4 PETROL",
+                "BMW 7 SERIES 745LI E65 COLOUR: TITANGRAU METALIC 892/7 2003 4.4 PETROL",
+                "BMW 7 SERIES 745LI E65 TITANGRAU METALIC 2003 4.4 PETROL"):
+        for kind in T.KINDS:
+            want = "BMW 7 SERIES 745LI E65 2003" + ("" if kind == "exterior" else " 4.4 PETROL")
+            check(f"{kind} title from {car!r}", title(car, kind, "Switch", "6911585"), f"{want} - Switch 6911585")
+    check("look-alike lines keep the car as typed, less the colour line",
+          T.without_paint(f"BMW 7 Series 745Li E65 {line} 2003 4.4 Petrol"), "BMW 7 Series 745Li E65 2003 4.4 Petrol")
+    check("the words 'Engine code' stay in the car as typed", T.without_paint("Kia Venga Engine code G4FA"),
+          "Kia Venga Engine code G4FA")
 
 
 def fake_kinds_chat(answers, seen):
@@ -255,7 +272,7 @@ def shortening_checks():
     """The order a title over 80 is shortened in, checking the length after each step (T.fit)."""
     check("eBay's limit is 80", T.EBAY_TITLE_LIMIT, 80)
     check("the extras, least useful first", T.DROP_ORDER,
-          ("spec", "facelift", "generation", "gearbox", "colour", "engine_code", "engine"))
+          ("spec", "facelift", "generation", "gearbox", "engine_code", "engine"))
     venga = [("make", "KIA"), ("model", "VENGA"), ("generation", "MK1"), ("year", "2012"), ("engine", "1.4 PETROL")]
     exactly = "Off Side Front Dashboard Air Vent T 974901P000EQ"
     check("exactly 80 is 80", len(joined(venga, exactly)), 80)
@@ -263,7 +280,7 @@ def shortening_checks():
 
     everything = [("make", "MERCEDES-BENZ"), ("model", "SPRINTER"), ("generation", "W906"), ("year", "2014"),
                   ("engine", "2.1 DIESEL"), ("gearbox", "6 SPEED MANUAL"), ("engine_code", "OM651"),
-                  ("facelift", "PRE-FACELIFT"), ("spec", "EXECUTIVE"), ("colour", "ARCTIC WHITE 9147")]
+                  ("facelift", "PRE-FACELIFT"), ("spec", "EXECUTIVE")]
     part = "Egr Valve A6510900628"
     short = [(f, "MERCEDES" if f == "make" else t) for f, t in everything]
     steps = [()]
@@ -289,9 +306,9 @@ def shortening_checks():
           title("FORD TRANSIT MK8 2016 2.0 ECOBLUE DIESEL 6 SPEED MANUAL YLF6", "engine", "Egr Valve Cooler Assembly",
                 "GK2Q9U438AA"),
           "FORD TRANSIT 2016 2.0 ECOBLUE DIESEL - Egr Valve Cooler Assembly GK2Q9U438AA")
-    check("body panel: spec, facelift and colour go",
+    check("body panel: spec and facelift go",
           T.fit([("make", "LAND ROVER"), ("model", "RANGE ROVER SPORT L494"), ("year", "2016"),
-                 ("facelift", "PRE-FACELIFT"), ("spec", "HSE"), ("colour", "SANTORINI BLACK 1AG")],
+                 ("facelift", "PRE-FACELIFT"), ("spec", "HSE")],
                 "Off Side Front Wing Panel LR045046"),
           "LAND ROVER RANGE ROVER SPORT L494 2016 - Off Side Front Wing Panel LR045046")
 
@@ -324,7 +341,7 @@ def build_checks():
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ | 19.99 | 33700 | "
           "https://www.ebay.co.uk/itm/2 | 002.jpg")
     check("exterior line", lines[2],
-          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000 | 79.99 | 33650 | https://www.ebay.co.uk/itm/3 | 003.jpg")
+          "KIA VENGA MK1 2012 - Off Side Front Wing Panel 841101P000 | 79.99 | 33650 | https://www.ebay.co.uk/itm/3 | 003.jpg")
     check("FAILED row unchanged", lines[3], "FAILED - Agent 2 - eBay Lookup Unavailable | | | | 004.jpg")
     check("the run's own final check passed", json.loads((run / "final_check.json").read_text()),
           {"file_issues": False, "flagged": []})

@@ -73,17 +73,19 @@ posted straight into a Discord channel keep the order they were posted.
 | Engine (engine, gearbox, fuel, intake, exhaust, cooling, engine electrics) | make, model, generation, year, engine size and fuel, gearbox, engine code - part name, part number | KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Air Intake Pipe 281381P100 |
 | Suspension (brakes, suspension, steering) | the engine layout | KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Brake Caliper 581901P000 |
 | Interior (inside the car, and every part that is not engine, suspension or painted bodywork: lights, mirror glass, locks ...) | make, model, generation, year, engine size and fuel - part name, part number | KIA VENGA MK1 2012 1.4 PETROL - Dashboard Vent 974901P000EQ |
-| Exterior (body panels and parts painted in the car's colour) | make, model, generation, year, facelift, spec, colour - part name, part number | KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000 |
+| Exterior (body panels and parts painted in the car's colour) | make, model, generation, year, facelift, spec - part name, part number | KIA VENGA MK1 2012 - Off Side Front Wing Panel 841101P000 |
 
 Every title has the year, and every part that has a part number has it in its title. The car's words are in capitals; the part name is written Like This.
 All of the car's words come from the car as typed (the channel topic, or the car typed on the website), so put in it whatever
 the titles should say, make first, in capitals or not: for example `KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL
-G4FA SILVER 9S`. Anything the car doesn't say is left out of the title, with no gap. BEAR places the words it knows:
+G4FA`. Anything the car doesn't say is left out of the title, with no gap. BEAR places the words it knows:
 MK1 is the generation; 2012 or 2008-2012 the year; 1.4, Petrol, TDCi or 110kW the engine; 5 Speed, Manual, Auto or DSG
 the gearbox; Facelift, FL or Pre-Facelift the facelift; a trim such as Zetec, SE or GT Line typed after the year,
-generation or engine is the spec; a colour (with the maker's name for it, such as Panther Black) and the paint code
-straight after it (Silver 9S) is the colour; the words `PAINT CODE`, `COLOUR CODE` or `COLOR CODE` typed before a
-colour or code are left out (`COLOR CODE: SILVER (9S)` is Silver 9S). A code with letters and digits typed after the
+generation or engine is the spec. The car's paint colour and colour code are never in a title, whatever the kind of
+part: a colour (with the maker's name for it, such as Panther Black), its paint code and the words `PAINT CODE`,
+`COLOUR CODE` or `COLOR CODE` are all left out, in English or the German on a car card
+(`COLOR CODE 892/7 TITANGRAU METALIC`). A colour name in another language that doesn't end in a colour word BEAR
+knows is only caught up to its code. A code with letters and digits typed after the
 engine size or fuel (G4FA), or after `ENGINE CODE` or `ENGINE:` anywhere, is the engine code; the words `ENGINE CODE`
 are left out. The first other word is the make (two for Land Rover, Alfa Romeo ...), and
 every other word stays with the model, in the order typed, so a word BEAR doesn't know is never lost: it is in every
@@ -100,8 +102,8 @@ fit in 80 characters, the colour is left out. Possible matches (the orange look-
 listing's words.
 
 FAILED rows keep their wording. Parts priced with no part number (no-number pricing, null part ID) get a title like
-any other part, ending at the name. Possible matches (the orange look-alike lines) still start with the car exactly
-as typed, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
+any other part, ending at the name. Possible matches (the orange look-alike lines) still start with the car as
+typed, less its paint colour and colour code, then the name: they are suggestions to check by eye, not titles. A #part-id `/sheet` builds its lines with
 the same steps, so its titles follow the same layouts.
 
 **Notes about a row** (`run_steps/row_notes.py`): a row holds listing data only, so what BEAR has to say about
@@ -116,7 +118,7 @@ pricing as a null part (and whether that priced it), and when the row uses a dif
 **eBay titles** can be at most 80 characters. What matters most in a title is the make, model, year, part number and
 part name: those are never dropped. Everything else is extra, kept when it fits. A title over 80 is shortened by
 `run_steps/listing_title.py`, checking the length after each step: first MERCEDES-BENZ becomes MERCEDES (the model, such as
-S205, still says which car it is), then the extras go in this order: spec, facelift, MK, gearbox, colour, engine code,
+S205, still says which car it is), then the extras go in this order: spec, facelift, MK, gearbox, engine code,
 engine size and fuel. No word is cut short. A title that still doesn't fit keeps only what matters most and the final
 check flags its line (BEAR-V01) so a person shortens it by hand. A title under 80 is left exactly as it is.
 

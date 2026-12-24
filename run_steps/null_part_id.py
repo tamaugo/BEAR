@@ -31,7 +31,7 @@ pricing. Jev's "same kind of part?" question below is this step's own, and it is
 import json, os, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import ebay_and_ai as c, pick_and_price, jev_client as j, possible_matches  # noqa: E402
+import ebay_and_ai as c, pick_and_price, jev_client as j, listing_title, possible_matches  # noqa: E402
 from match_the_part import (  # noqa: E402
     CAP, KEEP_FROM, MIN_KEPT, _id, _photo_b64, car_words, fits_car, judged_listings, marks,
     name_part as ask_name, names_car, names_part, part_queries, search,
@@ -187,7 +187,7 @@ def _finish_fallback(tr, reason, photo_path, raw_photo_found, vehicle, spent):
 def look_alike_line(vehicle, name, s, img):
     """A look-alike written like any other line (car - name, price on BEAR's x.99 rule), shaded orange."""
     price = f"{pick_and_price.sell_price(s['price']):.2f}" if (s.get("price") or 0) > 0 else ""
-    return f"{LOOK_ALIKE}{vehicle} - {name} | {price} | {s.get('category', '')} | {s.get('url', '')} | {img}"
+    return f"{LOOK_ALIKE}{listing_title.without_paint(vehicle)} - {name} | {price} | {s.get('category', '')} | {s.get('url', '')} | {img}"
 
 
 def apply_fallbacks(run_dir, vehicle):

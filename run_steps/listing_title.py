@@ -10,8 +10,8 @@ The layouts (the fields in order; a field the car doesn't have is left out):
             KIA VENGA MK1 2012 1.4 PETROL 5 SPEED MANUAL G4FA - Off Side Front Brake Caliper 581901P000
   interior  make model generation | year | engine size & fuel - part name part number
             KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ
-  exterior  make model generation | year | facelift | spec | colour - part name part number
-            KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000
+  exterior  make model generation | year | facelift | spec - part name part number
+            KIA VENGA MK1 2012 - Off Side Front Wing Panel 841101P000
 
 Every title has the year, whatever the kind of part: with the make, model, part name and part number it is
 what matters most (fit() keeps those and drops the rest first when a title is too long). The part number
@@ -23,8 +23,10 @@ model wrote it (Like This).
 
 How the car is split up: words BEAR knows are placed in their field (MK3 is the generation, 2012 the
 year, 1.4 and Petrol the engine, 5 Speed Manual the gearbox, Facelift, a trim such as Zetec after the
-model, a colour with the maker's name for it and the paint code after it; the words PAINT, COLOUR or
-COLOR CODE typed before a colour or code are left out). The first other word is the make (two words
+model). The car's paint colour and colour code are never in a title, in any layout: a colour, the maker's
+name for it, the paint code and the words PAINT, COLOUR or COLOR CODE are all left out, in English or in
+the German on a car card (892/7 Titangrau Metalic). A part's own colour is in its part name
+(build_lines.py). The first other word is the make (two words
 for Land Rover, Alfa Romeo ...). A word with letters and digits typed after the engine (G4FA), or
 after the words ENGINE CODE or ENGINE: anywhere, is the engine code (the words ENGINE CODE are left
 out). Every other word stays with the model, in the order typed, so it is in every title: a word BEAR
@@ -44,9 +46,8 @@ checking the length after each step, and stops as soon as it fits:
   3. facelift / pre-facelift
   4. the generation (MK1 ...): the year is still there
   5. the gearbox
-  6. the colour
-  7. the engine code
-  8. the engine size and fuel
+  6. the engine code
+  7. the engine size and fuel
 
 Words are never cut short. A title still over the limit after all of that comes back with only the make,
 model, year, part name and part number, and the final check flags its line so a person shortens it by hand.
@@ -61,11 +62,11 @@ CAR_LAYOUTS = {
     "engine": ENGINE_LAYOUT,
     "suspension": ENGINE_LAYOUT,
     "interior": ("make", "model", "generation", "year", "engine"),
-    "exterior": ("make", "model", "generation", "year", "facelift", "spec", "colour"),
+    "exterior": ("make", "model", "generation", "year", "facelift", "spec"),
 }
 # The extras, dropped in this order when a title is too long (after the make is shortened). The make,
 # model and year are not in it: they are never dropped.
-DROP_ORDER = ("spec", "facelift", "generation", "gearbox", "colour", "engine_code", "engine")
+DROP_ORDER = ("spec", "facelift", "generation", "gearbox", "engine_code", "engine")
 # Makes with a shorter name buyers know, used first (in capitals; the first word is kept as written).
 SHORT_MAKES = {"MERCEDES-BENZ", "MERCEDES BENZ"}
 
@@ -85,8 +86,10 @@ SPEEDS = re.compile(r"\d-?(SPEED|SPD)")
 FACELIFT = {"FACELIFT", "FL", "PRE-FACELIFT", "PREFACELIFT", "PRE-FL", "NON-FACELIFT"}
 COLOURS = {"BLACK", "WHITE", "SILVER", "GREY", "GRAY", "RED", "BLUE", "GREEN", "YELLOW", "ORANGE", "BROWN",
            "BEIGE", "GOLD", "BRONZE", "PURPLE", "MAROON", "BURGUNDY", "CREAM", "TURQUOISE", "CHAMPAGNE"}
-COLOUR_FINISH = {"METALLIC", "PEARL", "PEARLESCENT", "MICA", "MATT", "MATTE", "SOLID"}
+COLOUR_FINISH = {"METALLIC", "METALIC", "METTALIC", "PEARL", "PEARLESCENT", "MICA", "MATT", "MATTE", "SOLID"}
 COLOUR_LABELS = {"PAINT", "COLOUR", "COLOR"}
+# German paint names end in the colour: TITANGRAU, SAPHIRSCHWARZ, ALPINWEISS.
+GERMAN_COLOURS = ("GRAU", "SCHWARZ", "WEISS", "BLAU", "SILBER")
 # Body styles and drive words stay with the model wherever they are typed: never the colour's name
 # ("SEDAN BLACK"), a paint code ("BLACK 4X4") or the engine code ("2.0 TDI 5DR").
 MODEL_WORDS = {"SEDAN", "SALOON", "HATCHBACK", "HATCH", "ESTATE", "TOURER", "COUPE", "CONVERTIBLE", "CABRIOLET",
@@ -122,9 +125,14 @@ def known_word(word):
 
 
 def paint_code_like(word):
-    """A paint code: up to 8 letters and digits with a digit in it (9S, LY7W, NH731P, 040), never a year
-    or another word BEAR knows."""
-    return bool(re.fullmatch(r"[A-Z0-9]{1,8}", word)) and any(ch.isdigit() for ch in word) and not known_word(word)
+    """A paint code: up to 8 letters and digits with a digit in it (9S, LY7W, NH731P, 040), perhaps with
+    a slash and up to 4 more (892/7), never a year or another word BEAR knows."""
+    return bool(re.fullmatch(r"[A-Z0-9]{1,8}(/[A-Z0-9]{1,4})?", word)) and any(ch.isdigit() for ch in word) and not known_word(word)
+
+
+def colour_word(word):
+    """A colour or finish (in capitals)."""
+    return word in COLOURS or word in COLOUR_FINISH or word.endswith(GERMAN_COLOURS)
 
 
 def has_letters_and_digits(word):
@@ -192,22 +200,38 @@ def colour_rule(words, i, field):
     w = words[i]
     if w in COLOURS and _at(words, i + 1) == "EDITION":
         return ["spec"] * 2
-    if not (w in COLOURS or w in COLOUR_FINISH):
+    if not colour_word(w):
         return None
     j = i + 1
-    while _at(words, j) in COLOURS or _at(words, j) in COLOUR_FINISH:
+    while colour_word(_at(words, j)):
         j += 1
     if paint_code_like(_at(words, j)):
         j += 1
     return ["colour"] * (j - i)
 
 
-def paint_code_rule(words, i, field):
-    """PAINT 9S, COLOUR CODE 9S: the code is the colour; the words saying so are left out ("label")."""
-    label = 1 + (_at(words, i + 1) == "CODE")
-    if words[i] in COLOUR_LABELS and paint_code_like(_at(words, i + label)):
-        return ["label"] * label + ["colour"]
-    return None
+def paint_line_rule(words, i, field):
+    """The car card's colour line, from PAINT, COLOUR or COLOR (CODE): a paint code, the colour's name up
+    to its last colour or finish word, or both, in either order (COLOR CODE 892/7 TITANGRAU METALIC,
+    PAINT 9S, COLOUR: PANTHER BLACK). It stops at a year, engine or gearbox word, and takes at most one
+    code, so a model typed after it (745LI) stays."""
+    if words[i] not in COLOUR_LABELS:
+        return None
+    start = i + 1 + (_at(words, i + 1) == "CODE")
+    coded = paint_code_like(_at(words, start))
+    end = start + coded
+    for k in range(end, len(words)):
+        w = words[k]
+        if (k - end > 2 or known_word(w) or w in FUELS or w in GEARBOX_WORDS or w == "ENGINE"
+                or ENGINE_SIZE.fullmatch(w)):
+            break
+        if colour_word(w):
+            end = k + 1
+    if end == start:
+        return None
+    if not coded and paint_code_like(_at(words, end)):
+        end += 1
+    return ["paint_label"] * (start - i) + ["colour"] * (end - start)
 
 
 def engine_code_rule(words, i, field):
@@ -236,7 +260,7 @@ def spec_rule(words, i, field):
     return None
 
 
-RULES = (generation_rule, year_rule, engine_rule, gearbox_rule, facelift_rule, colour_rule, paint_code_rule,
+RULES = (generation_rule, year_rule, engine_rule, gearbox_rule, facelift_rule, colour_rule, paint_line_rule,
          engine_code_rule, spec_rule)
 
 
@@ -249,9 +273,8 @@ def place(words, i, field):
     return None
 
 
-def car_details(car):
-    """{field: text} for the car as typed, each field's words in the order typed, in capitals. A field the
-    car doesn't have is left out. See the module docstring for the rules."""
+def place_words(car):
+    """(words, the same words in capitals, each word's field) for the car as typed."""
     words = [w.strip(",;:()[]{}") for w in (car or "").replace("|", " ").split()]   # | splits a line's fields
     up = [w.upper() for w in words]
     n = len(words)
@@ -277,13 +300,6 @@ def car_details(car):
                 field[j] = "colour"
                 j -= 1
 
-    # PAINT, COLOUR or COLOR CODE typed before a colour (COLOR CODE: SILVER (9S), COLOUR: PANTHER BLACK)
-    # says what it is: left out, like PAINT CODE before a code.
-    for i in range(n):
-        label = 1 + (_at(up, i + 1) == "CODE")
-        if field[i] is None and up[i] in COLOUR_LABELS and i + label < n and field[i + label] == "colour":
-            field[i:i + label] = ["label"] * label
-
     rest = [i for i in range(n) if field[i] is None and HAS_TEXT.search(up[i])]
     if rest:
         make = rest[:2] if len(rest) > 1 and (up[rest[0]], up[rest[1]]) in TWO_WORD_MAKES else rest[:1]
@@ -294,10 +310,24 @@ def car_details(car):
             code = (engine_at is not None and i > engine_at and has_letters_and_digits(words[i]) and len(words[i]) <= 8
                     and up[i] not in MODEL_WORDS)
             field[i] = "engine_code" if code else "model"
+    return words, up, field
 
+
+def without_paint(car):
+    """The car as typed, without its paint colour and colour code: for the shaded look-alike lines, which
+    give the car as typed."""
+    words, _, field = place_words(car)
+    return " ".join(w for w, f in zip((car or "").replace("|", " ").split(), field)
+                    if f not in ("colour", "paint_label"))
+
+
+def car_details(car):
+    """{field: text} for the car as typed, each field's words in the order typed, in capitals. A field the
+    car doesn't have is left out. See the module docstring for the rules."""
+    words, up, field = place_words(car)
     details = {}
-    for i in range(n):
-        if field[i] and field[i] != "label":
+    for i in range(len(words)):
+        if field[i] and field[i] not in ("label", "paint_label"):
             text = "-" if up[i] in ("-", "TO") and field[i] == "year" else up[i]
             details.setdefault(field[i], []).append(text)
     out = {}
