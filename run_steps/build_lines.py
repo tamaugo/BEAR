@@ -277,7 +277,10 @@ SAME_COLOUR = {"BEIGE": "BROWN", "GRAY": "GREY"}
 NOT_THE_PART = {"marker", "mark", "marks", "pen", "pens", "writing", "lettering", "text", "print", "printing",
                 "label", "sticker", "ink", "dot", "dots", "line", "lines", "stripe", "connector", "plug", "wire",
                 "wires", "wiring", "clip", "clips", "seal"}
-NOT_A_PAINTED_PART = {"bracket", "brackets"}
+# What a painted outside part's name ends in. The exterior layout also holds unpainted parts (a bumper reflector or
+# bracket, a mirror trim), and those get no colour.
+PAINTED_PARTS = {"flap", "cover", "cap", "casing", "handle", "door", "wing", "fender", "bonnet", "tailgate", "lid",
+                 "bumper", "spoiler", "sill", "panel"}
 
 
 def _colours_in(word):
@@ -317,7 +320,7 @@ def without_colour(name):
 def photo_coloured_name(name, read, kind):
     """The part name with the colour the photo read saw. A colour the name already has is swapped for it, or
     left out when the photo read gives none. A name with no colour gets one only for a relay or a painted
-    outside part (kind "exterior"), where the colour tells one part from another. read: the photo's read,
+    outside part (kind "exterior" and a name ending in one of PAINTED_PARTS), where the colour tells one part from another. read: the photo's read,
     or None when there is none, which leaves the name as it is."""
     if not read:
         return name
@@ -334,12 +337,13 @@ def photo_coloured_name(name, read, kind):
             kept.insert(at, colour)
         return " ".join(kept) or name
     lower = [w.lower() for w in words]
-    if not colour or NOT_A_PAINTED_PART.intersection(lower):
+    # What the part is: the last word, whatever use or position is written after it ("Relay Multi-use").
+    named = [w for w in lower if w != "multi-use" and w not in POSITION_WORDS and not w.startswith("(")]
+    if not colour or not named:
         return name
-    named = [w for w in lower if w != "multi-use" and not w.startswith("(")]   # "Relay Multi-use" is a relay
-    if named and named[-1] in ("relay", "relays"):
-        at = max(i for i, w in enumerate(lower) if w in ("relay", "relays"))
-    elif kind == "exterior":
+    if named[-1] == "relay":   # "Fusebox With Relays" is a fuse box, not a relay
+        at = max(i for i, w in enumerate(lower) if w == "relay")
+    elif kind == "exterior" and named[-1] in PAINTED_PARTS:
         at = 0
     else:
         return name

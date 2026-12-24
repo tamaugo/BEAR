@@ -94,8 +94,9 @@ part (`part_kinds` in the call log).
 **Colours in part names.** A part's colour comes from the photo read, never from an eBay title, because sellers
 call a green relay blue. A colour in the name is swapped for the one on the photo (beige and brown count as the
 same), and left out when the photo read gives none. A name with no colour gets one only for a relay or a painted
-outside part (a fuel flap, door handle or mirror cover), so a bumper bracket never says Black. A colour that would
-push the title over 80 characters is left out. Possible matches (the orange look-alike lines) keep their
+outside part (a fuel flap, door handle or mirror cover), so a bumper bracket or reflector doesn't gain one. In a long
+title the car's extras, such as the gearbox, make room for the colour as they do for any name; if it still doesn't
+fit in 80 characters, the colour is left out. Possible matches (the orange look-alike lines) keep their
 listing's words.
 
 FAILED rows keep their wording. Parts priced with no part number (no-number pricing, null part ID) get a title like
