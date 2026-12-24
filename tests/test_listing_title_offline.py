@@ -18,6 +18,7 @@ import listing_title as T  # noqa: E402
 import build_lines as a  # noqa: E402
 import ebay_and_ai as c  # noqa: E402
 import null_part_id  # noqa: E402
+import possible_matches  # noqa: E402
 from final_check import run_validator  # noqa: E402
 import folders as fo  # noqa: E402
 
@@ -52,11 +53,11 @@ def layout_checks():
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 97490-1P000EQ")
     check("exterior example (with the part number it has)",
           title(KIA, "exterior", "Off Side Front Wing Panel", "841101P000"),
-          "KIA VENGA MK1 2012 - Off Side Front Wing Panel 841101P000")
+          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000")
     check("exterior with no part number ends at the name", title(KIA, "exterior", "Off Side Front Wing Panel", ""),
-          "KIA VENGA MK1 2012 - Off Side Front Wing Panel")
+          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel")
     check("exterior with facelift and spec", title("KIA VENGA MK1 2012 FACELIFT SPORT SILVER 9S", "exterior", "Wing", "X1"),
-          "KIA VENGA MK1 2012 FACELIFT SPORT - Wing X1")
+          "KIA VENGA MK1 2012 FACELIFT SPORT SILVER 9S - Wing X1")
     check("a layout for every kind", set(T.CAR_LAYOUTS), set(T.KINDS))
     check("suspension is the engine layout", T.CAR_LAYOUTS["suspension"], T.CAR_LAYOUTS["engine"])
     for kind, layout in T.CAR_LAYOUTS.items():
@@ -156,7 +157,7 @@ def car_checks():
           "KIA VENGA MK1 2012 1.4 PETROL - Wiring Loom Cable Lead 918601P111")
     check("the label 'Color code' is not in the title",
           title("KIA VENGA MK1 2012 COLOR CODE: SILVER (9S)", "exterior", "Off Side Front Wing Panel", "841101P000"),
-          "KIA VENGA MK1 2012 - Off Side Front Wing Panel 841101P000")
+          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000")
     paint_line_checks()
     check("a | in the car never reaches the line", "|" in title("FORD FIESTA|1.4 PETROL", "engine", "Egr", "1"),
           False)
@@ -170,17 +171,34 @@ def car_checks():
 
 
 def paint_line_checks():
-    """The car card's colour line is in no title, wherever it is typed; the year, engine and fuel stay."""
+    """The car card's colour line is never part of the car's name, wherever it is typed: only a body panel's
+    title has the colour, in its own place. The model, year, engine and fuel stay."""
     line = "COLOR CODE 892/7 TITANGRAU METALIC"
     for car in (f"BMW 7 SERIES 745LI E65 {line} 2003 4.4 PETROL", f"BMW 7 SERIES 745LI E65 2003 4.4 PETROL {line}",
-                f"BMW 7 SERIES {line} 745LI E65 2003 4.4 PETROL",
-                "BMW 7 SERIES 745LI E65 COLOUR: TITANGRAU METALIC 892/7 2003 4.4 PETROL",
-                "BMW 7 SERIES 745LI E65 TITANGRAU METALIC 2003 4.4 PETROL"):
+                f"BMW 7 SERIES {line} 745LI E65 2003 4.4 PETROL", f"{line} BMW 7 SERIES 745LI E65 2003 4.4 PETROL",
+                "BMW 7 SERIES 745LI E65 COLOR CODE:892/7 TITANGRAU METALIC 2003 4.4 PETROL"):
         for kind in T.KINDS:
-            want = "BMW 7 SERIES 745LI E65 2003" + ("" if kind == "exterior" else " 4.4 PETROL")
+            want = "BMW 7 SERIES 745LI E65 2003 " + ("892/7 TITANGRAU METALIC" if kind == "exterior" else "4.4 PETROL")
             check(f"{kind} title from {car!r}", title(car, kind, "Switch", "6911585"), f"{want} - Switch 6911585")
-    check("look-alike lines keep the car as typed, less the colour line",
-          T.without_paint(f"BMW 7 Series 745Li E65 {line} 2003 4.4 Petrol"), "BMW 7 Series 745Li E65 2003 4.4 Petrol")
+    for car, name, colour in (
+            ("SAAB 9-3 MK2 2008 1.9 DIESEL SEDAN AUTOMATIC GEARBOX COLOR CODE: GREY 310 ENGINE CODE: Z19DTH",
+             "SAAB 9-3 SEDAN MK2 2008", "GREY 310"),
+            ("SAAB COLOR CODE: GREY 310 9-3 MK2 2008", "SAAB 9-3 MK2 2008", "GREY 310"),
+            ("MAZDA CX-5 2014 2.2 DIESEL COLOR CODE 46V SOUL RED", "MAZDA CX-5 2014", "46V SOUL RED"),
+            # A model next to the colour line, or to a German colour, is never cut.
+            ("BMW 7 SERIES COLOR CODE TITANGRAU METALIC E65 2003", "BMW 7 SERIES E65 2003", "TITANGRAU METALIC"),
+            ("BMW 7 SERIES TITANGRAU METALIC 745LI E65 2003", "BMW 7 SERIES 745LI E65 2003", "TITANGRAU METALIC"),
+            ("BMW 7 SERIES E65 TITANGRAU METALIC 892/7 2003", "BMW 7 SERIES E65 2003", "TITANGRAU METALIC 892/7"),
+            ("COLOR CODE 300 BMW 320D BLACK 2008", "BMW 320D 2008", "300 BLACK"),
+            ("AUDI A4 COLOR CODE LY9B A6 BLACK 2006", "AUDI A4 A6 2006", "LY9B BLACK")):
+        check(f"body panel title from {car!r}", title(car, "exterior", "Wing", "1"), f"{name} {colour} - Wing 1")
+        got = title(car, "interior", "Switch", "1")
+        check(f"no colour in the interior title from {car!r}", [w for w in colour.split() if w in got.split()], [])
+    listing = {"price": 10, "category": "1", "url": "u"}
+    for step in (null_part_id, possible_matches):
+        check(f"{step.__name__}: a look-alike line has the car as typed, less the colour line",
+              step.look_alike_line(f"BMW 7 Series 745Li E65 {line} 2003 4.4 Petrol", "Switch", listing, "1.jpg")
+              .split(" | ")[0], step.LOOK_ALIKE + "BMW 7 Series 745Li E65 2003 4.4 Petrol - Switch")
     check("the words 'Engine code' stay in the car as typed", T.without_paint("Kia Venga Engine code G4FA"),
           "Kia Venga Engine code G4FA")
 
@@ -272,7 +290,7 @@ def shortening_checks():
     """The order a title over 80 is shortened in, checking the length after each step (T.fit)."""
     check("eBay's limit is 80", T.EBAY_TITLE_LIMIT, 80)
     check("the extras, least useful first", T.DROP_ORDER,
-          ("spec", "facelift", "generation", "gearbox", "engine_code", "engine"))
+          ("spec", "facelift", "generation", "gearbox", "colour", "engine_code", "engine"))
     venga = [("make", "KIA"), ("model", "VENGA"), ("generation", "MK1"), ("year", "2012"), ("engine", "1.4 PETROL")]
     exactly = "Off Side Front Dashboard Air Vent T 974901P000EQ"
     check("exactly 80 is 80", len(joined(venga, exactly)), 80)
@@ -280,7 +298,7 @@ def shortening_checks():
 
     everything = [("make", "MERCEDES-BENZ"), ("model", "SPRINTER"), ("generation", "W906"), ("year", "2014"),
                   ("engine", "2.1 DIESEL"), ("gearbox", "6 SPEED MANUAL"), ("engine_code", "OM651"),
-                  ("facelift", "PRE-FACELIFT"), ("spec", "EXECUTIVE")]
+                  ("facelift", "PRE-FACELIFT"), ("spec", "EXECUTIVE"), ("colour", "ARCTIC WHITE 9147")]
     part = "Egr Valve A6510900628"
     short = [(f, "MERCEDES" if f == "make" else t) for f, t in everything]
     steps = [()]
@@ -306,9 +324,9 @@ def shortening_checks():
           title("FORD TRANSIT MK8 2016 2.0 ECOBLUE DIESEL 6 SPEED MANUAL YLF6", "engine", "Egr Valve Cooler Assembly",
                 "GK2Q9U438AA"),
           "FORD TRANSIT 2016 2.0 ECOBLUE DIESEL - Egr Valve Cooler Assembly GK2Q9U438AA")
-    check("body panel: spec and facelift go",
+    check("body panel: spec, facelift and colour go",
           T.fit([("make", "LAND ROVER"), ("model", "RANGE ROVER SPORT L494"), ("year", "2016"),
-                 ("facelift", "PRE-FACELIFT"), ("spec", "HSE")],
+                 ("facelift", "PRE-FACELIFT"), ("spec", "HSE"), ("colour", "SANTORINI BLACK 1AG")],
                 "Off Side Front Wing Panel LR045046"),
           "LAND ROVER RANGE ROVER SPORT L494 2016 - Off Side Front Wing Panel LR045046")
 
@@ -341,7 +359,7 @@ def build_checks():
           "KIA VENGA MK1 2012 1.4 PETROL - Off Side Front Dashboard Vent 974901P000EQ | 19.99 | 33700 | "
           "https://www.ebay.co.uk/itm/2 | 002.jpg")
     check("exterior line", lines[2],
-          "KIA VENGA MK1 2012 - Off Side Front Wing Panel 841101P000 | 79.99 | 33650 | https://www.ebay.co.uk/itm/3 | 003.jpg")
+          "KIA VENGA MK1 2012 SILVER 9S - Off Side Front Wing Panel 841101P000 | 79.99 | 33650 | https://www.ebay.co.uk/itm/3 | 003.jpg")
     check("FAILED row unchanged", lines[3], "FAILED - Agent 2 - eBay Lookup Unavailable | | | | 004.jpg")
     check("the run's own final check passed", json.loads((run / "final_check.json").read_text()),
           {"file_issues": False, "flagged": []})
