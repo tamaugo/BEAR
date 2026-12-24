@@ -306,6 +306,12 @@ def main_number_or_none():
             line, _ = R.process_number("part.jpg", s1, "MAZDA CX-5", "MAZDA", "part.jpg")
             check(f"main number: {what}", c.norm(line.split(" | ")[1]), c.norm(want))
 
+        asked = []
+        c.ebay_search_raw = lambda q, **k: []
+        R.possible_matches.image_tokens = lambda photo: asked.append(photo) or {"918601P111": 9}
+        line, _ = R.process_number("part.jpg", read(("91860-1P211", "primary"), legibility="poor"), "KIA VENGA", "KIA", "part.jpg")
+        check("no reading on eBay: the search by photo isn't asked for a number", (asked, line.split(" | ")[1]), ([], "FAILED"))
+
         # eBay fails on the number without its revision letters: it may well be listed, so no look-alike is used
         def family_fails(q, **k):
             if c.norm(q) == "3M516030":

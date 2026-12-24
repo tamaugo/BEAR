@@ -45,10 +45,8 @@ CALLS = [   # (seconds into the run, step, photo, kind, model, cost, extra)
     (14, "pick and price", "001.jpg", "chat", GATE, 0.0001, {"tag": "visual_gate", "found": "YES", "secs": 1.1}),
     (17, "no-number pricing", "003.jpg", "chat", READER, 0.0040, {"found": "rear wiper motor", "secs": 4.0}),
     (21, "null part ID", "004.jpg", "chat", READER, 0.0090, {"found": "window regulator, front right", "secs": 6.8}),
-    (28, "possible matches", "003.jpg", "ebay", "ebay photo search", 0, {"why": "search by photo: no reading is on eBay",
-                                                                           "found": "5 look-alikes", "secs": 1.9}),
-    (30, "possible matches", "002.jpg", "ebay", "ebay photo search", 0, {"why": "search by photo: no reading is on eBay",
-                                                                           "error": "eBay timed out", "secs": 10.0}),
+    (28, "possible matches", "003.jpg", "ebay", "ebay photo search", 0, {"found": "5 look-alikes", "secs": 1.9}),
+    (30, "possible matches", "002.jpg", "ebay", "ebay photo search", 0, {"error": "eBay timed out", "secs": 10.0}),
     (41, "building the lines", None, "chat", NAMER, 0.0020, {"found": "4 part names", "secs": 3.3}),
 ]
 
