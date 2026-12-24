@@ -288,6 +288,33 @@ def main_number_or_none():
          ["ACM33221", "ACM33221 LH"], {}, "ACM33221"),
     ]
 
+    # Lines too long or too short to be joined on their looks: joined when sellers write them as one number, whichever
+    # line is called main. eBay lists the half on its own too.
+    for first, second in (("A 204 820 01", "10"), ("A", "204 820 01 10"), ("61", "35 6 943 791"), ("96 386 698", "80"),
+                          ("13", "255 295"), ("28", "52 755 21R"), ("89221-0D010", "C0"), ("39794-SDA-A030", "M1")):
+        whole, half = c.norm(first + second), max(first, second, key=len)
+        for roles in (("primary", "primary"), ("unclear", "unclear"),
+                      ("primary", "secondary") if half == first else ("secondary", "primary")):
+            s1 = read((first, roles[0]), (second, roles[1]))
+            cases += [
+                (f"{first} over {second} {roles}, written as one", s1, [whole, half], {}, whole),
+                (f"{first} over {second} {roles}, half of the sellers write it as one", s1,
+                 [whole, f"{first} {second}", half], {}, whole),
+                (f"{first} over {second} {roles}, most sellers write them apart", s1,
+                 [whole, f"{first} {second}", f"{first}, {second}", half], {},
+                 # two short lines both called main are joined on their looks, however sellers write them
+                 whole if roles == ("primary", "primary") and len(c.norm(half)) < 9 else half)]
+    cases += [
+        ("a code sellers write beside it is not its other line", read(("GS1M 62 6K0", "primary"), ("K7400", "secondary")),
+         ["GS1M626K0", "GS1M626K0 K7400"], {}, "GS1M 62 6K0"),
+        ("written as one inside a longer number", read(("A 204 820 01", "primary"), ("10", "secondary")),
+         ["A 204 820 01", "A20482001109051"], {}, "A 204 820 01"),
+        ("a side mark is not its other line, even written as one", read(("06A 906 461", "primary"), ("L", "secondary")),
+         ["06A906461", "06A906461L"], {}, "06A 906 461"),
+        ("nor is a rating", read(("156700-2560", "primary"), ("12V", "secondary")),
+         ["156700-2560", "156700256012V"], {}, "156700-2560"),
+    ]
+
     def jev(state, qs, tag="", assets=None):
         if tag == "choose_number":
             pick = next((k for k, x in state["readings"].items() if x["vision_role"] != "primary" or "2660" in x["reading"] or "1P111" in x["reading"]), "R1")
@@ -314,6 +341,15 @@ def main_number_or_none():
         c.ebay_search_raw = family_fails
         line, _ = R.process_number("part.jpg", read(("3M51-6030-BA", "primary"), legibility="poor"), "FORD FOCUS", "FORD", "part.jpg")
         check("main number: the search without its revision letters failed", line, f"part.jpg | {R.FAIL_UN}")
+
+        # eBay fails on two lines that may be one number: the half it does have is not used
+        def whole_fails(q, **k):
+            if c.norm(q) == "A2048200110":
+                raise TimeoutError("timed out")
+            return [{"itemId": "1", "title": "PART A 204 820 01", "price": {"value": "24.00"}}]
+        c.ebay_search_raw = whole_fails
+        line, _ = R.process_number("part.jpg", read(("A 204 820 01", "primary"), ("10", "secondary")), "MERCEDES VITO", "MERCEDES", "part.jpg")
+        check("main number: the search for the two lines as one failed", line, f"part.jpg | {R.FAIL_UN}")
     finally:
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 
