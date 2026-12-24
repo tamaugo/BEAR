@@ -129,21 +129,22 @@ def may_be_joined(pair, own):
         c.norm(x["text"]) and c.norm(x["text"]) not in SIDE_MARKS and not RATING.fullmatch(x["text"].strip()) for x in pair)
 
 
-def written_as_one(lines, both, alone):
+def written_as_one(lines, searches):
     """Whether sellers write the two lines as one number, with no gap where they meet (A2048200110): at least half of the
-    listings that have them do, out of those with both lines and those with a main number on its own (alone: that
-    number -> the listings its search found). Two separate codes are written apart (Mazda's AJ51 156700-2560), and a code
-    only a few sellers add (13255295AA) is outvoted. One letter in front of a first digit is fine: Mercedes numbers
-    are often printed without their A."""
-    def shows(number, listing):
-        letter = "[A-Z]?" if number[0].isdigit() else ""
-        return re.search(rf"(?<![A-Z0-9]){letter}{number}(?![A-Z0-9])", c.match_text(listing).upper())
-    first, second = (r"[^A-Z0-9]*".join(c.norm(t)) for t in lines)
+    listings with the joined number or either line do. searches holds what eBay found for the joined number and for each
+    line long enough to be searched. Two separate codes are written apart (Mazda's AJ51 156700-2560), and a code only a
+    few sellers add (13255295AA) is outvoted.
+    A listing has a line whatever is in front of it (BMW 6 943 791 in 61356943791) or after it, but for a digit: that
+    makes it another number (A 204 820 01 in A2048200197). Written as one, only a single letter may be in front of a first
+    digit, as Mercedes numbers are often printed without their A."""
+    def spaced(text):
+        return r"[^A-Z0-9]*".join(c.norm(text))
     whole = c.norm("".join(lines))
-    as_one = sum(bool(shows(first + second, it)) for it in both)
-    on_its_own = sum(bool(shows(r"[^A-Z0-9]*".join(number), it)) and whole not in c.norm(c.match_text(it))
-                     for number, listings in alone.items() for it in listings)
-    return as_one > 0 and 2 * as_one >= len(both) + on_its_own
+    as_one = re.compile(rf"(?<![A-Z0-9]){'[A-Z]?' if whole[0].isdigit() else ''}{spaced(lines[0])}{spaced(lines[1])}(?![A-Z0-9])")
+    has_line = re.compile("|".join(rf"{spaced(t)}(?!\d)" for t in lines if c.norm(t) in searches) or r"(?!)")
+    listings = {it.get("legacyItemId") or it.get("itemId"): c.match_text(it).upper() for found in searches.values() for it in found}
+    votes = [bool(as_one.search(t)) for t in listings.values() if whole in c.norm(t) or has_line.search(t)]
+    return any(votes) and 2 * sum(votes) >= len(votes)
 
 
 def expand_candidates(s1):
@@ -277,12 +278,12 @@ def verify(s1, make="HYUNDAI"):
     become the main number here; so do two whose search failed, as they may be."""
     cands = expand_candidates(s1)
     results = c.all_at_once(lambda tc: ebay_for(tc[0]), cands, workers=6)
-    res, own = [], {c.norm(x["text"]) for x in own_numbers(s1)}
+    res = []
     found = {c.norm(text): items for (text, _), (items, _) in zip(cands, results)}   # None: the search failed
     for (text, cand), (items, err) in zip(cands, results):
         if cand.get("maybe_lines"):
-            alone = {n: found.get(n, []) for n in map(c.norm, cand["maybe_lines"]) if n in own}
-            if err or None not in alone.values() and written_as_one(cand["maybe_lines"], items, alone):
+            searches = {n: found[n] for n in (c.norm(text), *map(c.norm, cand["maybe_lines"])) if n in found}
+            if err or None not in searches.values() and written_as_one(cand["maybe_lines"], searches):
                 cand = {**cand, "is": "main", "lines": cand["maybe_lines"]}
         if err:
             res.append({"text": text, "cand": cand, "listings": [], "error": err, "make_hits": 0})

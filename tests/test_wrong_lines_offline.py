@@ -378,6 +378,50 @@ def main_number_or_none():
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 
 
+def a_few_sellers_never_add_a_code():
+    """A code beside the main number is never joined to it when most sellers with that number leave the code off, however
+    they write the number: every mix of its length, what they put in front of or after it, the gaps in it, the code
+    printed before or after it, called a side code or a main number, and a search that fails. eBay finds each listing
+    under both searches, or only under the one for what it says."""
+    def cand(text, role):
+        return {"text": text, "role": role, "legibility": "clear", "alt_readings": []}
+
+    saved = c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate
+    c.jev = lambda state, qs, tag="", assets=None: {"answers": {
+        k: {"type": "choice", "choice": "R1", "confidence": 0.9, "probabilities": {}} if q["type"] == "choice"
+        else {"type": "noul", "noul": 0.9} for k, q in qs.items()}}
+    R.retry_hard_reads.visual_gate, R.possible_matches.image_tokens = lambda photo, v: True, lambda photo: {}
+    # each number in its parts: 5 characters up to 11
+    numbers = (("649", "05"), ("6490", "X8"), ("6", "943", "791"), ("13", "255", "295"), ("8K0", "907", "063"),
+               ("96", "671", "997", "80"), ("61", "35", "6", "943", "791"))
+    mixes = itertools.product(numbers, ("AA", "01"), (True, False), ("secondary", "primary"),
+                              (("", ""), ("GM", ""), ("6135", ""), ("", "BE"), ("", " BLACK"), ("GM ", " {code}")), ("", " ", "-"),
+                              ("both", "own", "main fails", "joined fails"))
+    try:
+        for parts, code, after, role, (front, end), gap, ebay in mixes:
+            number = " ".join(parts)
+            if (len("".join(parts)) < R.check_on_ebay.WHOLE and role == "primary") or (code == "AA" and parts[0] == "8K0"):
+                continue   # joined on their looks, however sellers write them (is_main_joined)
+            rows = [cand(number, "primary"), cand(code, role)][::1 if after else -1]
+            joined = c.norm("".join(x["text"] for x in rows))
+            most, one = f"PART {front}{gap.join(parts)}{end.format(code=code)}", f"PART {joined}"
+
+            def search(q, **k):
+                if ebay == ("joined fails" if c.norm(q) == joined else "main fails"):
+                    raise TimeoutError("timed out")
+                titles = [most] * 3 if c.norm(q) != joined else []
+                titles += [one] if ebay != "own" or c.norm(q) == joined else []
+                return [{"itemId": f"{t}{n}", "title": t, "price": {"value": "24.00"}} for n, t in enumerate(titles)]
+            c.ebay_search_raw = search
+            line, _ = R.process_number("part.jpg", {"part_description": "part", "candidates": rows}, "BMW X5", "BMW", "part.jpg")
+            want = [c.norm(number)] if ebay in ("both", "own") else [c.norm(number), "FAILED"]
+            if c.norm(line.split(" | ")[1]) not in want:
+                FAILS.append(f"few sellers add a code: {number}, {code} {'after' if after else 'before'} it, {role}, "
+                             f"most write {most!r}, {ebay}: got {line!r}")
+    finally:
+        c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
+
+
 def every_mix_of_reads_and_listings():
     """Every mix of: the number, and the photo read's second guess at it, on eBay, not on eBay or its search failed;
     read clearly or not; called the main number or not sure; on one label line or two, either one long or short;
@@ -500,6 +544,7 @@ def main():
     two_line_number()
     cut_short_number_never_priced()
     main_number_or_none()
+    a_few_sellers_never_add_a_code()
     every_mix_of_reads_and_listings()
     from PIL import Image
     for case in DATA:
