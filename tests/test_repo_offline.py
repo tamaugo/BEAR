@@ -113,6 +113,9 @@ def main():
             path = (md.parent / target.split("#")[0]).resolve()
             check(f"{md.relative_to(ROOT)} links to {target}", path.exists())
 
+    check("CLAUDE.md loads GLOSSARY.md (an @GLOSSARY.md line)",
+          "@GLOSSARY.md" in (ROOT / "CLAUDE.md").read_text().splitlines())
+
     readme = (ROOT / "README.md").read_text()
     for name in sorted({f.relative_to(ROOT).parts[0] for f in files}):
         if not name.startswith(".") and name != "README.md":

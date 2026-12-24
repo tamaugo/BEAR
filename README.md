@@ -15,7 +15,7 @@ BEAR is built with Grok, Grok Build, Antigravity CLI, Claude CLI and Codex.
 | Know what BEAR does today | [docs/how-bear-works.md](docs/how-bear-works.md) |
 | Set up or look after the server | [docs/server-setup.md](docs/server-setup.md) |
 | See how every Discord post looks | [docs/discord-posts.md](docs/discord-posts.md) |
-| Know what a word means (folder, line, FAILED, Jev…) | [GLOSSARY.md](GLOSSARY.md) |
+| Know what a word means (folder, row, PN, Jev…) | [GLOSSARY.md](GLOSSARY.md) |
 | Work on the code (people and AI) | [AGENTS.md](AGENTS.md): the rules and a full map |
 | See what changed between versions | [CHANGELOG.md](CHANGELOG.md) |
 
