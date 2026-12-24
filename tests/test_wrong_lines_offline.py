@@ -292,14 +292,14 @@ def main_number_or_none():
     # line is called main. eBay lists the half on its own too.
     for first, second in (("A 204 820 01", "10"), ("A", "204 820 01 10"), ("61", "35 6 943 791"), ("96 386 698", "80"),
                           ("13", "255 295"), ("28", "52 755 21R"), ("89221-0D010", "C0"), ("39794-SDA-A030", "M1")):
-        whole, half = c.norm(first + second), max(first, second, key=len)
+        whole, half = c.norm(first + second), max(first, second, key=len)   # half: other parts' listings have it too
         for roles in (("primary", "primary"), ("unclear", "unclear"),
                       ("primary", "secondary") if half == first else ("secondary", "primary")):
             s1 = read((first, roles[0]), (second, roles[1]))
             cases += [
                 (f"{first} over {second} {roles}, written as one", s1, [whole, half], {}, whole),
                 (f"{first} over {second} {roles}, half of the sellers write it as one", s1,
-                 [whole, f"{first} {second}", half], {}, whole),
+                 [whole, f"{first} {second}"], {}, whole),
                 (f"{first} over {second} {roles}, most sellers write them apart", s1,
                  [whole, f"{first} {second}", f"{first}, {second}", half], {},
                  # two short lines both called main are joined on their looks, however sellers write them
@@ -307,6 +307,16 @@ def main_number_or_none():
     cases += [
         ("a code sellers write beside it is not its other line", read(("GS1M 62 6K0", "primary"), ("K7400", "secondary")),
          ["GS1M626K0", "GS1M626K0 K7400"], {}, "GS1M 62 6K0"),
+        ("a code only one seller adds is outvoted", read(("13 255 295", "primary"), ("AA", "secondary")),
+         ["13255295", "13255295 FUSE", "13255295AA"], {}, "13 255 295"),
+        ("a code most sellers add", read(("13 255 295", "primary"), ("AA", "secondary")),
+         ["13255295", "13255295AA", "13255295AA FUSE"], {}, "13 255 295AA"),
+        ("a Mercedes number printed without its A", read(("204 820 01", "primary"), ("10", "secondary")),
+         ["A2048200110", "A 204 820 01 97"], {}, "204 820 01 10"),
+        ("a Mercedes number with its A on a line of its own",
+         read(("A", "secondary"), ("204 820 01", "primary"), ("10", "secondary")), ["A2048200110"], {}, "204 820 01 10"),
+        ("another maker's longer number is not it", read(("204 820 01", "primary"), ("10", "secondary")),
+         ["204 820 01", "KD2048200110", "72048200110"], {}, "204 820 01"),
         ("written as one inside a longer number", read(("A 204 820 01", "primary"), ("10", "secondary")),
          ["A 204 820 01", "A20482001109051"], {}, "A 204 820 01"),
         ("a side mark is not its other line, even written as one", read(("06A 906 461", "primary"), ("L", "secondary")),
@@ -350,6 +360,15 @@ def main_number_or_none():
         c.ebay_search_raw = whole_fails
         line, _ = R.process_number("part.jpg", read(("A 204 820 01", "primary"), ("10", "secondary")), "MERCEDES VITO", "MERCEDES", "part.jpg")
         check("main number: the search for the two lines as one failed", line, f"part.jpg | {R.FAIL_UN}")
+
+        # eBay fails on the main number itself: how many sellers write it on its own isn't known, so nothing is joined
+        def main_fails(q, **k):
+            if c.norm(q) == "13255295":
+                raise TimeoutError("timed out")
+            return [{"itemId": "1", "title": "PART 13255295AA", "price": {"value": "24.00"}}]
+        c.ebay_search_raw = main_fails
+        line, _ = R.process_number("part.jpg", read(("13 255 295", "primary"), ("AA", "secondary")), "VAUXHALL CORSA", "VAUXHALL", "part.jpg")
+        check("main number: its search failed, with a code beside it", line, f"part.jpg | {R.FAIL_UN}")
     finally:
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 

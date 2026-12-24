@@ -52,6 +52,7 @@ HY_SUFFIX = re.compile(r"^(\d{5}[A-Z0-9]{5})([A-Z0-9]{1,3})$")
 
 
 MAX_JOINED = 120   # other readings stop being joined at this many per photo; only a label with dozens of them gets there
+SHORTEST = 7       # the shortest whole main numbers (BMW 6 943 791): a shorter line is on many parts' listings, so they say nothing
 WHOLE = 9          # a main number this long is a whole number, never one line of a longer one
 # A voltage, current or power printed beside a number (12V, 24V 10A, 0.5A), never part of it. Three digits and a letter,
 # or a zero first, are not taken for one: VW and Audi numbers have those (1K0 959 over 801A, 06A over 906 461 L).
@@ -129,13 +130,21 @@ def may_be_joined(pair, own):
         c.norm(x["text"]) and c.norm(x["text"]) not in SIDE_MARKS and not RATING.fullmatch(x["text"].strip()) for x in pair)
 
 
-def written_as_one(lines, listings):
-    """Whether at least half of the listings write the two lines with no gap where they meet (A2048200110). Sellers do
-    that with one number; two separate codes on a part are written apart (Mazda's AJ51 156700-2560)."""
+def written_as_one(lines, both, alone):
+    """Whether sellers write the two lines as one number, with no gap where they meet (A2048200110): at least half of the
+    listings that have them do, out of those with both lines and those with a main number on its own (alone: that
+    number -> the listings its search found). Two separate codes are written apart (Mazda's AJ51 156700-2560), and a code
+    only a few sellers add (13255295AA) is outvoted. One letter in front of a first digit is fine: Mercedes numbers
+    are often printed without their A."""
+    def shows(number, listing):
+        letter = "[A-Z]?" if number[0].isdigit() else ""
+        return re.search(rf"(?<![A-Z0-9]){letter}{number}(?![A-Z0-9])", c.match_text(listing).upper())
     first, second = (r"[^A-Z0-9]*".join(c.norm(t)) for t in lines)
-    as_one = re.compile(rf"(?<![A-Z0-9]){first}{second}(?![A-Z0-9])")
-    n = sum(bool(as_one.search(c.match_text(it).upper())) for it in listings)
-    return n > 0 and 2 * n >= len(listings)
+    whole = c.norm("".join(lines))
+    as_one = sum(bool(shows(first + second, it)) for it in both)
+    on_its_own = sum(bool(shows(r"[^A-Z0-9]*".join(number), it)) and whole not in c.norm(c.match_text(it))
+                     for number, listings in alone.items() for it in listings)
+    return as_one > 0 and 2 * as_one >= len(both) + on_its_own
 
 
 def expand_candidates(s1):
@@ -269,10 +278,13 @@ def verify(s1, make="HYUNDAI"):
     become the main number here; so do two whose search failed, as they may be."""
     cands = expand_candidates(s1)
     results = c.all_at_once(lambda tc: ebay_for(tc[0]), cands, workers=6)
-    res = []
+    res, own = [], {c.norm(x["text"]) for x in own_numbers(s1)}
+    found = {c.norm(text): items for (text, _), (items, _) in zip(cands, results)}   # None: the search failed
     for (text, cand), (items, err) in zip(cands, results):
-        if cand.get("maybe_lines") and (err or written_as_one(cand["maybe_lines"], items)):
-            cand = {**cand, "is": "main", "lines": cand["maybe_lines"]}
+        if cand.get("maybe_lines"):
+            alone = {n: found.get(n, []) for n in map(c.norm, cand["maybe_lines"]) if n in own and len(n) >= SHORTEST}
+            if err or None not in alone.values() and written_as_one(cand["maybe_lines"], items, alone):
+                cand = {**cand, "is": "main", "lines": cand["maybe_lines"]}
         if err:
             res.append({"text": text, "cand": cand, "listings": [], "error": err, "make_hits": 0})
             continue
