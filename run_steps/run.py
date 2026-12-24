@@ -173,21 +173,23 @@ def process_number(name, s1, vehicle, make, photo_path=None):
                        "err": v.get("error")} for v in verified]
     if verified and all(v.get("error") for v in verified):
         return f"{name} | {FAIL_UN}", tr
+    if check_on_ebay.own_search_failed(verified):
+        tr["ebay_errors"] = [f"{v['text']}: {v['error']}" for v in verified if v.get("error")][:20]
+        return f"{name} | {FAIL_UN}", tr
+    verified, main_listed = check_on_ebay.main_number_only(s1, verified)
     ebay_errors = [f"{v['text']}: {v['error']}" for v in verified if v.get("error")]
     live = pick_and_price.drop_substring_readings(verified)
-    # Rescue unless a PRIMARY-role reading is strongly listed. Secondary junk like "10 10 3"
-    # (150 substring hits) must not suppress the rescue (IMG_3931, pt2).
-    if not any(len(v["listings"]) >= retry_hard_reads.STRONG and v["cand"].get("role") == "primary" for v in live):
-        # hard read: try confusable-character / revision-suffix rescues
+    if not main_listed:
+        # hard read: try confusable-character rescues
         with c.log_as(step="hard-read retry"):
             rescued = retry_hard_reads.rescue(s1, make, ebay_errors)
         tr["rescued"] = [{"text": v["text"], "n": len(v["listings"]), "from": v["cand"].get("read_as"),
                           "how": v["cand"].get("rescue")} for v in rescued]
         live = pick_and_price.drop_substring_readings(live + rescued)
     one_line = check_on_ebay.line_readings(live)
-    printed = [x for x in s1.get("candidates") or [] if x.get("role") in ("primary", "unclear") and x.get("text") not in one_line]
-    raw_reads = [x.get("text") for x in printed] + [a for x in printed for a in x.get("alt_readings") or []]
-    raw_reads = [r for r in raw_reads if r]
+    # The search by photo is only a fallback too: it never corrects a number that was read clearly
+    unsure = [x for x in check_on_ebay.own_numbers(s1) if x["text"] not in one_line and not check_on_ebay.read_clearly(x)]
+    raw_reads = [x["text"] for x in unsure] + [a for x in unsure for a in x.get("alt_readings") or [] if a]
     if not live and photo_path and raw_reads:
         with c.log_as(why="search by photo: no reading is on eBay"):
             st, tok = possible_matches.corroborate(photo_path, "", raw_reads)
@@ -206,10 +208,8 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     tr["choose"] = {"text": chosen["text"], **info}
     weak = len(chosen["listings"]) < retry_hard_reads.STRONG or chosen["cand"].get("rescue")
     if info.get("method") == "jev" and (info.get("confidence") or 0) < 0.5:
-        prim = [v for v in live if v["cand"].get("role") == "primary" and not v["cand"].get("rescue")]
-        if not (len(prim) == 1 and prim[0] is chosen):
-            weak = True  # low confidence: see if the photo search knows a better number
-    if weak and photo_path:
+        weak = True  # low confidence: see if the photo search knows a better number
+    if weak and photo_path and raw_reads and not main_listed:
         with c.log_as(why="search by photo: the chosen number is weak"):
             st, tok = possible_matches.corroborate(photo_path, chosen["text"], raw_reads)
         tr["image_corroboration"] = (st, tok)

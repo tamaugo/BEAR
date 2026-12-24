@@ -1,9 +1,8 @@
 """The hard-read retry: another go at hard reads (etched/cast metal, faded labels) and guard weak matches.
 
-Triggered only when no directly-read number has a strong eBay presence (>= STRONG listings).
-1. Confusable-character variants of each directly-read possible (<= 2 swaps), e.g.
-   0165-18 -> D165-1B (Bosch vacuum pump, IMG_3931), 9643895780 -> 9643695780 (IMG_3935).
-2. Revision-suffix drop for suffixed formats (Ford 3M51-6030-BA -> 3M51-6030 family).
+Triggered only when the part's own number has no eBay listing at all, not even without its revision letters
+(check_on_ebay.main_number_only). Tries the confusable-character variants of each possible number that wasn't read
+clearly (<= 2 swaps), e.g. 0165-18 -> D165-1B (Bosch vacuum pump, IMG_3931), 9643895780 -> 9643695780 (IMG_3935).
 Every reading must pass a component gate before it can be used (it used
 to be only rescued or weak ones): a better vision model looks at the photo and decides whether
 the reading's listings sell that same kind of component. A number that merely exists on eBay is not enough (a misread 0165-18
@@ -15,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
 import check_on_ebay
 
-STRONG = 3
+STRONG = 3   # a number with fewer listings than this is weak: the search by photo is asked too
 MAX_VARIANTS = 60
 CONF = {"0": "OD8", "O": "0D", "D": "0O", "Q": "0O", "8": "B36", "B": "8", "3": "8",
         "6": "85G", "5": "6S", "S": "5", "G": "6C", "C": "G", "1": "I7L", "I": "1", "7": "1",
@@ -36,22 +35,14 @@ def variants(text):
     return list(dict.fromkeys(out))
 
 
-def suffix_base(text):
-    m = re.fullmatch(r"([A-Z0-9]{3,5}[- ][A-Z0-9]{3,6})[- ]([A-Z]{1,2})", text.strip().upper())
-    return m.group(1) if m else None
-
-
 def rescue_candidates(s1):
-    cands = [x for x in (s1.get("candidates") or []) if x.get("role") in ("primary", "unclear")
-             and len(c.norm(x.get("text") or "")) >= 6 and not check_on_ebay.is_brand(x.get("text"))]
+    """The numbers to try: look-alikes of each number the photo read wasn't sure of, never of one it read clearly."""
+    cands = [x for x in check_on_ebay.own_numbers(s1) if len(c.norm(x["text"])) >= 6 and not check_on_ebay.read_clearly(x)]
     out = []
     for x in cands:
         for t in [x["text"]] + list(x.get("alt_readings") or []):
             if check_on_ebay.is_brand(t):
                 continue
-            base = suffix_base(t)
-            if base:
-                out.append((base, {**x, "rescue": "suffix-family", "read_as": t}))
             for v in variants(t)[:MAX_VARIANTS]:
                 out.append((v, {**x, "rescue": "confusable", "read_as": t}))
     seen, res = set(), []

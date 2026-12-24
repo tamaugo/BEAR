@@ -104,6 +104,8 @@ def why_not(row_fields, run_notes):
         return "number from the search by photo"
     if number in {c.norm(r.get("text") or "") for r in run_notes.get("rescued") or []}:
         return "number from a rescue"
+    if c.norm(row_fields[1]) != number:   # the row keeps the full number, eBay only has it without its revision letters
+        return "number not on eBay in full"
     if (run_notes.get("gate") or {}).get("tried") and not run_notes["gate"]["tried"][-1][1]:
         return "photo check failed"
     return None

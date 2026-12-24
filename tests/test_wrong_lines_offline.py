@@ -7,7 +7,8 @@ Trim K3006") and 6 more wrong lines from other runs. eBay, Jev and the photo che
 data, so this is free and needs no network. Checked:
   1. none of the 8 wrong lines can come back; each goes to no-number pricing instead (which finds nothing here,
      because its eBay searches were never saved, so the row is FAILED);
-  2. the other 14 lines of run 196 come out exactly as before;
+  2. the other lines of run 196 come out exactly as before, but for one whose clearly read number was swapped for
+     another by the search by photo;
   3. the wrong lines that Jev's "no" or the brand filter stop on their own stay stopped even if the
      new part-type check and the photo check wrongly say yes;
   The part-type check rejects only numbers whose listings are a mix of parts; whether the part is a
@@ -15,11 +16,12 @@ data, so this is free and needs no network. Checked:
   4. the run notes says what each check did (brand_dropped, veto_all, gate, type_check, to_stage4).
 Also: a Kia dash vent's number printed over two label lines ("84775" over "1P0001S") is searched as one,
 whichever line the photo reader wasn't sure of, with its end letters kept when sellers list them, and one
-line of it is never priced on its own once eBay has the whole number.
+line of it is never priced on its own once eBay has the whole number. And the part's main number is the only
+one used: nothing replaces it when it is on eBay, and no side code stands in for it when it isn't.
 
 usage: python3 tests/test_wrong_lines_offline.py
 """
-import json, os, sys, tempfile
+import itertools, json, os, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="bear-wrong-lines-"))
@@ -45,15 +47,15 @@ class Replay:
 
     def __init__(self, case, trusting=False):
         self.case, self.trusting = case, trusting
-        self.listings = {k.upper().strip(): v for k, v in case["chosen_listings"].items()}
+        self.listings = {c.norm(k): v for k, v in case["chosen_listings"].items()}
         self.gate = {t: ok for t, ok in case.get("gate") or []}
         f = [x.strip() for x in case["old_line"].split("|")]
         self.old_title = f[2] if f[1] != "FAILED" else None
 
     def ebay_for(self, text, quick=False):
-        """The saved listings of the number BEAR chose, for exactly that reading; any other reading
+        """The saved listings of the number BEAR chose, however its reading is spaced; any other reading
         was not saved, so here it is not on eBay."""
-        return [dict(it) for it in self.listings.get(text.upper().strip(), [])], None
+        return [dict(it) for it in self.listings.get(c.norm(text), [])], None
 
     def corroborate(self, photo, chosen, raws):
         st = self.case.get("image_corroboration")
@@ -111,9 +113,9 @@ def replay(case, trusting=False):
 
 
 def same_part_line(line):
-    """The line without the category (older runs did not write it)."""
+    """The line without the category (older runs did not write it), its number however it is spaced."""
     f = [x.strip() for x in line.split("|")]
-    return [f[0], f[1], f[2].replace("|", " "), f[-2], f[-1]] if len(f) >= 5 and f[1] != "FAILED" else f
+    return [f[0], c.norm(f[1]), f[2].replace("|", " "), f[-2], f[-1]] if len(f) >= 5 and f[1] != "FAILED" else f
 
 
 def two_line_number():
@@ -204,6 +206,204 @@ def cut_short_number_never_priced():
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 
 
+def main_number_or_none():
+    """The whole /run path when eBay also lists numbers that are not the part's. Jev and the search by photo would
+    each rather have one of those, and every check says yes, so only the rules on the main number can stop them."""
+    def read(*numbers, legibility="clear"):
+        return {"part_description": "part", "candidates": [
+            {"text": t, "role": role, "legibility": legibility, "alt_readings": guesses} for t, role, *guesses in numbers]}
+    cases = [   # what, the photo read, what eBay lists, what the search by photo finds, the number used
+        ("a joined number and a look-alike never replace it", read(("AJ51", "secondary"), ("156700-2560", "primary")),
+         ["156700-2560", "AJ51 156700-2560", "156700-2660"], {}, "156700-2560"),
+        ("the search by photo never replaces it", read(("91860-1P211", "primary")),
+         ["91860-1P211", "91860-1P111"], {"918601P111": 9}, "91860-1P211"),
+        ("a side code never replaces it", read(("K6021", "secondary"), ("KD49-67UC1", "primary")),
+         ["K6021", "KD49-67UC1"], {}, "KD49-67UC1"),
+        ("also read as a side code, without its end letters", read(("97250-1P160", "secondary"), ("97250-1P160EQ", "primary")),
+         ["97250-1P160", "97250-1P150"], {}, "97250-1P160"),
+        ("not on eBay: no side code", read(("KD51-67-230A", "primary"), ("K5458", "secondary")), ["K5458"], {}, "FAILED"),
+        ("not on eBay: no two side codes joined", read(("78100", "primary"), ("E420", "secondary"), ("SWY", "secondary")),
+         ["E420 SWY"], {}, "FAILED"),
+        ("read clearly, not on eBay: no look-alike", read(("156700-2560", "primary")), ["156700-2580"], {}, "FAILED"),
+        ("read clearly, not on eBay: its revision letters are left off", read(("3M51-6030-BA", "primary")),
+         ["3M51-6030"], {}, "3M51-6030-BA"),
+        ("read clearly: the search by photo never corrects it", read(("3M51-6030-BA", "primary")),
+         ["3M51-6030", "3M51-6039-BA"], {"3M516039BA": 9}, "3M51-6030-BA"),
+        ("called clear but with a second guess, neither on eBay: a look-alike is tried",
+         read(("K0S3-50EK1", "primary", "K053-50EK1")), ["KD53-50EK1"], {}, "KD53-50EK1"),
+        ("not read clearly, not on eBay: a look-alike is tried",
+         read(("0165-18", "primary"), ("K5458", "secondary"), legibility="poor"),
+         ["D165-1B", "K5458"], {}, "D165-1B"),
+        ("not on eBay: no code the photo read calls unclear", read(("KD51-67-230A", "primary"), ("K5458", "unclear")),
+         ["K5458"], {}, "FAILED"),
+        ("too short to search: no side code", read(("KD51", "primary"), ("K5458", "secondary")), ["K5458"], {}, "FAILED"),
+        ("not on eBay: no look-alike of an unclear code", read(("KD51-67-230A", "primary"), ("0165-18", "unclear"), legibility="poor"),
+         ["D165-1B"], {}, "FAILED"),
+        ("over two lines, both called main: never half of it", read(("LP1061", "primary"), ("KFA04", "primary")),
+         ["LP1061 KFA04", "LP1061"], {}, "LP1061 KFA04"),
+        ("over two lines, one called main: never half of it", read(("LP1061", "primary"), ("KFA04", "secondary")),
+         ["LP1061 KFA04", "LP1061"], {}, "LP1061 KFA04"),
+        ("a second guess never replaces it", read(("91860-1P211", "primary", "91860-1P111")),
+         ["91860-1P211", "91860-1P111"], {}, "91860-1P211"),
+        ("not on eBay: a second guess is used", read(("91860-1P211", "primary", "91860-1P111")),
+         ["91860-1P111"], {}, "91860-1P111"),
+        ("no main number read: a side code can be used", read(("00054X", "secondary")), ["00054X"], {}, "00054X"),
+    ]
+
+    cases += [
+        ("a short code beside it is not its other line", read(("ACM33221", "primary"), ("12V", "secondary")),
+         ["ACM33221", "ACM33221 12V"], {}, "ACM33221"),
+        ("no main number read: a look-alike never replaces one on eBay", read(("156700-2560", "unclear"), legibility="poor"),
+         ["156700-2560", "156700-2580", "156700-2660"], {}, "156700-2560"),
+        ("not read clearly, on eBay without its revision letters: no look-alike",
+         read(("3M51-6030-BA", "primary"), legibility="poor"), ["3M51-6030", "3M51-8030-BA", "3M51-6039-BA"],
+         {"3M516039BA": 9}, "3M51-6030-BA"),
+        ("on eBay without its revision letters: not a second guess that is on eBay in full",
+         read(("3M51-6030-BA", "primary", "3M51-6039-BA")), ["3M51-6030", "3M51-6039-BA"], {}, "3M51-6030-BA"),
+        ("a short second line, not called main: never half of it", read(("39794-SDA", "primary"), ("A03", "secondary")),
+         ["39794-SDA", "39794-SDA-A03"], {}, "39794-SDA-A03"),
+        ("a second line ending like a current", read(("1K0 959", "primary"), ("801A", "secondary")),
+         ["1K0 959", "1K0 959 801 A"], {}, "1K0 959 801A"),
+        ("a rating is not its other line, even called main", read(("ACM33221", "primary"), ("13.5V", "primary")),
+         ["ACM33221", "ACM33221 13.5V"], {}, "ACM33221"),
+        ("nor is a rating the photo read isn't sure of", read(("ACM33221", "unclear"), ("12V 30A", "unclear")),
+         ["ACM33221", "ACM33221 12V 30A"], {}, "ACM33221"),
+        ("nor is a rating under 1", read(("ACM33221", "primary"), ("0.5A", "secondary")),
+         ["ACM33221", "ACM33221 0.5A"], {}, "ACM33221"),
+        ("end letters on the next line, VW", read(("1K0 959 653", "primary"), ("C", "secondary")),
+         ["1K0 959 653 D", "1K0959653C"], {}, "1K0 959 653C"),
+        ("end letters on the next line, Ford", read(("AV6N-14A067", "unclear"), ("AB", "unclear")),
+         ["AV6N-14A067", "AV6N 14A067 AB"], {}, "AV6N-14A067AB"),
+        ("a side mark is not its end letters, VW", read(("1K0 959 653", "primary"), ("L", "secondary")),
+         ["1K0 959 653", "1K0 959 653 L"], {}, "1K0 959 653"),
+        ("a side mark is not its end letters, Ford", read(("3M51-6030", "primary"), ("RH", "secondary")),
+         ["3M51-6030", "3M51-6030 RH"], {}, "3M51-6030"),
+        *((f"{side} is not its end letters", read(("84775-1P000", "primary"), (side, "secondary")),
+           ["84775-1P000", f"84775-1P000 {side}"], {}, "84775-1P000") for side in ("LF", "RF", "LR")),
+        ("a word that starts with the letter is not its end letter", read(("3M51-6030", "primary"), ("B", "secondary")),
+         ["3M51-6030 BLACK"], {}, "3M51-6030"),
+        ("a number in another layout takes no end letters", read(("ACM33221", "primary"), ("AB", "secondary")),
+         ["ACM33221", "ACM33221 AB"], {}, "ACM33221"),
+        ("nor are the letters for its side", read(("ACM33221", "unclear"), ("LH", "unclear")),
+         ["ACM33221", "ACM33221 LH"], {}, "ACM33221"),
+    ]
+
+    def jev(state, qs, tag="", assets=None):
+        if tag == "choose_number":
+            pick = next((k for k, x in state["readings"].items() if x["vision_role"] != "primary" or "2660" in x["reading"] or "1P111" in x["reading"]), "R1")
+            return {"answers": {"number": {"type": "choice", "choice": pick, "confidence": 0.9,
+                                           "probabilities": {k: float(k == pick) for k in state["readings"]}}}}
+        if tag == "best_title":
+            return {"answers": {"title": {"type": "choice", "choice": "T1", "confidence": 0.9}}}
+        return {"answers": {k: {"type": "noul", "noul": 0.9} for k in qs}}
+
+    saved = c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate
+    c.jev, R.retry_hard_reads.visual_gate = jev, lambda photo, v: True
+    try:
+        for what, s1, listed, by_photo, want in cases:
+            c.ebay_search_raw = lambda q, **k: [{"itemId": t, "title": f"PART {t}", "price": {"value": "24.00"}} for t in listed]
+            R.possible_matches.image_tokens = lambda photo: by_photo
+            line, _ = R.process_number("part.jpg", s1, "MAZDA CX-5", "MAZDA", "part.jpg")
+            check(f"main number: {what}", c.norm(line.split(" | ")[1]), c.norm(want))
+
+        # eBay fails on the number without its revision letters: it may well be listed, so no look-alike is used
+        def family_fails(q, **k):
+            if c.norm(q) == "3M516030":
+                raise TimeoutError("timed out")
+            return [{"itemId": "1", "title": "PART 3M51-8030-BA", "price": {"value": "24.00"}}]
+        c.ebay_search_raw = family_fails
+        line, _ = R.process_number("part.jpg", read(("3M51-6030-BA", "primary"), legibility="poor"), "FORD FOCUS", "FORD", "part.jpg")
+        check("main number: the search without its revision letters failed", line, f"part.jpg | {R.FAIL_UN}")
+    finally:
+        c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
+
+
+def every_mix_of_reads_and_listings():
+    """Every mix of: the number, and the photo read's second guess at it, on eBay, not on eBay or its search failed;
+    read clearly or not; called the main number or not sure; on one label line or two, either one long or short;
+    and, for a Ford number, the same again for each without its revision letters. eBay always lists a side code,
+    a look-alike (which the search by photo finds too) and other parts with either half of a two-line number, and
+    Jev is tried picking each number it is offered."""
+    pick = [0]
+
+    def jev(state, qs, tag="", assets=None):
+        if tag == "choose_number":
+            keys = list(state["readings"])
+            key = keys[pick[0] % len(keys)]
+            return {"answers": {"number": {"type": "choice", "choice": key, "confidence": 0.4,
+                                           "probabilities": {k: float(k == key) for k in keys}}}}
+        if tag == "best_title":
+            return {"answers": {"title": {"type": "choice", "choice": "T1", "confidence": 0.9}}}
+        return {"answers": {k: {"type": "noul", "noul": 0.9} for k in qs}}
+
+    def cand(text, role, legibility="clear", guess=None):
+        return {"text": text, "role": role, "legibility": legibility, "alt_readings": [guess] if guess else []}
+
+    def one_line(number, guess, before, after, role, legibility):
+        return [cand(before, "secondary"), cand(number, role, legibility, guess), cand(after, "secondary"), cand("K5458", "secondary")]
+
+    def two_lines(roles, first, second, guess, legibility):
+        return [cand(first, roles[0], legibility), cand(second, roles[1], legibility, guess)]
+
+    # what, the photo read, the number, the second guess, the look-alike, what else is always listed, main number read?
+    mixes = []
+    for legibility in ("clear", "poor"):
+        for role in ("primary", "unclear"):
+            for number, guess, alike, before, after in (("156700-2560", "156700-2568", "156700-2580", "AJ51", "LH"),
+                                                        ("ACM33221", "ACM33Z21", "ACM3322L", "K7", "12V"),
+                                                        ("3M51-6030-BA", "3M51-6039-BA", "3M51-6O30-BA", "K7", "12V")):
+                for g in (None, guess):
+                    mixes.append((f"{number} {role} {legibility}", one_line(number, g, before, after, role, legibility),
+                                  number, g, alike, ["K5458"], role == "primary", [f"{before} {number}", f"{number} {after}"]))
+        for roles in (("primary", "primary"), ("primary", "secondary"), ("secondary", "primary"), ("unclear", "unclear")):
+            for g in (None, "1P008"):
+                mixes.append((f"84775 over 1P000 {roles} {legibility}", two_lines(roles, "84775", "1P000", g, legibility),
+                              "84775-1P000", g and "84775-1P008", "84775-1PO00", ["84775-9X999", "70000 1P000"],
+                              "primary" in roles, []))
+            for first, second in (("LP1061", "KFA04"), ("39794-SDA", "A03"), ("1K0 959", "653C"), ("06A", "906 461 L"),
+                                  ("39794", "SDA-A030-M1"), ("1K0 959 653", "C"), ("3M51-6030", "BA")):
+                mixes.append((f"{first} over {second} {roles} {legibility}", two_lines(roles, first, second, None, legibility),
+                              f"{first} {second}", None, "LP1061 KFAO4", [f"{first} 9X9", f"9X9 {second}"], "primary" in roles, []))
+
+    saved = c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate
+    c.jev, R.retry_hard_reads.visual_gate = jev, lambda photo, v: True
+    try:
+        for what, cands, number, guess, alike, always, main_read, beside in mixes:
+            # everything searched for the part's own number, best first, and the number the row then shows
+            searched = [(t, full) for full in (number, guess) if full
+                        for t in ([full, full[:-3]] if full.endswith("-BA") else [full])]
+            for found in itertools.product(("listed", "not listed", "failed"), repeat=len(searched)):
+                if len(cands) == 2 and set(found) == {"not listed"}:
+                    continue   # half of a two-line number that eBay doesn't have: issue 191
+                unsure = guess or any(x["legibility"] == "poor" for x in cands)
+                side = set() if main_read or len(cands) == 2 else {"K5458"}
+                first = next(((full, how) for (_, full), how in zip(searched, found) if how != "not listed"), None)
+                if first:
+                    want = {"FAILED"} if first[1] == "failed" else {first[0]} | side
+                else:
+                    want = ({alike} if unsure else set()) | side or {"FAILED"}
+                titles = always + [alike] + [t for (t, _), how in zip(searched, found) if how == "listed"]
+                titles += beside if found[0] == "listed" else []
+                failing = {c.norm(t) for (t, _), how in zip(searched, found) if how == "failed"}
+
+                def search(q, **k):
+                    if c.norm(q) in failing:
+                        raise TimeoutError("timed out")
+                    return [{"itemId": t, "title": f"PART {t}", "price": {"value": "24.00"}} for t in titles]
+                c.ebay_search_raw = search
+                R.possible_matches.image_tokens = lambda photo: {c.norm(alike): 9}
+                for pick[0] in range(4):
+                    line, _ = R.process_number("part.jpg", {"candidates": cands}, "MAZDA CX-5", "MAZDA", "part.jpg")
+                    got = line.split(" | ")[1]
+                    if c.norm(got) not in map(c.norm, want):
+                        FAILS.append(f"mix: {what}, guess {guess}, {found}: got {line!r}, want {want}")
+                        break
+                if first and first[1] == "failed":
+                    check(f"mix: {what}, a search failed", line, f"part.jpg | {R.FAIL_UN}")
+    finally:
+        c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
+
+
 def photo_check_replies():
     """The photo check's own call: HY4 Flash with reasoning off. Only a clear YES or NO is an answer;
     anything else is asked again, then the part's row says the model was unavailable."""
@@ -239,6 +439,8 @@ def photo_check_replies():
 def main():
     two_line_number()
     cut_short_number_never_priced()
+    main_number_or_none()
+    every_mix_of_reads_and_listings()
     from PIL import Image
     for case in DATA:
         Image.new("RGB", (32, 32)).save(TMP / case["photo"])
@@ -251,20 +453,26 @@ def main():
             check(f"{where}: the wrong line is gone", same_part_line(line) == same_part_line(case["old_line"]), False)
             check(f"{where}: sent to no-number pricing", tr.get("to_stage4"), True)
             check(f"{where}: FAILED here (no-number pricing has no saved searches)", line.split("|")[1].strip(), "FAILED")
+        elif case["photo"] == "005.jpeg":   # read clearly as KD49-67UC1, not on eBay: no other number is used
+            check(f"{where}: a clear number is not swapped for KD4767UC1", line.split("|")[1].strip(), "FAILED")
         else:
             check(f"{where}: right line unchanged", same_part_line(line), same_part_line(case["old_line"]))
-            check(f"{where}: passed the part-type check", [t["ok"] for t in tr["type_check"]][-1:], [True])
-    # Jev's "no" (fix 1) and the brand filter (fix 2) stop these even if the two new checks say yes
+            check(f"{where}: passed the part-type check", [t["ok"] for t in tr.get("type_check") or []][-1:], [True])
+    # Jev's "no" (fix 1), the brand filter (fix 2) and never using a side code stop these even if the two new
+    # checks say yes
     for case in DATA:
-        if case["wrong"] and case["photo_shows"] in ("engine ECU", "front bumper side bracket",
+        if case["wrong"] and case["photo_shows"] in ("engine ECU", "front bumper side bracket", "airbag impact sensor", "heater blend door motor",
                                                      "exhaust manifold", "fuel pressure sensor"):
             line, tr = replay(case, trusting=True)
             check(f'{case["run"]} {case["photo"]}: stopped without the new checks',
                   same_part_line(line) == same_part_line(case["old_line"]), False)
     by = {(c_["run"].split("/")[1], c_["photo"]): c_ for c_ in DATA}
-    _, tr = replay(by[("196-20261115-060301", "014.jpeg")])
+    # K4238 as the only number read, so that it reaches the checks
+    ecu = by[("196-20261115-060301", "014.jpeg")]
+    ecu = {**ecu, "s1": {**ecu["s1"], "candidates": [x for x in ecu["s1"]["candidates"] if x["text"] == "K4238"]}}
+    _, tr = replay(ecu)
     check("ECU: K4238 failed the part-type check", [t["text"] for t in tr["type_check"] if not t["ok"]], ["K4238"])
-    _, tr = replay(by[("196-20261115-060301", "014.jpeg")], trusting=True)
+    _, tr = replay(ecu, trusting=True)
     check("ECU: Jev's no is final for K4238", tr["veto_all"], ["K4238"])
     _, tr = replay(by[("199-20261027-110916", "011.jpeg")])
     check("FoMoCo: dropped as a brand", tr.get("brand_dropped"), ["FoMoCo"])

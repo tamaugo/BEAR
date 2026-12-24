@@ -60,8 +60,8 @@ NAMES = ["Fuel Pump", "Door Handle", "Oil Cooler", "Door Lock", "Window Switch",
 
 def parts_for(n):
     """n parts in the server's mix (runs of Nov and Dec 2026): about 1 in 6 with no number, and 4 in 10
-    of the rest a hard read, one whose number has fewer than 3 eBay listings, so BEAR tries look-alike
-    numbers (retry_hard_reads.py). Each part: (photo name, kind, part name, number)."""
+    of the rest a hard read, one whose number is read with a wrong character and isn't on eBay, so BEAR tries
+    look-alike numbers (retry_hard_reads.py). Each part: (photo name, kind, part name, number)."""
     kinds = ["none" if i % 6 == 5 else "hard" if i % 5 in (1, 3) else "clear" for i in range(n)]
     return [(f"{i + 1:03d}.jpg", k, NAMES[i % len(NAMES)], f"BM5{i + 1:03d}AB{i % 7}") for i, k in enumerate(kinds)]
 
@@ -109,9 +109,9 @@ class World:
         _, kind, name, number = self.parts[photo]
         if kind == "none":
             return {"part_description": name, "has_any_text": False, "candidates": []}
-        if kind == "hard":   # the right number, unclear, with one listing: BEAR tries its look-alikes too
+        if kind == "hard":   # its first letter, B, read as 8: only a look-alike is on eBay
             return {"part_description": name, "has_any_text": True, "candidates": [
-                {"text": number, "role": "primary", "legibility": "unclear", "alt_readings": []}]}
+                {"text": "8" + number[1:], "role": "primary", "legibility": "unclear", "alt_readings": []}]}
         return {"part_description": name, "has_any_text": True, "candidates": [
             {"text": number, "role": "primary", "legibility": "clear", "alt_readings": []},
             {"text": "E1" + number[-4:] + "X", "role": "secondary", "legibility": "clear", "alt_readings": []}]}
