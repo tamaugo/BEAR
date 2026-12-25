@@ -25,7 +25,9 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    If eBay doesn't have it, the same number without its revision letters comes next (Ford `3M51-6030-BA` is
    searched as `3M51-6030`; the row keeps the full number), then the photo read's second guesses. Look-alike
    letters and the search by photo are a fallback, only for a number the photo read wasn't sure of (not clear, or
-   it gave a second guess). A side code printed on the part (a factory code such as Mazda's `K5458`) is never used
+   it gave a second guess). The search by photo only checks a weak number found another way: when eBay has nothing
+   for the readings or their look-alikes, it isn't asked for one. A side code printed on the part (a factory code
+   such as Mazda's `K5458`) is never used
    in its place: the part is treated as a null part, because no number is better than a false one. Side codes are
    only used when no main number was read; look-alikes are a fallback then too, never used when eBay has the
    number as read. If the eBay search for one of these fails, and eBay has none of those before it, the row says

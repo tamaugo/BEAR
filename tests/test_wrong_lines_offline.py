@@ -234,6 +234,8 @@ def main_number_or_none():
         ("not read clearly, not on eBay: a look-alike is tried",
          read(("0165-18", "primary"), ("K5458", "secondary"), legibility="poor"),
          ["D165-1B", "K5458"], {}, "D165-1B"),
+        ("not read clearly, a weak look-alike: the search by photo corrects it",
+         read(("0165-18-440", "primary"), legibility="poor"), ["D165-1B-440", "0165-19-440"], {"016519440": 9}, "016519440"),
         ("not on eBay: no code the photo read calls unclear", read(("KD51-67-230A", "primary"), ("K5458", "unclear")),
          ["K5458"], {}, "FAILED"),
         ("too short to search: no side code", read(("KD51", "primary"), ("K5458", "secondary")), ["K5458"], {}, "FAILED"),
@@ -305,6 +307,12 @@ def main_number_or_none():
             R.possible_matches.image_tokens = lambda photo: by_photo
             line, _ = R.process_number("part.jpg", s1, "MAZDA CX-5", "MAZDA", "part.jpg")
             check(f"main number: {what}", c.norm(line.split(" | ")[1]), c.norm(want))
+
+        asked = []
+        c.ebay_search_raw = lambda q, **k: []
+        R.possible_matches.image_tokens = lambda photo: asked.append(photo) or {"918601P111": 9}
+        line, _ = R.process_number("part.jpg", read(("91860-1P211", "primary"), legibility="poor"), "KIA VENGA", "KIA", "part.jpg")
+        check("no reading on eBay: the search by photo isn't asked for a number", (asked, line.split(" | ")[1]), ([], "FAILED"))
 
         # eBay fails on the number without its revision letters: it may well be listed, so no look-alike is used
         def family_fails(q, **k):

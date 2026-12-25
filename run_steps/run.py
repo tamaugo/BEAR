@@ -190,15 +190,6 @@ def process_number(name, s1, vehicle, make, photo_path=None):
     # The search by photo is only a fallback too: it never corrects a number that was read clearly
     unsure = [x for x in check_on_ebay.own_numbers(s1) if x["text"] not in one_line and not check_on_ebay.read_clearly(x)]
     raw_reads = [x["text"] for x in unsure] + [a for x in unsure for a in x.get("alt_readings") or [] if a]
-    if not live and photo_path and raw_reads:
-        with c.log_as(why="search by photo: no reading is on eBay"):
-            st, tok = possible_matches.corroborate(photo_path, "", raw_reads)
-            tr["image_corroboration"] = (st, tok)
-            if st == "better":
-                items, err = check_on_ebay.ebay_for(tok)
-                if items:
-                    live = [{"text": tok, "cand": {"role": "primary", "rescue": "image-corroborated"},
-                             "listings": items, "make_hits": 0}]
     if not live:
         if ebay_errors:   # a search that failed might have found it: say eBay, not "no listing"
             tr["ebay_errors"] = ebay_errors[:20]
