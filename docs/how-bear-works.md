@@ -36,7 +36,11 @@ channel, with the car (make first) in the channel topic. Either way a run works 
    more characters with a digit (`39794-SDA` over `A03`, not `LH`). A rating such as `12V` or `0.5A` never is. One
    or two letters on the next line are joined as end letters when the first line is laid out like a VW or Audi
    number (`1K0 959 653` over `C`) or two groups with a dash, like Ford's (`3M51-6030` over `BA`), but never a
-   side mark such as `LH` or `R`. When the first line is 5 digits (Hyundai/Kia, some Honda), it is searched like a
+   side mark such as `LH` or `R`. Any other text beside a main number, side marks and ratings aside, is joined to it
+   only when at least half of the eBay listings with either of them (one of 5 characters or more) write the two with
+   no gap, as sellers do with one number: Mercedes `A 204 820 01` over `10` is sold as `A2048200110`, but Mazda's `AJ51` and `156700-2560`
+   are two codes and are written apart, and `13255295AA` from one seller is outvoted by `13255295` from the rest. It
+   counts the same with one letter in front, as Mercedes numbers are often printed without their `A`. When the first line is 5 digits (Hyundai/Kia, some Honda), it is searched like a
    number on one line: every reading of each line, each in full and with the letters on the end left off (`84775`
    over `1P0001S` is searched as `847751P0001S` and `84775-1P000`). Other readings stop being joined at 120 per
    photo. Once eBay has the joined number, what was read on either line alone is no longer a possible number, so

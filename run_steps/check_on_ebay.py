@@ -115,10 +115,36 @@ def is_main_joined(pair, own):
     is an own number, no own number is long enough to be whole already ("156700-2560" beside "AJ51"), and both can be
     a line of it. Below a line of 5 digits a long number is still only a line (Honda "39794" over "SDA-A030-M1"). End
     letters on the second line (see has_end_letters) are always part of the number above. The joined number is only
-    used when eBay has it."""
+    used when eBay has it. A pair turned down here can still be one number (see may_be_joined)."""
     five_digits = re.fullmatch(r"\d{5}", c.norm(pair[0]["text"]))
     return any(x in own for x in pair) and (has_end_letters(pair) or all(
         can_be_a_line(x) and (five_digits or x not in own or len(c.norm(x["text"])) < WHOLE) for x in pair))
+
+
+def may_be_joined(pair, own):
+    """Whether two neighbouring possible numbers that is_main_joined turns down can still be one number, if sellers write
+    them as one (see written_as_one): at least one is an own number, and neither is a side mark or a rating. This is how
+    a long first line (Mercedes "A 204 820 01" over "10") or a short one (BMW "61" over "35 6 943 791") is joined."""
+    return any(x in own for x in pair) and all(
+        c.norm(x["text"]) and c.norm(x["text"]) not in SIDE_MARKS and not RATING.fullmatch(x["text"].strip()) for x in pair)
+
+
+def written_as_one(lines, searches):
+    """Whether sellers write the two lines as one number, with no gap where they meet (A2048200110): at least half of the
+    listings with the joined number or either line do. searches holds what eBay found for the joined number and for each
+    line long enough to be searched. Two separate codes are written apart (Mazda's AJ51 156700-2560), and a code only a
+    few sellers add (13255295AA) is outvoted.
+    A listing has a line whatever is in front of it (BMW 6 943 791 in 61356943791) or after it, but for a digit: that
+    makes it another number (A 204 820 01 in A2048200197). Written as one, only a single letter may be in front of a first
+    digit, as Mercedes numbers are often printed without their A."""
+    def spaced(text):
+        return r"[^A-Z0-9]*".join(c.norm(text))
+    whole = c.norm("".join(lines))
+    as_one = re.compile(rf"(?<![A-Z0-9]){'[A-Z]?' if whole[0].isdigit() else ''}{spaced(lines[0])}{spaced(lines[1])}(?![A-Z0-9])")
+    has_line = re.compile("|".join(rf"{spaced(t)}(?!\d)" for t in lines if c.norm(t) in searches) or r"(?!)")
+    listings = {it.get("legacyItemId") or it.get("itemId"): c.match_text(it).upper() for found in searches.values() for it in found}
+    votes = [bool(as_one.search(t)) for t in listings.values() if whole in c.norm(t) or has_line.search(t)]
+    return any(votes) and 2 * sum(votes) >= len(votes)
 
 
 def expand_candidates(s1):
@@ -156,6 +182,8 @@ def expand_candidates(s1):
                       "is": "side code" if not main else "second guess" if i else "main"}
             if five_digits or main:
                 joined["lines"] = (first[0], second[0])   # on eBay, it replaces these (see line_readings)
+            if not main and i == 0 and may_be_joined(rows[k:k + 2], own):
+                joined["maybe_lines"] = (a, b)   # the main number only if sellers write it as one (see verify)
             if main and has_end_letters(rows[k:k + 2]):
                 joined["end_letters"] = True
             out.append((a + " " + b, joined))
@@ -175,6 +203,8 @@ def expand_candidates(s1):
             kept = {**cand, "lines": kept["lines"]} if kept.get("lines") else cand
         elif cand.get("lines"):   # also read on one line: remember which readings are its two lines
             kept = {**kept, "lines": cand["lines"]}
+        if cand.get("maybe_lines"):
+            kept = {**kept, "maybe_lines": cand["maybe_lines"]}
         res[k] = (text, kept)
     return list(res.values())
 
@@ -249,11 +279,17 @@ def ebay_for(text, quick=False):
 
 
 def verify(s1, make="HYUNDAI"):
-    """Returns list of dicts {text, cand, listings, make_hits} for every reading."""
+    """Returns list of dicts {text, cand, listings, make_hits} for every reading. Two lines that sellers write as one
+    become the main number here; so do two whose search failed, as they may be."""
     cands = expand_candidates(s1)
     results = c.all_at_once(lambda tc: ebay_for(tc[0]), cands, workers=6)
     res = []
+    found = {c.norm(text): items for (text, _), (items, _) in zip(cands, results)}   # None: the search failed
     for (text, cand), (items, err) in zip(cands, results):
+        if cand.get("maybe_lines"):
+            searches = {n: found[n] for n in (c.norm(text), *map(c.norm, cand["maybe_lines"])) if n in found}
+            if err or None not in searches.values() and written_as_one(cand["maybe_lines"], searches):
+                cand = {**cand, "is": "main", "lines": cand["maybe_lines"]}
         if err:
             res.append({"text": text, "cand": cand, "listings": [], "error": err, "make_hits": 0})
             continue

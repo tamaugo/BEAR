@@ -288,6 +288,47 @@ def main_number_or_none():
          ["ACM33221", "ACM33221 LH"], {}, "ACM33221"),
     ]
 
+    # Lines too long or too short to be joined on their looks: joined when sellers write them as one number, whichever
+    # line is called main. eBay lists the half on its own too.
+    for first, second in (("A 204 820 01", "10"), ("A", "204 820 01 10"), ("61", "35 6 943 791"), ("96 386 698", "80"),
+                          ("13", "255 295"), ("28", "52 755 21R"), ("89221-0D010", "C0"), ("39794-SDA-A030", "M1")):
+        whole, half = c.norm(first + second), max(first, second, key=len)   # half: other parts' listings have it too
+        for roles in (("primary", "primary"), ("unclear", "unclear"),
+                      ("primary", "secondary") if half == first else ("secondary", "primary")):
+            s1 = read((first, roles[0]), (second, roles[1]))
+            cases += [
+                (f"{first} over {second} {roles}, written as one", s1, [whole, half], {}, whole),
+                (f"{first} over {second} {roles}, half of the sellers write it as one", s1,
+                 [whole, f"{first} {second}"], {}, whole),
+                (f"{first} over {second} {roles}, most sellers write them apart", s1,
+                 [whole, f"{first} {second}", f"{first}, {second}", half], {},
+                 # two short lines both called main are joined on their looks, however sellers write them
+                 whole if roles == ("primary", "primary") and len(c.norm(half)) < 9 else half)]
+    cases += [
+        ("a code sellers write beside it is not its other line", read(("GS1M 62 6K0", "primary"), ("K7400", "secondary")),
+         ["GS1M626K0", "GS1M626K0 K7400"], {}, "GS1M 62 6K0"),
+        ("a code only one seller adds is outvoted", read(("13 255 295", "primary"), ("AA", "secondary")),
+         ["13255295", "13255295 FUSE", "13255295AA"], {}, "13 255 295"),
+        *((f"a code only one seller adds to a 6-character number is outvoted: {' over '.join(t for t, _ in rows)}", read(*rows),
+           ["6490X8", "6490X8 FUSE", "".join(c.norm(t) for t, _ in rows)], {}, "6490 X8")
+          for code in ("AA", "01") for rows in ([("6490 X8", "primary"), (code, "secondary")],
+                                                [(code, "secondary"), ("6490 X8", "primary")])),
+        ("a code most sellers add", read(("13 255 295", "primary"), ("AA", "secondary")),
+         ["13255295", "13255295AA", "13255295AA FUSE"], {}, "13 255 295AA"),
+        ("a Mercedes number printed without its A", read(("204 820 01", "primary"), ("10", "secondary")),
+         ["A2048200110", "A 204 820 01 97"], {}, "204 820 01 10"),
+        ("a Mercedes number with its A on a line of its own",
+         read(("A", "secondary"), ("204 820 01", "primary"), ("10", "secondary")), ["A2048200110"], {}, "204 820 01 10"),
+        ("another maker's longer number is not it", read(("204 820 01", "primary"), ("10", "secondary")),
+         ["204 820 01", "KD2048200110", "72048200110"], {}, "204 820 01"),
+        ("written as one inside a longer number", read(("A 204 820 01", "primary"), ("10", "secondary")),
+         ["A 204 820 01", "A20482001109051"], {}, "A 204 820 01"),
+        ("a side mark is not its other line, even written as one", read(("06A 906 461", "primary"), ("L", "secondary")),
+         ["06A906461", "06A906461L"], {}, "06A 906 461"),
+        ("nor is a rating", read(("156700-2560", "primary"), ("12V", "secondary")),
+         ["156700-2560", "156700256012V"], {}, "156700-2560"),
+    ]
+
     def jev(state, qs, tag="", assets=None):
         if tag == "choose_number":
             pick = next((k for k, x in state["readings"].items() if x["vision_role"] != "primary" or "2660" in x["reading"] or "1P111" in x["reading"]), "R1")
@@ -314,6 +355,69 @@ def main_number_or_none():
         c.ebay_search_raw = family_fails
         line, _ = R.process_number("part.jpg", read(("3M51-6030-BA", "primary"), legibility="poor"), "FORD FOCUS", "FORD", "part.jpg")
         check("main number: the search without its revision letters failed", line, f"part.jpg | {R.FAIL_UN}")
+
+        # eBay fails on two lines that may be one number: the half it does have is not used
+        def whole_fails(q, **k):
+            if c.norm(q) == "A2048200110":
+                raise TimeoutError("timed out")
+            return [{"itemId": "1", "title": "PART A 204 820 01", "price": {"value": "24.00"}}]
+        c.ebay_search_raw = whole_fails
+        line, _ = R.process_number("part.jpg", read(("A 204 820 01", "primary"), ("10", "secondary")), "MERCEDES VITO", "MERCEDES", "part.jpg")
+        check("main number: the search for the two lines as one failed", line, f"part.jpg | {R.FAIL_UN}")
+
+        # eBay fails on the main number itself: how many sellers write it on its own isn't known, so nothing is joined
+        for number in ("13 255 295", "6490 X8"):
+            def main_fails(q, **k):
+                if c.norm(q) == c.norm(number):
+                    raise TimeoutError("timed out")
+                return [{"itemId": "1", "title": f"PART {c.norm(number)}AA", "price": {"value": "24.00"}}]
+            c.ebay_search_raw = main_fails
+            line, _ = R.process_number("part.jpg", read((number, "primary"), ("AA", "secondary")), "VAUXHALL CORSA", "VAUXHALL", "part.jpg")
+            check(f"main number: the search for {number} failed, with a code beside it", line, f"part.jpg | {R.FAIL_UN}")
+    finally:
+        c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
+
+
+def a_few_sellers_never_add_a_code():
+    """A code beside the main number is never joined to it when most sellers with that number leave the code off, however
+    they write the number: every mix of its length, what they put in front of or after it, the gaps in it, the code
+    printed before or after it, called a side code or a main number, and a search that fails. eBay finds each listing
+    under both searches, or only under the one for what it says."""
+    def cand(text, role):
+        return {"text": text, "role": role, "legibility": "clear", "alt_readings": []}
+
+    saved = c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate
+    c.jev = lambda state, qs, tag="", assets=None: {"answers": {
+        k: {"type": "choice", "choice": "R1", "confidence": 0.9, "probabilities": {}} if q["type"] == "choice"
+        else {"type": "noul", "noul": 0.9} for k, q in qs.items()}}
+    R.retry_hard_reads.visual_gate, R.possible_matches.image_tokens = lambda photo, v: True, lambda photo: {}
+    # each number in its parts: 5 characters up to 11
+    numbers = (("649", "05"), ("6490", "X8"), ("6", "943", "791"), ("13", "255", "295"), ("8K0", "907", "063"),
+               ("96", "671", "997", "80"), ("61", "35", "6", "943", "791"))
+    mixes = itertools.product(numbers, ("AA", "01"), (True, False), ("secondary", "primary"),
+                              (("", ""), ("GM", ""), ("6135", ""), ("", "BE"), ("", " BLACK"), ("GM ", " {code}")), ("", " ", "-"),
+                              ("both", "own", "main fails", "joined fails"))
+    try:
+        for parts, code, after, role, (front, end), gap, ebay in mixes:
+            number = " ".join(parts)
+            if (len("".join(parts)) < R.check_on_ebay.WHOLE and role == "primary") or (code == "AA" and parts[0] == "8K0"):
+                continue   # joined on their looks, however sellers write them (is_main_joined)
+            rows = [cand(number, "primary"), cand(code, role)][::1 if after else -1]
+            joined = c.norm("".join(x["text"] for x in rows))
+            most, one = f"PART {front}{gap.join(parts)}{end.format(code=code)}", f"PART {joined}"
+
+            def search(q, **k):
+                if ebay == ("joined fails" if c.norm(q) == joined else "main fails"):
+                    raise TimeoutError("timed out")
+                titles = [most] * 3 if c.norm(q) != joined else []
+                titles += [one] if ebay != "own" or c.norm(q) == joined else []
+                return [{"itemId": f"{t}{n}", "title": t, "price": {"value": "24.00"}} for n, t in enumerate(titles)]
+            c.ebay_search_raw = search
+            line, _ = R.process_number("part.jpg", {"part_description": "part", "candidates": rows}, "BMW X5", "BMW", "part.jpg")
+            want = [c.norm(number)] if ebay in ("both", "own") else [c.norm(number), "FAILED"]
+            if c.norm(line.split(" | ")[1]) not in want:
+                FAILS.append(f"few sellers add a code: {number}, {code} {'after' if after else 'before'} it, {role}, "
+                             f"most write {most!r}, {ebay}: got {line!r}")
     finally:
         c.ebay_search_raw, c.jev, R.possible_matches.image_tokens, R.retry_hard_reads.visual_gate = saved
 
@@ -440,6 +544,7 @@ def main():
     two_line_number()
     cut_short_number_never_priced()
     main_number_or_none()
+    a_few_sellers_never_add_a_code()
     every_mix_of_reads_and_listings()
     from PIL import Image
     for case in DATA:
