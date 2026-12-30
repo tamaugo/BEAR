@@ -1,0 +1,95 @@
+namespace bear
+
+// £25.00 groups with £24.99. Apply the minimum only after the vote.
+priv fn bucket(pence: i64) -> i64 {
+    if pence % 100 == 0 { return pence - 1 }
+    pence / 100 * 100 + 99
+}
+
+// Sorting keeps equal amounts together. Break ties by the strongest exact
+// agreement within each group, then take the lower middle of the tied groups.
+priv fn most_common(move prices: Vec<i64>) -> i64 {
+    prices.sort()
+    let winners: Vec<i64> = []
+    let best_count: u64 = 0
+    let best_exact: u64 = 0
+    let i: u64 = 0
+    while i < prices.len() {
+        let start = i
+        let group = bucket(prices[i])
+        let exact: u64 = 0
+        while i < prices.len() && bucket(prices[i]) == group {
+            let first = i
+            let value = prices[i]
+            while i < prices.len() && prices[i] == value { i += 1 }
+            exact = std.num.max(exact, i - first)
+        }
+        let count = i - start
+        if count > best_count || (count == best_count && exact > best_exact) {
+            winners.clear()
+            best_count = count
+            best_exact = exact
+        }
+        if count == best_count && exact == best_exact { winners.push(group) }
+    }
+    winners[(winners.len() - 1) / 2]
+}
+
+// Only accept ordinary decimal prices. Python handles all other formats.
+// Up to nine whole digits keeps every penny distinct in the original float.
+priv fn pennies(s: str) -> Option<i64> {
+    if s.is_empty() || s.len() > 12 { return .None }
+    let whole: i64 = 0
+    let point = s.len()
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == '.' && point == s.len() {
+            point = i
+        } else if std.text.is_ascii_digit(b) {
+            whole = whole * 10 + (b - 48).to_i64()
+        } else { return .None }
+    }
+    if point == 0 || point > 9 { return .None }
+    match s.len() - point {
+        0 => .Some(whole * 100),
+        2 => .Some(whole * 10),
+        3 => .Some(whole),
+        _ => .None,
+    }
+}
+
+// Eight little-endian bytes for the price in pence followed by one flag
+// per listing, in the original order. The minimum is applied in Python.
+@export("bear_prices")
+pub fn prices(data: [u8], mut out: [u8]) -> u64 {
+    let text = std.bytes.to_str_ascii(data) ?? return 0
+    let amounts: Vec<i64> = []
+    for s in text.split("\x00") {
+        let .Some(value) = pennies(s) else { return 0 }
+        amounts.push(value)
+    }
+    if amounts.is_empty() || amounts.len() + 8 != out.len() { return 0 }
+    let winner = most_common(amounts.clone())
+    let bytes: Vec<u8> = []
+    if winner < 0 { return 0 }
+    bytes.push_u64_le(winner.to_u64())
+    for amount in amounts {
+        bytes.push(if bucket(amount) == winner { 1 } else { 0 })
+    }
+    std.slice.copy_bytes(mut out, bytes)
+}
+
+test "an exact agreement beats two different prices in one group" {
+    assert most_common([10470, 10500, 13999, 13999]) == 13999
+    assert most_common([3000, 4000, 1900, 2000]) == 1999
+    assert bucket(2500) == 2499
+    assert bucket(2501) == 2599
+}
+
+test "only penny amounts go through the fast path" {
+    assert pennies("149.2") == .Some(14920)
+    assert pennies("125") == .Some(12500)
+    assert pennies("25.99") == .Some(2599)
+    assert pennies("25.001").is_none()
+    assert pennies("3e2").is_none()
+}

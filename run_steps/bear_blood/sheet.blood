@@ -1,0 +1,92 @@
+namespace bear
+
+// Use the same style numbers as the workbook's cellXfs in write_spreadsheet.py.
+@derive(Copy)
+priv struct Styles {
+    text: u8
+    price: u8
+    link: u8
+}
+
+priv fn escaped(mut xml: Vec<u8>, text: [u8]) {
+    let start: u64 = 0
+    for i in 0..text.len() {
+        let c = text[i]
+        if c == '&' || c == '<' || c == '>' {
+            xml.push_bytes(text[start..i])
+            if c == '&' { xml.push_bytes("&amp;") }
+            else if c == '<' { xml.push_bytes("&lt;") }
+            else { xml.push_bytes("&gt;") }
+            start = i+1
+        }
+    }
+    xml.push_bytes(text[start..])
+}
+
+priv fn cell(mut xml: Vec<u8>, row: u64, col: u8, style: u8, value: [u8], number: bool) {
+    xml.push_bytes("<c r=\"")
+    xml.push(col)
+    xml.push_u64(row)
+    xml.push('"')
+    if style != 0 {
+        xml.push_bytes(" s=\"")
+        xml.push_u64(style.to_u64())
+        xml.push('"')
+    }
+    if number {
+        xml.push_bytes("><v>")
+        xml.push_bytes(value)
+        xml.push_bytes("</v></c>")
+    } else {
+        xml.push_bytes(" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+        escaped(mut xml, value)
+        xml.push_bytes("</t></is></c>")
+    }
+}
+
+// Each row has three flags (shading, numeric price, hyperlink) and five
+// NUL-terminated fields. Python still writes the header, links and test tab.
+@export("bear_sheet")
+pub fn sheet(data: [u8], mut out: [u8]) -> u64 {
+    let xml = Vec.with_capacity<u8>(out.len())
+    let offset: u64 = 0
+    let row: u64 = 2
+    while offset < data.len() {
+        if data.len()-offset < 3 { return 0 }
+        let styles = match data[offset] {
+            'P' => Styles { text: 0, price: 2, link: 3 },
+            'H' => Styles { text: 4, price: 9, link: 5 },
+            'N' => Styles { text: 6, price: 7, link: 8 },
+            _ => return 0,
+        }
+        let numeric = data[offset+1] == '1'
+        let linked = data[offset+2] == '1'
+        offset += 3
+        xml.push_bytes("<row r=\"")
+        xml.push_u64(row)
+        xml.push_bytes("\">")
+        for col in 0..5 {
+            let end = std.bytes.find_byte(data, offset, data.len(), 0)
+            if end == data.len() { return 0 }
+            if end > offset || styles.text != 0 {
+                let number = col == 1 && numeric
+                let style = if number { styles.price } else if col == 3 && linked { styles.link } else { styles.text }
+                cell(mut xml, row, 65 + col.to_u8(), style, data[offset..end], number)
+            }
+            offset = end+1
+        }
+        xml.push_bytes("</row>")
+        row += 1
+    }
+    if xml.len() > out.len() { return 0 }
+    std.slice.copy_bytes(mut out, xml)
+}
+
+test "escaped title, numeric price and shaded blanks" {
+    let out: Vec<u8> = Vec.filled(512, 0)
+    let n = sheet("N10A&B <C>\x0025.0\x00\x00\x00a.jpg\x00", mut out)
+    let xml = std.text.from_utf8_slice(out[0..n])?
+    assert xml.contains("A&amp;B &lt;C&gt;")
+    assert xml.contains("<c r=\"B2\" s=\"7\"><v>25.0</v></c>")
+    assert xml.contains("<c r=\"D2\" s=\"6\"")
+}
