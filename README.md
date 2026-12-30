@@ -23,6 +23,7 @@ BEAR is built with Grok, Grok Build, Antigravity CLI, Claude CLI and Codex.
 
 | Folder or file | What it is |
 |---|---|
+| `run_steps/bear_blood/` | Optional Blood library for matching eBay listings, grouping prices, fitting titles, writing spreadsheet rows and splitting titles for the parts database. [Build and compare](docs/blood.md) with `tests/time_blood.py` |
 | `run_steps/` | The `/run` work: reads the photos, checks the numbers on eBay, picks a listing and price, runs null part ID (`null_part_id.py`, controlled by `BEAR_NULL_PART_ID`; it shares `match_the_part.py` with no-number pricing), lays each line's eBay title out for its kind of part and keeps it within 80 characters (`listing_title.py`), checks every line, writes the spreadsheet (`row_notes.py` puts what BEAR says about a row in a separate file). `collect_test_parts.py` saves the part number test set (`BEAR_TEST_SET`). Also `score_null_parts.py`, run by hand to score runs against the answer key (null parts, or every row with `--all`), and `side_by_side.py`, which runs two versions of BEAR on the hand-checked test parts and prints a scorecard |
 | `discordbot/` | The Discord bot, its wording, and the server's install and update files (`deploy/`) |
 | `partid/` | The six #part-id channels (`#part-id-demo`, then `#part-id-1` to `#part-id-5`): folders of part photos, each part number and part name checked on a card (using null part ID for null parts), then priced by the `/run` steps with `/sheet`; also `part_stickers.py`, which draws printable part stickers (no command uses it yet) |

@@ -1,0 +1,32 @@
+namespace bear
+
+// The first field is the normalised number. Return one byte per listing.
+// Python handles non-ASCII text so case expansion follows the original rules.
+@export("bear_matches")
+pub fn matches(data: [u8], mut flags: [u8]) -> u64 {
+    let n: u64 = 0
+    while n < data.len() && data[n] != 0 { n += 1 }
+    if n == 0 || n == data.len() { return 0 }
+    let needle = std.bytes.to_str_ascii(data[0..n]) ?? return 0
+    let text: str = ""
+    let count: u64 = 0
+    for i in n+1..data.len() {
+        let b = data[i]
+        if b == 0 {
+            if count >= flags.len() { return 0 }
+            flags[count] = if text.contains(needle) { 1 } else { 0 }
+            count += 1
+            text.clear()
+        } else if std.text.is_ascii_alnum(b) {
+            std.text.push_ascii(mut text, std.text.Ascii(std.text.ascii_upper(b)))
+        }
+    }
+    count
+}
+
+test "search all fields of one listing but never join neighbouring listings" {
+    let flags: Vec<u8> = Vec.filled(3, 0)
+    let size = matches("3M51\x003m-51 Ford\x003M\x0051\x00", mut flags)
+    assert size == 3
+    assert flags == [1, 0, 0]
+}

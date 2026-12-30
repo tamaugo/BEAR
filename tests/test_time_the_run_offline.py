@@ -141,6 +141,36 @@ with tempfile.TemporaryDirectory() as d, patch.object(c, "_tok", {"v": None, "ex
     check("one failed eBay login is shared by the threads waiting on it",
           (len(logins), set(errors)) == (1, {"eBay OAuth failed HTTP 401"}), f"{len(logins)} logins, {set(errors)}")
 
+# The default test needs no compiler. Repeat with BEAR_BLOOD=on after building
+# the library to check every result against the Python path in the same process.
+import time_blood as b
+for name, job in b.workloads(20):
+    if b.bear_blood.enabled:
+        b.compare(job, 1)
+        check(f"Blood matches Python for {name}", True)
+    else:
+        check(f"offline example for {name}", bool(job()))
+
+if b.bear_blood.enabled:
+    native = b.bear_blood
+    check("keep Unicode matching in Python", native.matches("STRASSE", ["Straße"]) is None)
+    check("one flag per listing", native.matches("AB12", ["AB", "12", "ab-12", "AB.12"]) == bytes([0, 0, 1, 1]))
+    check("keep unusual prices in Python", native.price_group([({"price": {"value": "10.001"}}, 1)]) is None)
+    titles = ["BMW 3 Series - Lamp X1234", "FORD KUGA - Fan 3-Pin", "KIA RIO - Motor 12345 #2",
+              "CITROËN C3 - Wing 12345", "ABC - Lamp A1234 (Spare)", "FORD  FIESTA - Switch 12345"] * 4
+    check("database fields including remarks", b.parts_db.split_titles(titles) ==
+          [b.parts_db.split_title(title) for title in titles])
+    sheet = b.write_spreadsheet
+    samples = ["↳ POSSIBLE MATCH", "↳ Wing & <Door>", "FAILED", "NO PART NUMBER", "", "Café"]
+    rows = [(i, [title, price, "0012", 'https://example.org/?a=1&b="2"', "a.jpg"], False)
+            for i, title in enumerate(samples) for price in ["", "10.00", "£45.99", "nan"]]
+    rows.append((99, ["MALFORMED ROW", "", "", "", ""], True))
+    check("Blood wrote the shaded rows", sheet._blood_rows(rows, {"a.jpg"}) is not None)
+    b.compare(lambda: sheet.build_xlsx_bytes(rows, {"a.jpg"}, [{"photo": "a.jpg"}]), 1)
+    check("long names, accents and part numbers stay intact",
+          native.fit([("make", "KIA"), ("spec", "SPORT"), ("year", "2014")],
+                     "Écu 12345", 20, b.listing_title.DROP_RANK) == "KIA 2014 - Écu 12345")
+
 if failures:
     sys.exit(f"{len(failures)} failed: {', '.join(failures)}")
 print("time_the_run offline tests passed")

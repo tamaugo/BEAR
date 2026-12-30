@@ -9,6 +9,7 @@ import itertools, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ebay_and_ai as c
+import bear_blood
 
 JUNK = re.compile(r"^(\d{1,4}|[A-Z]{1,4})$")
 
@@ -243,9 +244,14 @@ def ebay_for(text, quick=False):
             if iid in seen:
                 continue
             seen[iid] = 1
-            if needle in c.norm(c.match_text(it)):
-                out.append(it)
-    return out, None
+            out.append(it)
+    if bear_blood.enabled and len(out) >= 4:
+        texts = [c.match_text(it) for it in out]
+        flags = bear_blood.matches(needle, texts)
+        if flags is not None:
+            return [it for it, keep in zip(out, flags, strict=True) if keep], None
+        return [it for it, s in zip(out, texts) if needle in c.norm(s)], None
+    return [it for it in out if needle in c.norm(c.match_text(it))], None
 
 
 def verify(s1, make="HYUNDAI"):

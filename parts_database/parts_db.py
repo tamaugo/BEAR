@@ -21,6 +21,12 @@ from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
 
+if os.environ.get("BEAR_BLOOD") == "on":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "run_steps"))
+    import bear_blood
+else:
+    bear_blood = None
+
 DEFAULT_HOME = Path.home() / "bear-parts"
 PHOTO_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
 
@@ -206,6 +212,13 @@ def folder_and_shelf(d, e):
     return folder, shelf
 
 
+def split_titles(titles):
+    """Separate the car, name and number in listing sheet order."""
+    if bear_blood and bear_blood.enabled and len(titles) >= 16:
+        return bear_blood.split_titles(titles, split_title)
+    return [split_title(title) for title in titles]
+
+
 def import_sheet(db, where, path):
     """Read a listing sheet in. Rows already in are left alone, so nobody's edits are lost. Returns (new, already in)."""
     path = Path(path)
@@ -215,11 +228,10 @@ def import_sheet(db, where, path):
     if not heads:
         raise Problem("That isn't a listing sheet: no 'Nazwa aukcji' heading in column B")
     new = old = 0
+    parts = [(n, c) for n, c in sorted(rows.items()) if n > heads[0] and " - " in c.get("B", "")]
+    titles = split_titles([c["B"] for _, c in parts])
     with db:
-        for n, c in sorted(rows.items()):
-            if n <= heads[0] or " - " not in c.get("B", ""):
-                continue
-            car, part_name, number = split_title(c["B"])
+        for (n, c), (car, part_name, number) in zip(parts, titles, strict=True):
             folder, shelf = folder_and_shelf(c.get("D", ""), c.get("E", ""))
             got = db.execute(
                 "INSERT OR IGNORE INTO parts (title, car, part_name, part_number, price, folder, shelf, sheet,"

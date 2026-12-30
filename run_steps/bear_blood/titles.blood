@@ -1,0 +1,113 @@
+namespace bear
+
+// The caller has already shortened the make. Each car field starts with
+// its removal rank. Zero protects the make, model and year.
+@export("bear_fit")
+pub fn fit(data: [u8], mut out: [u8]) -> u64 {
+    let fields = (std.text.from_utf8_slice(data) ?? return 0).split("\x00")
+    if fields.len() < 3 { return 0 }
+    let limit = std.num.parse_u64(fields[0]) ?? return 0
+    let part = fields[1]
+    let title: str = ""
+    let last: u8 = 0
+    for i in 2..fields.len() {
+        let field = fields[i]
+        if field.len() < 2 || !std.text.is_ascii_digit(field.byte(0)) { return 0 }
+        last = std.num.max(last, field.byte(0) - 48)
+    }
+    for dropped in 0..=last.to_u64() {
+        title.clear()
+        for i in 2..fields.len() {
+            let field = fields[i]
+            let rank = (field.byte(0) - 48).to_u64()
+            if rank == 0 || rank > dropped {
+                if !title.is_empty() { title.push(" ") }
+                title.push(field[1..])
+            }
+        }
+        if !title.is_empty() && !part.is_empty() { title.push(" - ") }
+        title.push(part)
+        if std.text.char_count(title) <= limit { break }
+    }
+    if title.len() > out.len() { return 0 }
+    std.slice.copy_bytes(mut out, title)
+}
+
+test "drop the spec before the generation and keep the year" {
+    let out: Vec<u8> = Vec.filled(80, 0)
+    let n = fit("24\x00Écu 01234\x000KIA\x003MK1\x0002012\x001SPORT", mut out)
+    assert std.text.from_utf8_slice(out[0..n])? == "KIA MK1 2012 - Écu 01234"
+}
+
+priv fn looks_like_code(word: [u8]) -> bool {
+    if word.len() < 5 { return false }
+    let leading: u64 = 0
+    while leading < word.len() && std.text.is_ascii_digit(word[leading]) { leading += 1 }
+    if leading > 0 {
+        for suffix in ["-pin", "-blade", "-speed", "-door"] {
+            if std.bytes.eq_ignore_ascii_case(word, leading, word.len(), suffix) { return false }
+        }
+        return true
+    }
+    for b in word {
+        if std.text.is_ascii_digit(b) { return true }
+    }
+    false
+}
+
+// Read ordinary titles in a batch. A blank car signals that this one
+// needs the original reader for remarks, copy numbers or unusual spacing.
+priv fn split_one(title: [u8], mut out: Vec<u8>) {
+    for i in 0..title.len() {
+        let b = title[i]
+        if b < 32 || b > 126 || b == '(' || b == '#' ||
+           (b == ' ' && (i == 0 || i+1 == title.len() || title[i-1] == ' ')) {
+            return
+        }
+    }
+    let sep = std.bytes.find(title, 0, title.len(), " - ")
+    if sep == title.len() || sep == 0 { return }
+    let first = std.bytes.find_byte(title, 0, sep, ' ')
+    let car_end = sep
+    if first < sep {
+        car_end = std.bytes.find_byte(title, first+1, sep, ' ')
+        if car_end < sep {
+            let third = std.bytes.find_byte(title, car_end+1, sep, ' ')
+            if std.bytes.eq_ignore_ascii_case(title, car_end+1, third, "series") { car_end = third }
+        }
+    }
+    for b in title[0..car_end] { out.push(std.text.ascii_upper(b)) }
+    out.push(0)
+    let start = sep+3
+    let end = title.len()
+    while end > start {
+        let .Some(space) = std.bytes.rfind_byte(title[start..end], ' ') else { break }
+        if !looks_like_code(title[start+space+1..end]) { break }
+        end = start+space
+    }
+    out.push_bytes(title[start..end])
+    out.push(0)
+    if end < title.len() { out.push_bytes(title[end+1..]) }
+}
+
+@export("bear_split_titles")
+pub fn split_titles(data: [u8], mut out: [u8]) -> u64 {
+    let result = Vec.with_capacity<u8>(data.len()+3)
+    let start: u64 = 0
+    while start < data.len() {
+        let end = std.bytes.find_byte(data, start, data.len(), 0)
+        let before = result.len()
+        split_one(data[start..end], mut result)
+        if before == result.len() { result.push_bytes("\x00\x00") }
+        result.push(0)
+        start = end+1
+    }
+    if result.len() > out.len() { return 0 }
+    std.slice.copy_bytes(mut out, result)
+}
+
+test "keep the series and separate the part numbers" {
+    let out: Vec<u8> = Vec.filled(90, 0)
+    let n = split_titles("BMW 1 Series F40 - Handle 5-Door AB123 12345", mut out)
+    assert std.text.from_utf8_slice(out[0..n])? == "BMW 1 SERIES\x00Handle 5-Door\x00AB123 12345\x00"
+}

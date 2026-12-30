@@ -12,6 +12,7 @@ import statistics, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import check_on_ebay
+import bear_blood
 import ebay_and_ai as c
 import jev_client as j
 
@@ -207,9 +208,13 @@ def pick_listing(scored, part_number="", vehicle="", title_tag="best_title"):
                       "market_titles": [it.get("title") or "" for it, _ in scored]}
     used = [(it, p) for it, p in matched if is_used(it)]
     pool = used or matched
-    consensus = consensus_price([float(it["price"]["value"]) for it, _ in pool])
+    group = bear_blood.price_group(pool) if bear_blood.enabled and len(pool) >= 4 else None
+    if group is None:
+        consensus = consensus_price([float(it["price"]["value"]) for it, _ in pool])
+        bucket = [it for it, _ in pool if price_bucket(it["price"]["value"]) == consensus]
+    else:
+        consensus, bucket = group
     target = max(19.99, consensus)
-    bucket = [it for it, _ in pool if price_bucket(it["price"]["value"]) == consensus]
     all_titles = [it.get("title") or "" for it, _ in pool]
     chosen, tinfo = best_title(bucket, all_titles, part_number, vehicle, tag=title_tag)
     return chosen, {"matched": len(matched), "used": len(used), "consensus": consensus,

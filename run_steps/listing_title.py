@@ -53,6 +53,10 @@ Words are never cut short. A title still over the limit after all of that comes 
 model, year, part name and part number, and the final check flags its line so a person shortens it by hand.
 """
 import re
+if __package__:
+    from . import bear_blood
+else:
+    import bear_blood
 
 EBAY_TITLE_LIMIT = 80
 KINDS = ("engine", "suspension", "interior", "exterior")
@@ -67,6 +71,7 @@ CAR_LAYOUTS = {
 # The extras, dropped in this order when a title is too long (after the make is shortened). The make,
 # model and year are not in it: they are never dropped.
 DROP_ORDER = ("spec", "facelift", "generation", "gearbox", "colour", "engine_code", "engine")
+DROP_RANK = {name: str(i) for i, name in enumerate(DROP_ORDER, 1)}
 # Makes with a shorter name buyers know, used first (in capitals; the first word is kept as written).
 SHORT_MAKES = {"MERCEDES-BENZ", "MERCEDES BENZ"}
 
@@ -372,6 +377,10 @@ def fit(car_half, part_half, limit=EBAY_TITLE_LIMIT):
     if len(title) <= limit:
         return title
     car = [(f, shorter_make(text) if f == "make" else text) for f, text in car_half]
+    if bear_blood.enabled:
+        fitted = bear_blood.fit(car, part_half, limit, DROP_RANK)
+        if fitted is not None:
+            return fitted
     for field in (None,) + DROP_ORDER:
         car = [(f, text) for f, text in car if f != field]
         title = joined(car)

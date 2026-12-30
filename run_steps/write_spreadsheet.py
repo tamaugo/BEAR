@@ -72,6 +72,11 @@ import re
 import sys
 import zipfile
 
+if __package__:
+    from . import bear_blood
+else:
+    import bear_blood
+
 HEADERS = ["part info", "price", "ebay ID Category:", "url", "image"]
 FIELD_COUNT = len(HEADERS)
 
@@ -480,19 +485,64 @@ def build_sheet(rows: list, null_part_images: set | None = None):
         parts.append(text_cell(f"{column_letter(index)}1", header, STYLE_BOLD))
     parts.append("</row>")
 
-    hyperlinks = []
-
     null_parts = null_part_images or set()
+    body = _blood_rows(rows, null_parts) if bear_blood.enabled and len(rows) >= 10 else None
+    if body is None:
+        hyperlinks = _python_rows(parts, rows, null_parts)
+    else:
+        xml, hyperlinks = body
+        parts.append(xml)
+
+    parts.append("</sheetData>")
+
+    if hyperlinks:
+        parts.append("<hyperlinks>")
+        for ref, rel_id, _target in hyperlinks:
+            parts.append(f'<hyperlink ref="{ref}" r:id="{rel_id}"/>')
+        parts.append("</hyperlinks>")
+
+    parts.append("</worksheet>")
+    return "".join(parts), hyperlinks
+
+
+def _display(info, image, malformed, null_parts):
+    """Choose hint, null part or plain shading and the title shown by both writers."""
+    if info.startswith(LOOK_ALIKE_MARK):
+        return "H", info if info.startswith(HINT_PREFIX) else info[len(LOOK_ALIKE_MARK):]
+    if not malformed and image in null_parts and not info.startswith(("FAILED", "NO PART NUMBER")):
+        return "N", info
+    return "P", info
+
+
+def _blood_rows(rows, null_parts):
+    """Keep price parsing, hyperlink targets and row classification in Python."""
+    lines, links = [], []
+    for row, (_, fields, malformed) in enumerate(rows, 2):
+        info, price, category, url, image = fields
+        kind, info = _display(info, image, malformed, null_parts)
+        value = parse_price(price)
+        numeric = isinstance(value, float)
+        linked = is_http_url(url)
+        if linked:
+            links.append((f"D{row}", f"rId{len(links)+1}", url))
+        flags = kind + ("1" if numeric else "0") + ("1" if linked else "0")
+        lines.append(flags + "\0".join((info, repr(value) if numeric else price, category, url, image, "")))
+    xml = bear_blood.sheet(lines)
+    return (xml, links) if xml is not None else None
+
+
+def _python_rows(parts, rows, null_parts):
+    hyperlinks = []
     for offset, (_line_number, fields, malformed) in enumerate(rows):
         row_number = offset + 2
         part_info, price, category, url, image = fields
 
         parts.append(f'<row r="{row_number}">')
 
-        if part_info.startswith(LOOK_ALIKE_MARK):
-            # Look-alike row: every cell shaded, so it is never mistaken for a checked line.
-            shown = part_info if part_info.startswith(HINT_PREFIX) else part_info[len(LOOK_ALIKE_MARK):]
-            parts.append(text_cell(f"A{row_number}", shown, STYLE_HINT))
+        kind, part_info = _display(part_info, image, malformed, null_parts)
+        is_null_part = kind == "N"
+        if kind == "H":
+            parts.append(text_cell(f"A{row_number}", part_info, STYLE_HINT))
             price_value = parse_price(price)
             if isinstance(price_value, float):
                 parts.append(number_cell(f"B{row_number}", price_value, STYLE_HINT_PRICE))
@@ -510,11 +560,6 @@ def build_sheet(rows: list, null_part_images: set | None = None):
             parts.append("</row>")
             continue
 
-        is_null_part = (
-            not malformed
-            and image in null_parts
-            and not part_info.startswith(("FAILED", "NO PART NUMBER"))
-        )
         text_style = STYLE_NULL_PART if is_null_part else STYLE_DEFAULT
         num_style = STYLE_NULL_PART_PRICE if is_null_part else STYLE_NUMBER
         link_style = STYLE_NULL_PART_LINK if is_null_part else STYLE_LINK
@@ -553,16 +598,7 @@ def build_sheet(rows: list, null_part_images: set | None = None):
 
         parts.append("</row>")
 
-    parts.append("</sheetData>")
-
-    if hyperlinks:
-        parts.append("<hyperlinks>")
-        for ref, rel_id, _target in hyperlinks:
-            parts.append(f'<hyperlink ref="{ref}" r:id="{rel_id}"/>')
-        parts.append("</hyperlinks>")
-
-    parts.append("</worksheet>")
-    return "".join(parts), hyperlinks
+    return hyperlinks
 
 
 def sheet_rels_xml(hyperlinks: list) -> str:
